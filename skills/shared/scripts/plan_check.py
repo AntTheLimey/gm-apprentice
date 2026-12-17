@@ -1850,7 +1850,7 @@ def _ends_paragraph(line: str) -> bool:
     (`**Handouts:** ...`) ends what a `**Show the players**` line holds."""
     return (not line.strip() or line.startswith("#")
             or bool(re.match(r"^\s*(?:[-*+]|\d+[.)])\s", line))
-            or bool(re.match(r"^\*\*[^*\n]+\*\*", line)))
+            or bool(re.match(r"^\s*\*\*[^*\n]+\*\*", line)))
 
 
 def _show_picture(lines: list[str]) -> str | None:
@@ -1925,13 +1925,13 @@ def _place_findings(locus: str, title: str, note_rel: str, text: str,
     plan_place = _place_links(_unfenced(block))
     if not plan_place:
         return []  # plain words, or none: nothing to compare
-    note_place = _place_links(_public_lines(vl.body_of(text)))
-    if note_place:
-        where = "its own '**Place:**' line"
-    else:
-        note_place = [vl.link_name(t)
-                      for t in vl.link_targets(fm.get("locations"))]
-        where = "its `locations:`"
+    lead = _place_links(_public_lines(vl.body_of(text)))
+    located = [vl.link_name(t) for t in vl.link_targets(fm.get("locations"))]
+    # the note's own Place, else its `locations:`; a Plan naming any of
+    # the note's locations names the scene's place too (a scene set across
+    # two places lists both)
+    note_place = lead + [x for x in located if x not in lead]
+    where = "its own '**Place:**' line" if lead else "its `locations:`"
     if not note_place or vl.normalize(plan_place[0]) in {
             vl.normalize(t) for t in note_place}:
         return []
@@ -1995,13 +1995,19 @@ def check_gaps_stale(rel: str, by_norm: dict[str, tuple[int, str, str]],
     out: list[Finding] = []
     for line in _unfenced(entry[2]):
         m = _NO_NOTE_RE.match(line)
-        if not m or re.match(r"^\s*[-*+]\s+\[[xX]\]", line):
+        if not m or re.match(r"^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\]", line):
             continue  # ticked off: history, not a stale gap
         kind = m.group("kind")
         if kind and not _is_kind_word(kind):
             continue
         subject = m.group("subject").replace("**", "").strip()
         names = list(dict.fromkeys(_LINK_RE.findall(subject)))
+        # links are the subject only when the subject is nothing else
+        # ("[[A]] and [[B]]"); "the jetty behind [[Quay]]" names the jetty
+        rest = re.sub(r"\b(?:and|or)\b|[,&/]", " ",
+                      re.sub(r"!?\[\[[^\]]*\]\]", " ", subject)).strip()
+        if names and rest:
+            continue
         if not names and len(subject.split()) <= 6:
             names = [subject]
         if not names or not all(index.notes(n) for n in names):
@@ -2100,7 +2106,9 @@ def check_scene_notes(rel: str, text: str, vault: Path,
                     and vl.entity_type(fm) == "session-plan"):
                 ck = sc.chapter_key(r, fm)
                 for t in sc.scene_pointers(texts[r]):
-                    later.update(_pointer_hits(t, notes, ck))
+                    hits = _pointer_hits(t, notes, ck)
+                    if len(hits) == 1:  # an ambiguous pointer carries nothing
+                        later.update(hits)
     findings: list[Finding] = []
     seen: set[str] = set()
     for target, heading, block in sc.scene_pointer_blocks(text):

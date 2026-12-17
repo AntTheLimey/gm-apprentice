@@ -2135,6 +2135,23 @@ class SceneNoteChecksTests(unittest.TestCase):
     def rows(self, plan, check_id):
         return cli_rows(self, plan, f"\t{check_id}:")
 
+    # Codex round 2 (prep): edge cases
+
+    def test_an_indented_labelled_handout_is_not_the_picture(self):
+        body = "- **Show the players:** dusk.\n  **Handouts:** ![[letter.png]]\n"
+        plan = self.vault({"Scenes/Duel.md": self.scene("", body)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_plan_naming_one_of_the_scenes_two_places_is_clean(self):
+        notes = {"Locations/Quay.md": "---\ntype: location\n---\nx\n",
+                 "Locations/Warehouse.md": "---\ntype: location\n---\nx\n",
+                 "Scenes/Duel.md": self.scene(
+                     'locations: ["[[Warehouse]]", "[[Quay]]"]\n',
+                     "**Place:** [[Warehouse]] and [[Quay]]\n")}
+        plan = self.vault(notes, self.plan("### [[Duel]]\n**Place:** [[Quay]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
     # backdrop-empty (#1096)
 
     SHOW = ("**Situation:** s\n\n**Show the players:** the duel at dusk.\n\n"
@@ -2412,6 +2429,18 @@ class SceneNoteChecksTests(unittest.TestCase):
         self.assertEqual(len(rows), 1, rows)
         self.assertIn("Ch 1/Scenes/Duel.md", rows[0])
 
+    def test_an_ambiguous_later_pointer_carries_nothing(self):
+        # a Chapter 3 Plan's [[Duel]] names two chapters' scenes: neither is carried
+        later = ('---\ntype: session-plan\nsession: "[[S2]]"\n'
+                 'chapter: "[[Ch 3]]"\n---\n\n'
+                 '## Planned Scenes\n\n### [[Duel]]\n')
+        plan = self.vault(
+            {"Chapters/Ch 1/Scenes/Duel.md": self.scene("status: planned\n"),
+             "Chapters/Ch 2/Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W1.md": self.WRAP, "Chapters/Ch 3/Plan.md": later},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "scene-unclosed")), 1)
+
     def test_a_scene_a_later_plan_carries_on_is_clean(self):
         later = ('---\ntype: session-plan\nsession: "[[S2]]"\n---\n\n'
                  '## Planned Scenes\n\n### [[Duel]]\n')
@@ -2486,6 +2515,15 @@ class GapsStaleNoteTests(unittest.TestCase):
         self.assertEqual(len(self.rows(plan)), 1)
         plan = self.make("- Garden Reach: no place note yet")
         self.assertEqual(len(self.rows(plan)), 1)
+
+    def test_a_link_inside_wordier_subject_is_not_the_subject(self):
+        plan = self.make("- The jetty behind [[Quay]] has no location note yet",
+                         notes=("Quay",))
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_ticked_numbered_line_is_history(self):
+        plan = self.make("1. [x] [[Garden Reach]]: no location note yet")
+        self.assertEqual(self.rows(plan), [])
 
     def test_a_ticked_line_is_history(self):
         plan = self.make("- [x] [[Garden Reach]]: no location note yet")
