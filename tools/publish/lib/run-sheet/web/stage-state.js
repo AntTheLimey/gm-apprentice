@@ -294,6 +294,12 @@
       }
       if (str(a.place)) c.place = a.place;
       ensureBeat(s, a.key, c, at); // crew or not: a scene with nobody planned still needs its beat to be a panel
+      // ▶ is the GM's reveal: a carried-over scene's players' place takes its scene's place now, where its note moved it
+      // while a PC stood there (followNotes waits for this, #1097)
+      if (c.made === 'prep' && !isPlanKey(a.key) && Array.isArray(s.improvised)) {
+        const imp = s.improvised.find((i) => isObj(i) && i.key === a.key);
+        if (imp && (imp.place || null) !== (c.place || null)) { if (str(c.place)) imp.place = c.place; else delete imp.place; }
+      }
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
       dropHidden(s, a.key, c, at); // up already, the same: a hidden person is never left on its panel
       if (!c.alone) for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);

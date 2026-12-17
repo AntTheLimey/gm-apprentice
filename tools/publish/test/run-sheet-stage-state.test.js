@@ -891,18 +891,23 @@ describe('followNotes', () => {
   });
 
   it('a place taken out of the note goes from the copy and a carried-over scene\'s players\' place (CodeRabbit)', () => {
-    let s = seeded();
-    s.improvised = [{ key: K, title: 'Duel', place: GATE }];
-    s = ST.followNotes(s, [note({ place: null })]);
-    assert.equal(s.scenes[K].place, null);
+    const SN = 'sn-duel';
+    const nn = (over) => [{ ...note(over), key: SN }];
+    let s = act(fresh(), { type: 'sceneSeed', key: SN, made: 'prep', people: [GILT], hidden: [], things: [], backdrop: null, place: GATE });
+    s.improvised = [{ key: SN, title: 'Duel', place: GATE }];
+    s = ST.followNotes(s, nn({ place: null }));
+    assert.equal(s.scenes[SN].place, null);
     assert.equal(s.improvised[0].place, undefined);
-    s = ST.followNotes(s, [note({ place: 'Locations/Landing.md' })]);
+    s = ST.followNotes(s, nn({ place: 'Locations/Landing.md' }));
     assert.equal(s.improvised[0].place, 'Locations/Landing.md');
     // a PC standing there: the players see that beat, so its place waits for the next ▶ (CodeRabbit)
-    s.positions = { [ADA]: { beat: K } };
-    s = ST.followNotes(s, [note({ place: 'Locations/Elsewhere.md' })]);
-    assert.equal(s.scenes[K].place, 'Locations/Elsewhere.md');
+    s.positions = { [ADA]: { beat: SN } };
+    s = ST.followNotes(s, nn({ place: 'Locations/Elsewhere.md' }));
+    assert.equal(s.scenes[SN].place, 'Locations/Elsewhere.md');
     assert.equal(s.improvised[0].place, 'Locations/Landing.md');
+    // the next ▶ is the reveal: the players' place takes the scene's then (CodeRabbit)
+    s = act(s, { type: 'sceneUp', key: SN, made: 'prep' });
+    assert.equal(s.improvised.find((i) => i.key === SN).place, 'Locations/Elsewhere.md');
   });
 
   it('a scene made at the table is never touched', () => {
