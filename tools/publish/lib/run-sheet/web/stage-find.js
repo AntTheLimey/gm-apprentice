@@ -16,7 +16,7 @@
   const RS = window.RunSheetState;
   const esc = P.esc;
   const $ = (s) => document.querySelector(s);
-  const UI = { q: '', hits: [], busy: false, err: '', ticket: 0, open: null, openTicket: 0, hl: -1 };
+  const UI = { q: '', hits: [], busy: false, err: '', ticket: 0, open: null, openTicket: 0, hl: -1, moreMaps: false };
   const seen = new Map(); // path -> what a vault search said of it
 
   const M = () => P.model() || {};
@@ -303,14 +303,36 @@
     const h = list.length ? list.map((p) => chip(infoOf(p))).join('') : '<p class="none">☆ a note to pin it here for the night.</p>';
     if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; }
   }
+  // Tonight's (#1102): the Plan's handouts, the pictures it shows that are no scene's own picture (each goes up with its
+  // scene), and the maps tonight's scenes reach: a scene's own `maps`, its place's maps and the nearest place above's,
+  // and the maps the Plan links. Every other map the players may be shown waits under More maps, folded.
+  function tonightMaps(m) {
+    const out = new Set();
+    const groups = m.mapGroups || {};
+    const take = (g) => { for (const e of [].concat((g && g.place) || [], (g && g.up) || [], (g && g.plan) || [])) for (const n of [e && e.note, e && e.player]) if (n) out.add(n); };
+    take(groups['']);
+    for (const sc of m.scenes || []) {
+      for (const x of sc.maps || []) out.add(x);
+      if (sc.place) take(groups[sc.place]);
+    }
+    for (const b of m.beats || []) for (const p of [b.place, ...(b.spots || []).map((x) => x && x.note)]) if (p) take(groups[p]);
+    return out;
+  }
   function drawHandouts() {
     const el = $('#handouts');
     if (!el) return;
     const m = M();
-    const paths = [...new Set([].concat(m.showablePics || [], m.showableMaps || [], (m.handouts || []).map((x) => x.note).filter(Boolean)))];
-    const h = paths.length ? paths.map((p) => chip(infoOf(p), { show: true })).join('') : '<p class="none">None tonight.</p>';
+    const backdrops = new Set((m.scenes || []).map((sc) => sc && sc.backdrop).filter(Boolean));
+    const near = tonightMaps(m);
+    const maps = m.showableMaps || [];
+    const paths = [...new Set([].concat((m.handouts || []).map((x) => x.note).filter(Boolean), (m.showablePics || []).filter((p) => !backdrops.has(p)), maps.filter((p) => near.has(p))))];
+    const more = maps.filter((p) => !near.has(p) && !paths.includes(p));
+    const fold = more.length ? `<details class="moremaps" id="moreMaps"${UI.moreMaps ? ' open' : ''}><summary class="lab">More maps (${more.length})</summary>${more.map((p) => chip(infoOf(p), { show: true })).join('')}</details>` : '';
+    const h = paths.length || fold ? paths.map((p) => chip(infoOf(p), { show: true })).join('') + fold : '<p class="none">None tonight.</p>';
     if (el.dataset.drawn !== h) { el.innerHTML = h; el.dataset.drawn = h; }
   }
+  // the fold stays as the GM left it across redraws
+  document.addEventListener('toggle', (e) => { if (e.target && e.target.id === 'moreMaps') { UI.moreMaps = e.target.open; const el = $('#handouts'); if (el) el.dataset.drawn = ''; } }, true);
 
   // ------------------------------------------------------------------ the note on the right
   function openNote(p) {

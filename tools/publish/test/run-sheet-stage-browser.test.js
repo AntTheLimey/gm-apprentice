@@ -1512,6 +1512,10 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       await open(page, run);
       await tap(page, `[data-sel=${q(key)}]`);
       for (const p of wanted) assert.ok(await page.evaluate(`!!document.querySelector(${q(`#handouts [data-hit="${p}"]`)})`), `listed: ${p}`);
+      // a map no scene tonight reaches waits under More maps, folded (#1102); the fold opens on a click and stays open
+      assert.ok(await page.evaluate(`!!document.querySelector('#moreMaps:not([open]) [data-hit="Maps/Wolf Trail.md"]')`), 'Wolf Trail is under More maps');
+      await tap(page, '#moreMaps > summary');
+      await page.waitFor("document.querySelector('#moreMaps').open");
       const target = wanted[0];
       const btn = `#handouts [data-hit="${target}"] [data-show]`;
       assert.ok(await page.evaluate(`!!document.querySelector(${q(btn)})`), 'it offers Show');
