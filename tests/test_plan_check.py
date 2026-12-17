@@ -2480,6 +2480,13 @@ class GapsStaleNoteTests(unittest.TestCase):
                          notes=("The_Strand",))
         self.assertEqual(self.rows(plan), [])
 
+    def test_a_dash_after_the_clause_and_the_word_place_still_flag(self):
+        plan = self.make("- [[Garden Reach]] has no note yet \u2014 the Plan "
+                         "uses [[Harbour]] for now", notes=("Garden Reach", "Harbour"))
+        self.assertEqual(len(self.rows(plan)), 1)
+        plan = self.make("- Garden Reach: no place note yet")
+        self.assertEqual(len(self.rows(plan)), 1)
+
     def test_a_ticked_line_is_history(self):
         plan = self.make("- [x] [[Garden Reach]]: no location note yet")
         self.assertEqual(self.rows(plan), [])

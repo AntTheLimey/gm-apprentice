@@ -1951,19 +1951,28 @@ _NO_NOTE_RE = re.compile(
     r"^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?"
     r"(?P<subject>.+?)(?:\s*:\s*|\s+[\u2014\u2013-]\s+|\s+has\s+)"
     r"no\s+(?:(?P<kind>[\w-]+)\s+)?note(?:\s+yet)?"
-    r"(?=\s*(?:$|[.;,(]))", re.I)
+    r"(?=\s*(?:$|[.;,(:\u2014\u2013]))", re.I)
+
+
+# A GM's everyday word for a type the schema spells otherwise
+_KIND_WORDS = {"place": "location"}
+
+
+def _kind_type(kind: str) -> str:
+    k = kind.casefold()
+    return _KIND_WORDS.get(k, k)
 
 
 def _is_kind_word(kind: str) -> bool:
     """Whether a word names an entity type the schema knows (location,
-    npc, faction...), the way a note's `type:` does."""
+    npc, faction...; `place` is location), the way a note's `type:` does."""
     import schema_rules
-    return schema_rules.is_schema_type(kind.casefold())
+    return schema_rules.is_schema_type(_kind_type(kind))
 
 
 def _note_is_kind(types: set[str] | None, kind: str) -> bool:
     import schema_rules
-    want = schema_rules._descendants(kind.casefold())
+    want = schema_rules._descendants(_kind_type(kind))
     return types is not None and bool(types & want)
 
 
