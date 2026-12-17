@@ -324,7 +324,8 @@
     const m = M();
     const backdrops = new Set((m.scenes || []).map((sc) => sc && sc.backdrop).filter(Boolean));
     const near = tonightMaps(m);
-    const maps = m.showableMaps || [];
+    // a map that is a scene's own picture goes up with its scene, as a picture does
+    const maps = (m.showableMaps || []).filter((p) => !backdrops.has(p));
     const paths = [...new Set([].concat((m.handouts || []).map((x) => x.note).filter(Boolean), (m.showablePics || []).filter((p) => !backdrops.has(p)), maps.filter((p) => near.has(p))))];
     const more = maps.filter((p) => !near.has(p) && !paths.includes(p));
     const fold = more.length ? `<details class="moremaps" id="moreMaps"${UI.moreMaps ? ' open' : ''}><summary class="lab">More maps (${more.length})</summary>${more.map((p) => chip(infoOf(p), { show: true })).join('')}</details>` : '';

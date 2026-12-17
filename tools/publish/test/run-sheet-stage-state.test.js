@@ -878,6 +878,28 @@ describe('followNotes', () => {
     assert.equal(s.scenes[K].counts[QUIET], 5);
   });
 
+  it('a copy saved before this rule that still matches its note takes the mark and follows; its own picture stays (CodeRabbit)', () => {
+    let s = seeded();
+    delete s.scenes[K].seedRev;
+    s.scenes[K].backdrop = 'Locations/Elsewhere.md'; // picked on an older version, with no mark
+    s = ST.followNotes(s, [note()]);
+    assert.ok(s.scenes[K].seedRev);
+    assert.equal(s.scenes[K].pictureBy, 'gm');
+    s = ST.followNotes(s, [note({ backdrop: PIC, people: [{ note: GILT }, { note: QUIET }], hidden: [QUIET] })]);
+    assert.ok(s.scenes[K].hidden.includes(QUIET));
+    assert.equal(s.scenes[K].backdrop, 'Locations/Elsewhere.md');
+  });
+
+  it('a place taken out of the note goes from the copy and a carried-over scene\'s players\' place (CodeRabbit)', () => {
+    let s = seeded();
+    s.improvised = [{ key: K, title: 'Duel', place: GATE }];
+    s = ST.followNotes(s, [note({ place: null })]);
+    assert.equal(s.scenes[K].place, null);
+    assert.equal(s.improvised[0].place, undefined);
+    s = ST.followNotes(s, [note({ place: 'Locations/Landing.md' })]);
+    assert.equal(s.improvised[0].place, 'Locations/Landing.md');
+  });
+
   it('a scene made at the table is never touched', () => {
     const t = act(fresh(), { type: 'sceneSeed', key: K, made: 'table', people: [GILT] });
     assert.equal(ST.followNotes(t, [note({ backdrop: PIC })]), t);

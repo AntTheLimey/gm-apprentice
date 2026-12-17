@@ -472,14 +472,25 @@
       const c = state.scenes[key];
       const m = byKey.get(key);
       if (!isObj(c) || c.made !== 'prep' || !m || m.made === 'table') continue;
-      if (!isUp(state, key) && str(c.seedRev) && rosterRev(c) === c.seedRev) {
-        const hidden = l(m.hidden);
-        const listed = (Array.isArray(m.people) ? m.people : []).filter((x) => isObj(x) && str(x.note));
-        const people = [...new Set(listed.map((x) => x.note).concat(hidden))];
-        const things = [...new Set([].concat(l(m.things), l(m.maps), l(m.handouts)))];
-        const place = str(m.place) ? m.place : c.place;
-        const same = (a, b) => JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort());
-        if (!(same(people, l(c.people)) && same(hidden, l(c.hidden)) && same(things, l(c.things)) && place === c.place)) {
+      const hidden = l(m.hidden);
+      const listed = (Array.isArray(m.people) ? m.people : []).filter((x) => isObj(x) && str(x.note));
+      const people = [...new Set(listed.map((x) => x.note).concat(hidden))];
+      const things = [...new Set([].concat(l(m.things), l(m.maps), l(m.handouts)))];
+      const place = str(m.place) ? m.place : null;
+      const same = (a, b) => JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort());
+      const matches = same(people, l(c.people)) && same(hidden, l(c.hidden)) && same(things, l(c.things)) && place === (c.place || null);
+      // a copy saved before this rule (no `seedRev`) that is still exactly its note's package: nothing in it was the GM's,
+      // so it takes the mark and follows from now on
+      if (!str(c.seedRev) && matches) {
+        const t = edit(key);
+        t.seedRev = rosterRev(c);
+        // an older copy never said who chose its picture: one that differs from the note's is kept as the GM's
+        const noteBackdrop = str(m.backdrop) && m.pictureOff !== true ? m.backdrop : null;
+        if ((str(c.backdrop) && c.backdrop !== noteBackdrop) || (c.pictureOff === true && m.pictureOff !== true)) t.pictureBy = 'gm';
+      }
+      const seed = out ? out.scenes[key].seedRev : c.seedRev;
+      if (!isUp(state, key) && str(seed) && rosterRev(c) === seed) {
+        if (!matches) {
           const t = edit(key);
           const before = new Set(l(c.people));
           Object.assign(t, { people, hidden, things, place });
@@ -491,9 +502,12 @@
             if (t.counts[x.note] === undefined) t.counts[x.note] = Math.min(20, Math.floor(x.count));
           }
           t.seedRev = rosterRev(t);
+          // a carried-over scene put up before keeps its place in its improvised entry too (players.js reads it there)
+          const imp = (out.improvised || []).find((i) => isObj(i) && i.key === key);
+          if (imp && imp.place !== place) { if (place) imp.place = place; else delete imp.place; }
         }
       }
-      if (c.pictureBy === 'gm') continue;
+      if ((out ? out.scenes[key] : c).pictureBy === 'gm') continue;
       if (!str(c.seedRev) && (str(c.backdrop) || c.pictureOff === true)) continue;
       const want = { backdrop: str(m.backdrop) && m.pictureOff !== true ? m.backdrop : null, pictureOff: m.pictureOff === true };
       if ((c.backdrop || null) === want.backdrop && (c.pictureOff === true) === want.pictureOff) continue;
