@@ -2255,6 +2255,40 @@ class SceneNoteChecksTests(unittest.TestCase):
         self.assertEqual(self.rows(plan, "place-mismatch"), [])
 
 
+    # scene-paused (#1095)
+
+    def test_a_pointer_to_a_paused_scene_warns(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: paused\n")},
+            self.plan("### [[Duel]]\n"))
+        rows = self.rows(plan, "scene-paused")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+        self.assertIn("scene-played", rows[0])
+
+    def test_a_contingency_pointer_to_a_paused_scene_warns_too(self):
+        text = self.plan("### [[Other]]\n") + (
+            "\n## Contingency Scenes\n\n### [[Duel]]\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: paused\n"),
+             "Scenes/Other.md": self.scene("status: planned\n")}, text)
+        self.assertEqual(len(self.rows(plan, "scene-paused")), 1)
+
+    def test_planned_and_older_words_are_not_paused(self):
+        for status in ("planned", "ready", "played", ""):
+            with self.subTest(status=status):
+                plan = self.vault(
+                    {"Scenes/Duel.md": self.scene(f"status: {status}\n")},
+                    self.plan("### [[Duel]]\n"))
+                self.assertEqual(self.rows(plan, "scene-paused"), [])
+
+    def test_a_paused_scene_the_plan_does_not_point_at_is_not_flagged(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: paused\n")},
+            self.plan("### Scene 1: Inline\n"))
+        self.assertEqual(self.rows(plan, "scene-paused"), [])
+
+
 class GapsStaleNoteTests(unittest.TestCase):
     """A Gaps & Actions line that says a note is missing when it exists
     (#1098)."""

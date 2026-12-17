@@ -278,9 +278,17 @@ alongside new ideas. The propose-before-write gate is the
    gm-only block (Situation, Starts it, the If-table) is the scene's lead: change it with a
    batch's `=== section "<scene>" --lead --replace` block. In the Plan it, or a queued scene, is
    `### [[<title>]]` and a line each: purpose, who, how it starts;
-   prep it needs is an edit to its note, for the GM's yes. Read a paused scene's
-   snapshot in the bundle's Paused Scenes, not the note; it is
-   wrap-up's, kept as written. A scene
+   prep it needs is an edit to its note, for the GM's yes. A paused
+   scene is never the one the Plan points at: its note still holds
+   the prep for beats already played. Read its snapshot in the
+   bundle's Paused Scenes (wrap-up's, kept as written), close it as
+   played in the session it ran in (`gma vault-write <vault>
+   scene-played --scene "<scene>" --session "<that session>"
+   --write`), and open a fresh pick-up scene (`scene-new`, then its
+   body) seeded from the snapshot and the World Evolution forks:
+   where everyone is, what is left of the situation, only the rows
+   still unresolved; the Plan points at that one (`gma plan-check`
+   warns, `scene-paused`, on a pointer to a paused scene). A scene
    whose where, when or who a ruling changed (Reconcile's Salvageable
    prep names them) is rewritten to match, never annotated with a
    callout on top: its NPCs, Points to land and If/Then rows would

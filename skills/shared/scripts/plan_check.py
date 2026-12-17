@@ -178,6 +178,12 @@ Checks, by id, level, and the rule they mechanise:
                          note") when the note it names, by link or by
                          the words leading the line, now exists. A ticked
                          `[x]` line is skipped. Needs a vault (#1098)
+  scene-paused  WARNING  a Plan scene pointer whose note is `status:
+                         paused`: the note still holds the prep for beats
+                         already played, so the sheet opens on last
+                         session's scene. Close it as played and point
+                         the Plan at a fresh pick-up scene. Needs a
+                         vault (#1095)
   prep-state    INFO/    a resumable prep-state marker exists and parses
                 WARNING  (SKILL.md, Resumable prep)
 """
@@ -1965,12 +1971,34 @@ def check_gaps_stale(rel: str, by_norm: dict[str, tuple[int, str, str]],
     return out
 
 
+def _scene_status(fm: dict[str, Any]) -> str:
+    """A scene note's status as the readers take it: lower-cased, an older
+    word (`ready`, `modified`...) read as the one it means."""
+    from schema_rules import VALUE_ALIASES
+    raw = str(fm.get("status") or "").strip().lower()
+    return VALUE_ALIASES["scene"]["status"].get(raw, raw)
+
+
+def _paused_findings(locus: str, title: str, note_rel: str,
+                     fm: dict[str, Any]) -> list[Finding]:
+    if _scene_status(fm) != "paused":
+        return []
+    return [Finding(
+        "scene-paused", "WARNING", locus,
+        f"scene-paused: '{title}' ({note_rel}) is paused — its note still "
+        f"holds the prep for beats already played, and the run sheet "
+        f"builds the scene from the whole note. Close it as played in the "
+        f"session it ran in (`gma vault-write <vault> scene-played "
+        f"--scene \"{title}\" --session \"<that session>\"`) and point the "
+        f"Plan at a fresh pick-up scene seeded from its snapshot")]
+
+
 def check_scene_notes(rel: str, text: str, vault: Path,
                       vault_rel: str | None = None) -> list[Finding]:
     """Checks on the scene notes a Plan's `### [[Scene]]` pointers name,
     each read from its own note: a picture filed but not set as the
     backdrop (`backdrop-empty`), a place that differs from the Plan's
-    (`place-mismatch`). A pointer that names no single scene note
+    (`place-mismatch`), a paused scene (`scene-paused`). A pointer that names no single scene note
     is `scene-pointer`'s, and skipped here."""
     import session_context as sc
     plan_rel = _plan_rel(rel, vault, vault_rel)
@@ -1992,6 +2020,8 @@ def check_scene_notes(rel: str, text: str, vault: Path,
             locus, target, note_rel, texts[note_rel], fms[note_rel]))
         findings.extend(_place_findings(
             locus, target, note_rel, texts[note_rel], fms[note_rel], block))
+        findings.extend(_paused_findings(
+            locus, target, note_rel, fms[note_rel]))
     return findings
 
 
