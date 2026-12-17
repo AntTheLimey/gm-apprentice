@@ -11,6 +11,16 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ## [1.14.3] - 2026-12-17
 
+### Added
+
+- Plan checks for prep: a scene note that files a picture under Show the players but leaves `backdrop:` empty (#1096); a Plan whose Place differs from its scene note's (#1098); a Gaps & Actions line saying a note is missing when it now exists (#1098); a Plan pointing at a paused scene (#1095); a Plan scene left planned after its session's wrap-up (#1101).
+- Campaign QA lists scene notes whose status is an older word or none of planned, paused, played, dropped (#1101).
+
+### Changed
+
+- Prep: a scene's picture also becomes its backdrop; a paused scene is closed as played and the next session opens on a fresh pick-up scene; a scene a ruling moves is rewritten, not given a callout on top, and its prep location note is named for rewrite (#1095, #1096, #1098).
+- Wrap-up: every scene the Plan listed ends played, paused or dropped; an unplayed one stays planned, held for later, unless the GM drops it (#1101).
+
 ### Fixed
 
 - Run sheet: a scene's picture or people fixed in prep after a first look at the sheet show on the next load, without deleting the sheet's saved state; a picture the GM chose on the Stage still sticks, and a scene already up takes its new picture at the next ▶ (#1097).
