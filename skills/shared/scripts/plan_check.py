@@ -160,6 +160,12 @@ Checks, by id, level, and the rule they mechanise:
                          plan with `_meta`, `_Templates` or a settings
                          file; with none, one INFO row says the check did
                          not run. A plan under `_Templates` is skipped
+  backdrop-empty
+                WARNING  a scene note a Plan pointer names files a picture
+                         under `**Show the players**` but its `backdrop:`
+                         is empty (and `no_picture` is not set): the run
+                         sheet shows the place's picture instead. Needs a
+                         vault (#1096)
   prep-state    INFO/    a resumable prep-state marker exists and parses
                 WARNING  (SKILL.md, Resumable prep)
 """
@@ -887,6 +893,21 @@ _INLINE_LABEL_NORMS: frozenset[str] = frozenset(
 _NPC_TYPES = frozenset({"npc", "creature"})
 
 
+def _public_lines(body: str) -> list[str]:
+    """The lines of a note body outside its gm-only fences."""
+    out: list[str] = []
+    open_, at = False, 0
+    for m in vl.GM_MARKER_RE.finditer(body):
+        if bool(m.group(1)) != open_:
+            continue
+        if not open_:
+            out.extend(body[at:m.start()].splitlines())
+        open_, at = not open_, m.end()
+    if not open_:
+        out.extend(body[at:].splitlines())
+    return out
+
+
 class VaultIndex:
     """A vault's notes by normalised name (file stem or alias), read once and
     only when a check needs a note's type. Without a vault every lookup is
@@ -922,15 +943,7 @@ class VaultIndex:
             return []
         out: list[str] = []
         for body in self._bodies.get(vl.link_target(link), []):
-            open_, at = False, 0
-            for m in vl.GM_MARKER_RE.finditer(body):
-                if bool(m.group(1)) != open_:
-                    continue
-                if not open_:
-                    out.extend(body[at:m.start()].splitlines())
-                open_, at = not open_, m.end()
-            if not open_:
-                out.extend(body[at:].splitlines())
+            out.extend(_public_lines(body))
         return out
 
     def types(self, link: str) -> set[str] | None:
@@ -1719,39 +1732,60 @@ def _name_hits(target: str, notes: list[tuple[str, Any]]) -> list[str]:
     return [rel for rel, _ in notes if sc.normalize(Path(rel).stem) == want]
 
 
+def _plan_rel(rel: str, vault: Path, vault_rel: str | None) -> str:
+    try:  # `vault_rel`: a writer that knows the Plan's place says so
+        return vault_rel or (
+            Path(rel).resolve().relative_to(vault.resolve()).as_posix())
+    except ValueError:
+        return rel
+
+
+def _vault_notes(vault: Path) -> tuple[list[tuple[str, dict[str, Any]]],
+                                       dict[str, str]]:
+    """Every note's (path, frontmatter), unreadable ones as
+    `type: (unreadable)`, and the readable ones' text by path."""
+    notes: list[tuple[str, dict[str, Any]]] = []
+    texts: dict[str, str] = {}
+    for r, t in vl.vault_files(vault):
+        texts[r] = t
+        notes.append((r, vl.extract_frontmatter(t) or {}))
+    for path in sorted(vault.rglob("*.md")):  # unreadable ones too
+        r = path.relative_to(vault).as_posix()
+        if r not in texts and not vl.is_skipped_path(r):
+            notes.append((r, {"type": "(unreadable)"}))
+    return notes, texts
+
+
+def _pointer_hits(target: str, notes: list[tuple[str, dict[str, Any]]],
+                  chapter: str | None) -> list[str]:
+    """The scene notes a Plan pointer names; a bare name two chapters
+    share is narrowed to the Plan's own chapter when that settles it."""
+    import session_context as sc
+    scenes = [(r, fm) for r, fm in notes if vl.entity_type(fm) == "scene"]
+    hits = _name_hits(target, scenes)
+    if len(hits) > 1:
+        fms = dict(notes)
+        in_chapter = [r for r in hits
+                      if sc.chapter_key(r, fms.get(r, {})) == chapter]
+        hits = in_chapter or hits
+    return hits
+
+
 def check_scene_pointers(rel: str, text: str, vault: Path,
                          vault_rel: str | None = None) -> list[Finding]:
     """A WARNING for each `### [[Scene]]` pointer the play brief could not
     follow: no note of that name, a note that does not read as
     `type: scene`, or a bare name that two chapters' scenes share."""
     import session_context as sc
-    try:  # `vault_rel`: a writer that knows the Plan's place says so
-        plan_rel = vault_rel or (
-            Path(rel).resolve().relative_to(vault.resolve()).as_posix())
-    except ValueError:
-        plan_rel = rel
+    plan_rel = _plan_rel(rel, vault, vault_rel)
     if vl.is_skipped_path(plan_rel):
         return []  # a template's placeholder pointer points nowhere
-    notes: list[tuple[str, dict[str, Any]]] = []
-    seen: set[str] = set()
-    for r, t in vl.vault_files(vault):
-        seen.add(r)
-        notes.append((r, vl.extract_frontmatter(t) or {}))
-    for path in sorted(vault.rglob("*.md")):  # unreadable ones too
-        r = path.relative_to(vault).as_posix()
-        if r not in seen and not vl.is_skipped_path(r):
-            notes.append((r, {"type": "(unreadable)"}))
-    scenes = [(r, fm) for r, fm in notes if vl.entity_type(fm) == "scene"]
+    notes, _texts = _vault_notes(vault)
     chapter = sc.chapter_key(plan_rel, vl.extract_frontmatter(text) or {})
     findings: list[Finding] = []
     for target, heading in dict.fromkeys(sc.scene_pointer_titles(text)):
         locus = f"{rel}:§{heading}"
-        hits = _name_hits(target, scenes)
-        if len(hits) > 1:
-            in_chapter = [r for r in hits
-                          if sc.chapter_key(r, dict(notes).get(r, {}))
-                          == chapter]
-            hits = in_chapter or hits
+        hits = _pointer_hits(target, notes, chapter)
         if len(hits) == 1:
             continue
         if hits:
@@ -1774,6 +1808,90 @@ def check_scene_pointers(rel: str, text: str, vault: Path,
                 "scene-pointer", "WARNING", locus,
                 f"scene-pointer: no note is named '{target}' — write the "
                 f"note, or fix the pointer"))
+    return findings
+
+
+_SHOW_HEAD_RE = re.compile(r"^(?:[-*+]\s+)?\*\*Show the players:?\*\*", re.I)
+_PICTURE_EMBED_RE = re.compile(
+    r"!\[\[[^\[\]|]+\.(?:png|jpe?g|webp|gif|avif|svg)(?:\|[^\[\]]*)?\]\]",
+    re.I)
+
+
+def _show_picture(lines: list[str]) -> str | None:
+    """The first picture a note files under `**Show the players**`: one
+    embedded in that paragraph, or on the line right after it (where
+    `gma image place` puts it). None when there is no such line."""
+    for i, line in enumerate(lines):
+        if not _SHOW_HEAD_RE.match(line):
+            continue
+        j = i
+        while j < len(lines) and lines[j].strip():
+            j += 1
+        paragraph = lines[i:j]
+        while j < len(lines) and not lines[j].strip():
+            j += 1
+        if j < len(lines) and lines[j].lstrip().startswith("!["):
+            paragraph.append(lines[j])
+        for ln in paragraph:
+            m = _PICTURE_EMBED_RE.search(ln)
+            if m:
+                return m.group(0)
+    return None
+
+
+_PLACE_BACKDROP_RE = re.compile(r"^[ \t]+backdrop:[ \t]*(?![\"']{2}[ \t]*$)\S")
+
+
+def _blank_field(value: Any) -> bool:
+    if isinstance(value, list):
+        return all(_blank_field(v) for v in value)
+    return str(value or "").strip() in ("", "[[]]")
+
+
+def _backdrop_findings(locus: str, title: str, note_rel: str, text: str,
+                       fm: dict[str, Any]) -> list[Finding]:
+    if (not _blank_field(fm.get("backdrop"))
+            or str(fm.get("no_picture")).strip().casefold() == "true"):
+        return []
+    if any(_PLACE_BACKDROP_RE.match(ln)  # a hub keeps its pictures per place
+           for ln in vl.raw_frontmatter(text).splitlines()):
+        return []
+    picture = _show_picture(_public_lines(vl.body_of(text)))
+    if picture is None:
+        return []
+    return [Finding(
+        "backdrop-empty", "WARNING", locus,
+        f"backdrop-empty: '{title}' ({note_rel}) files {picture} under "
+        f"'**Show the players**' but its `backdrop:` is empty — the run "
+        f"sheet will open on the place's picture instead; set it with "
+        f"`gma vault-write <vault> scene-package --scene \"{Path(note_rel).stem}\"` "
+        f"and {{\"backdrop\": \"{picture[3:-2].split('|')[0]}\"}} on stdin")]
+
+
+def check_scene_notes(rel: str, text: str, vault: Path,
+                      vault_rel: str | None = None) -> list[Finding]:
+    """Checks on the scene notes a Plan's `### [[Scene]]` pointers name,
+    each read from its own note: a picture filed but not set as the
+    backdrop (`backdrop-empty`). A pointer that names no single scene note
+    is `scene-pointer`'s, and skipped here."""
+    import session_context as sc
+    plan_rel = _plan_rel(rel, vault, vault_rel)
+    if vl.is_skipped_path(plan_rel):
+        return []
+    notes, texts = _vault_notes(vault)
+    fms = dict(notes)
+    chapter = sc.chapter_key(plan_rel, vl.extract_frontmatter(text) or {})
+    findings: list[Finding] = []
+    seen: set[str] = set()
+    for target, heading, _block in sc.scene_pointer_blocks(text):
+        hits = _pointer_hits(target, notes, chapter)
+        if len(hits) != 1 or hits[0] not in texts or hits[0] in seen:
+            continue
+        note_rel = hits[0]
+        seen.add(note_rel)
+        locus = f"{rel}:§{heading}"
+        findings.extend(_backdrop_findings(
+            locus, target, note_rel, texts[note_rel], fms[note_rel]))
     return findings
 
 
@@ -1812,6 +1930,7 @@ def run_checks(rel: str, text: str, fm: dict[str, Any], headless: bool,
     findings.extend(check_prep_state(rel, text))
     if vault is not None:
         findings.extend(check_scene_pointers(rel, text, vault, vault_rel))
+        findings.extend(check_scene_notes(rel, text, vault, vault_rel))
     supplied = (frozenset(GUARD_SECTIONS) if gm_input is True
                  else gm_input or frozenset())
     if headless and supplied == frozenset(GUARD_SECTIONS):

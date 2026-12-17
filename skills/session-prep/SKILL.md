@@ -441,7 +441,7 @@ content (scenes, NPCs, locations) → `ttrpg-expert`; vault structure
 (entity files, metadata) → `campaign-organizer`; structural issues
 (broken links, schema, graph health) → `campaign-qa`.
 
-**18. Pictures:** if the version check printed `# pictures on:`, then once everything above is done and reported, follow "When no one asked" in `gma llms image` for the notes this prep created.
+**18. Pictures:** if the version check printed `# pictures on:`, then once everything above is done and reported, follow "When no one asked" in `gma llms image` for the notes this prep created. A scene picture goes in its note's `backdrop:` too, as `gma llms image` says; `gma plan-check` warns (`backdrop-empty`) on a scene note that files one and leaves it empty.
 
 ## Plan shape
 

@@ -2094,3 +2094,106 @@ class ScenePointerFixRoundTests(unittest.TestCase):
     def test_the_alias_stays_in_the_location(self):
         plan = self.vault({}, "Plans/P.md", self.plan("[[Nope|The Nope]]"))
         self.assertIn("§[[Nope|The Nope]]", self.rows(plan)[0])
+
+
+class SceneNoteChecksTests(unittest.TestCase):
+    """Checks on the scene notes a Plan's pointers name: each is read from
+    its own note, in a vault found by walking up from the plan."""
+
+    def vault(self, notes, plan_text, plan_rel="Chapters/Ch 1/Plan.md"):
+        root = Path(tempfile.mkdtemp(prefix="plan-check-notes-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "_meta").mkdir()
+        for rel, text in {**notes, plan_rel: plan_text}.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        return root / plan_rel
+
+    @staticmethod
+    def plan(*blocks, session="[[S1]]"):
+        body = "\n".join(blocks)
+        return ("---\ntype: session-plan\nsession: \"" + session + "\"\n"
+                "chapter: \"[[Ch 1]]\"\n---\n\n## Planned Scenes\n\n"
+                f"{body}\n")
+
+    @staticmethod
+    def scene(extra_fm="", body="Body.\n"):
+        return f"---\ntype: scene\n{extra_fm}---\n\n{body}"
+
+    def rows(self, plan, check_id):
+        return [r for r in run_cli(plan).stdout.splitlines()
+                if f"\t{check_id}:" in r]
+
+    # backdrop-empty (#1096)
+
+    SHOW = ("**Situation:** s\n\n**Show the players:** the duel at dusk.\n\n"
+            "![[scene-duel.png]]\n")
+
+    def test_a_picture_under_show_the_players_with_no_backdrop_warns(self):
+        plan = self.vault(
+            {"Chapters/Ch 1/Scenes/Duel.md":
+             self.scene('backdrop: ""\n', self.SHOW)},
+            self.plan("### [[Duel]]\n"))
+        rows = self.rows(plan, "backdrop-empty")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+        self.assertIn("scene-duel.png", rows[0])
+        self.assertIn("scene-package", rows[0])
+
+    def test_a_missing_backdrop_field_warns_too(self):
+        plan = self.vault({"Scenes/Duel.md": self.scene("", self.SHOW)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "backdrop-empty")), 1)
+
+    def test_a_picture_in_the_same_paragraph_counts(self):
+        body = "**Show the players:** dusk. ![[duel.jpg]]\n"
+        plan = self.vault({"Scenes/Duel.md": self.scene("", body)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "backdrop-empty")), 1)
+
+    def test_a_set_backdrop_is_clean(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene(
+                'backdrop: "[[scene-duel.png]]"\n', self.SHOW)},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_no_picture_chosen_is_clean(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("no_picture: true\n", self.SHOW)},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_show_the_players_with_no_picture_is_clean(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene(
+                "", "**Show the players:** the duel at dusk.\n\nNext.\n")},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_picture_elsewhere_in_the_note_is_not_show_the_players(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene(
+                "", "**Situation:** s\n\n![[map.png]]\n")},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_picture_inside_gm_only_text_is_not_read(self):
+        body = ("**Situation:** s\n\n<!-- gm-only -->\n"
+                "**Show the players:** x\n\n![[secret.png]]\n"
+                "<!-- /gm-only -->\n")
+        plan = self.vault({"Scenes/Duel.md": self.scene("", body)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_hub_with_a_backdrop_per_place_is_clean(self):
+        fm = 'places:\n  "[[Quay]]":\n    backdrop: "[[quay.png]]"\n'
+        plan = self.vault({"Scenes/Hub.md": self.scene(fm, self.SHOW)},
+                          self.plan("### [[Hub]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_scene_not_in_the_plan_is_not_read(self):
+        plan = self.vault({"Scenes/Duel.md": self.scene("", self.SHOW)},
+                          self.plan("### Scene 1: Inline\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
