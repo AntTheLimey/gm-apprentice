@@ -254,7 +254,7 @@ Run in order, reading each check file as you go: Canon Audit →
 Timeline Validation → Name Similarity → Clue Redundancy → Graph
 Health → Tone Words → D&D Sheets (D&D vaults only) → Legacy Canon
 Field Repair → Stale DRAFT Detection → Wrap-Up Conformance → Chapter Notes
-→ NPC/PC Pairs → NPC Stats → Site Faults (vaults with a site only) → Settings → World Consistency (if
+→ NPC/PC Pairs → NPC Stats → Scene Status → Site Faults (vaults with a site only) → Settings → World Consistency (if
 `_World/` exists) → Open Spoilers. Deduplicate across checks; present one report
 grouped by severity (Critical, Warning, Info), not by mode.
 

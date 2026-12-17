@@ -188,8 +188,9 @@ Checks, by id, level, and the rule they mechanise:
                 WARNING  a Plan scene pointer whose note is still
                          `planned` although the Plan's session has a
                          Wrap-Up (a note of a Wrap-Up type whose
-                         `session:` names the same note) and no other
-                         Plan points at the scene: wrap-up ends each
+                         `session:` names the same note) and no Plan of a
+                         higher session number points at the scene (the
+                         Plan's own chapter-aware resolver): wrap-up ends each
                          scene the Plan listed played, paused or
                          dropped. A scene a later Plan carries on is not
                          flagged. Needs a vault (#1101)
@@ -1844,15 +1845,24 @@ _PICTURE_EMBED_RE = re.compile(
     re.I)
 
 
+def _ends_paragraph(line: str) -> bool:
+    """A blank line, a heading, a list item or a labelled field
+    (`**Handouts:** ...`) ends what a `**Show the players**` line holds."""
+    return (not line.strip() or line.startswith("#")
+            or bool(re.match(r"^\s*(?:[-*+]|\d+[.)])\s", line))
+            or bool(re.match(r"^\*\*[^*\n]+\*\*", line)))
+
+
 def _show_picture(lines: list[str]) -> str | None:
     """The first picture a note files under `**Show the players**`: one
-    embedded in that paragraph, or on the line right after it (where
-    `gma image place` puts it). None when there is no such line."""
+    embedded in that paragraph (up to the next blank line, heading, list
+    item or labelled field), or a standalone image line right after it
+    (where `gma image place` puts it). None when there is no such line."""
     for i, line in enumerate(lines):
         if not _SHOW_HEAD_RE.match(line):
             continue
-        j = i
-        while j < len(lines) and lines[j].strip():
+        j = i + 1
+        while j < len(lines) and not _ends_paragraph(lines[j]):
             j += 1
         paragraph = lines[i:j]
         while j < len(lines) and not lines[j].strip():
@@ -1899,13 +1909,12 @@ _PLACE_LINE_ANY_RE = re.compile(r"^(?:[-*+]\s+)?\*\*Place:\*\*[ \t]*(.*)$")
 
 
 def _place_links(lines: list[str]) -> list[str]:
-    """The link targets on the first `**Place:**` line that has one."""
+    """The place a `**Place:**` line names: its leading link, the first
+    such line (a link later in the words is only mentioned)."""
     for ln in lines:
-        m = _PLACE_LINE_ANY_RE.match(ln)
+        m = _PLACE_LINK_FIRST_RE.match(ln)
         if m:
-            found = [vl.link_name(t) for t in _LINK_RE.findall(m.group(1))]
-            if found:
-                return found
+            return [vl.link_name(m.group(1))]
     return []
 
 
@@ -1955,7 +1964,7 @@ def _is_kind_word(kind: str) -> bool:
 def _note_is_kind(types: set[str] | None, kind: str) -> bool:
     import schema_rules
     want = schema_rules._descendants(kind.casefold())
-    return bool(types) and bool(types & want)
+    return types is not None and bool(types & want)
 
 
 def check_gaps_stale(rel: str, by_norm: dict[str, tuple[int, str, str]],
@@ -2010,8 +2019,15 @@ def _scene_status(fm: dict[str, Any]) -> str:
 
 
 def _paused_findings(locus: str, title: str, note_rel: str,
-                     fm: dict[str, Any]) -> list[Finding]:
+                     fm: dict[str, Any], session: str = "") -> list[Finding]:
+    """`session`: the checked Plan's session. A Plan of the session that
+    paused the scene (it is in `played_in`) is where the pause happened,
+    not a Plan still pointing at it."""
     if _scene_status(fm) != "paused":
+        return []
+    if session and session in {
+            vl.normalize(vl.link_name(t))
+            for t in vl.link_targets(fm.get("played_in"))}:
         return []
     return [Finding(
         "scene-paused", "WARNING", locus,
@@ -2030,11 +2046,10 @@ def _session_name(fm: dict[str, Any]) -> str:
 def _unclosed_findings(locus: str, title: str, note_rel: str,
                        fm: dict[str, Any], closed: bool,
                        later: set[str]) -> list[Finding]:
-    """`closed`: the Plan's session has a Wrap-Up. `later`: the other
-    Plans' pointers (see `session_context.plan_pointers`)."""
-    import session_context as sc
+    """`closed`: the Plan's session has a Wrap-Up. `later`: the scene
+    notes later Plans point at."""
     if (not closed or _scene_status(fm) != "planned"
-            or sc.is_pointed_at(note_rel, later)):
+            or note_rel in later):
         return []
     return [Finding(
         "scene-unclosed", "WARNING", locus,
@@ -2051,8 +2066,8 @@ def check_scene_notes(rel: str, text: str, vault: Path,
     each read from its own note: a picture filed but not set as the
     backdrop (`backdrop-empty`), a place that differs from the Plan's
     (`place-mismatch`), a paused scene (`scene-paused`), a scene left
-    planned after its session's Wrap-Up (`scene-unclosed`). A pointer that names no single scene note
-    is `scene-pointer`'s, and skipped here."""
+    planned after its session's Wrap-Up (`scene-unclosed`). A pointer
+    that names no single scene note is `scene-pointer`'s, and skipped here."""
     import session_context as sc
     plan_rel = _plan_rel(rel, vault, vault_rel)
     if vl.is_skipped_path(plan_rel):
@@ -2066,11 +2081,17 @@ def check_scene_notes(rel: str, text: str, vault: Path,
         vl.entity_type(fm) in vl.WRAP_UP_TYPES
         and _session_name(fm) == session for _r, fm in notes)
     later: set[str] = set()
-    if closed:  # what the other Plans carry on: a recycled scene stays open
+    number = vl.session_ref_number(plan_fm)
+    if closed and number is not None:
+        # what a LATER Plan carries on (a recycled scene stays open): its
+        # pointers, each resolved to its own scene note
         for r, fm in notes:
-            if (r != plan_rel and r in texts
+            n = vl.session_ref_number(fm)
+            if (r != plan_rel and r in texts and n is not None and n > number
                     and vl.entity_type(fm) == "session-plan"):
-                later |= sc.plan_pointers(texts[r])
+                ck = sc.chapter_key(r, fm)
+                for t in sc.scene_pointers(texts[r]):
+                    later.update(_pointer_hits(t, notes, ck))
     findings: list[Finding] = []
     seen: set[str] = set()
     for target, heading, block in sc.scene_pointer_blocks(text):
@@ -2085,7 +2106,7 @@ def check_scene_notes(rel: str, text: str, vault: Path,
         findings.extend(_place_findings(
             locus, target, note_rel, texts[note_rel], fms[note_rel], block))
         findings.extend(_paused_findings(
-            locus, target, note_rel, fms[note_rel]))
+            locus, target, note_rel, fms[note_rel], session))
         findings.extend(_unclosed_findings(
             locus, target, note_rel, fms[note_rel], closed, later))
     return findings

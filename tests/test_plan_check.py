@@ -50,6 +50,17 @@ def run_cli(plan: Path, *args: str) -> subprocess.CompletedProcess:
         capture_output=True, text=True)
 
 
+def cli_rows(case: unittest.TestCase, plan: Path, needle: str) -> list[str]:
+    """The CLI's finding rows holding `needle`; fails when the run did not
+    finish (no summary line, or anything on stderr), so a crash cannot pass
+    as "no findings"."""
+    proc = run_cli(plan)
+    case.assertIn("# errors:", proc.stdout, proc.stderr)
+    case.assertEqual(proc.stderr, "")
+    case.assertIn(proc.returncode, (0, 1), proc.stderr)
+    return [r for r in proc.stdout.splitlines() if needle in r]
+
+
 def findings_for(path: Path, headless: bool = False) -> list[pc.Finding]:
     text = path.read_text(encoding="utf-8")
     fm = pc.vl.extract_frontmatter(text) or {}
@@ -2122,8 +2133,7 @@ class SceneNoteChecksTests(unittest.TestCase):
         return f"---\ntype: scene\n{extra_fm}---\n\n{body}"
 
     def rows(self, plan, check_id):
-        return [r for r in run_cli(plan).stdout.splitlines()
-                if f"\t{check_id}:" in r]
+        return cli_rows(self, plan, f"\t{check_id}:")
 
     # backdrop-empty (#1096)
 
@@ -2198,6 +2208,20 @@ class SceneNoteChecksTests(unittest.TestCase):
                           self.plan("### Scene 1: Inline\n"))
         self.assertEqual(self.rows(plan, "backdrop-empty"), [])
 
+    def test_a_picture_in_the_next_labelled_field_is_not_the_backdrop(self):
+        body = ("**Show the players:** The empty quay.\n"
+                "**Handouts:** ![[ransom-letter.png]]\n")
+        plan = self.vault({"Scenes/Duel.md": self.scene("", body)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_picture_in_a_list_item_after_it_is_not_the_backdrop(self):
+        body = ("**Show the players:** The empty quay.\n"
+                "- ![[ransom-letter.png]]\n")
+        plan = self.vault({"Scenes/Duel.md": self.scene("", body)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
     # place-mismatch (#1098)
 
     def test_a_plan_place_that_differs_from_the_notes_place_line_warns(self):
@@ -2254,6 +2278,21 @@ class SceneNoteChecksTests(unittest.TestCase):
             self.plan("### [[Duel]]\n**Place:** [[Garden Reach]]\n"))
         self.assertEqual(self.rows(plan, "place-mismatch"), [])
 
+
+    def test_a_link_inside_the_words_is_not_the_place(self):
+        note = self.scene('locations:\n  - "[[Warehouse]]"\n',
+                          "**Place:** the warehouse behind [[Quay]]\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** [[Quay]]\n"))
+        self.assertEqual(len(self.rows(plan, "place-mismatch")), 1)
+
+    def test_a_leading_link_with_words_after_it_is_the_place(self):
+        note = self.scene("", "**Place:** [[Quay]], by the cranes\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** [[Quay]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
 
     # scene-paused (#1095)
 
@@ -2320,13 +2359,58 @@ class SceneNoteChecksTests(unittest.TestCase):
              "Wraps/W0.md": other}, self.plan("### [[Duel]]\n"))
         self.assertEqual(self.rows(plan, "scene-unclosed"), [])
 
+    LIFECYCLE = ("scene-unclosed", "scene-paused", "backdrop-empty",
+                 "place-mismatch")
+
+    def lifecycle_rows(self, plan):
+        return [r for r in cli_rows(self, plan, "\t")
+                if any(f"\t{i}:" in r for i in self.LIFECYCLE)]
+
     def test_played_paused_and_dropped_are_closed(self):
         for status in ("played", "paused", "dropped", "modified", "cut"):
             with self.subTest(status=status):
+                # a scene paused in S1 has S1 in played_in, as wrap-up writes
+                fm = f'status: {status}\nplayed_in:\n  - "[[S1]]"\n'
                 plan = self.vault(
-                    {"Scenes/Duel.md": self.scene(f"status: {status}\n"),
+                    {"Scenes/Duel.md": self.scene(fm),
                      "Wraps/W1.md": self.WRAP}, self.plan("### [[Duel]]\n"))
-                self.assertEqual(self.rows(plan, "scene-unclosed"), [])
+                self.assertEqual(self.lifecycle_rows(plan), [])
+
+    def test_a_scene_paused_by_this_plans_session_is_not_scene_paused(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene(
+                'status: paused\nplayed_in:\n  - "[[S1]]"\n')},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "scene-paused"), [])
+
+    def test_a_later_plan_pointing_at_a_scene_paused_earlier_is_flagged(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene(
+                'status: paused\nplayed_in:\n  - "[[S1]]"\n')},
+            self.plan("### [[Duel]]\n", session="[[S2]]"))
+        self.assertEqual(len(self.rows(plan, "scene-paused")), 1)
+
+    def test_an_earlier_plan_does_not_carry_a_scene_on(self):
+        earlier = ('---\ntype: session-plan\nsession: "[[S0]]"\n---\n\n'
+                   '## Planned Scenes\n\n### [[Duel]]\n')
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W1.md": self.WRAP, "Plans/P0.md": earlier},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "scene-unclosed")), 1)
+
+    def test_another_chapters_scene_of_the_name_is_not_carried_on(self):
+        later = ('---\ntype: session-plan\nsession: "[[S2]]"\n'
+                 'chapter: "[[Ch 2]]"\n---\n\n'
+                 '## Planned Scenes\n\n### [[Duel]]\n')
+        plan = self.vault(
+            {"Chapters/Ch 1/Scenes/Duel.md": self.scene("status: planned\n"),
+             "Chapters/Ch 2/Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W1.md": self.WRAP, "Chapters/Ch 2/Plan.md": later},
+            self.plan("### [[Duel]]\n"))
+        rows = self.rows(plan, "scene-unclosed")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertIn("Ch 1/Scenes/Duel.md", rows[0])
 
     def test_a_scene_a_later_plan_carries_on_is_clean(self):
         later = ('---\ntype: session-plan\nsession: "[[S2]]"\n---\n\n'
@@ -2359,8 +2443,7 @@ class GapsStaleNoteTests(unittest.TestCase):
         return plan
 
     def rows(self, plan):
-        return [r for r in run_cli(plan).stdout.splitlines()
-                if "\tgaps-stale-note:" in r]
+        return cli_rows(self, plan, "\tgaps-stale-note:")
 
     def test_the_issues_wording_with_a_link_is_flagged(self):
         plan = self.make("- [ ] [[Garden_Reach]]: no location note yet "

@@ -71,11 +71,11 @@ there by `scene-new`, so its `scene-paused` block comes after that,
 without `--new`. Others born at the table
 that finished get no file. One the GM says won't be finished:
 `=== scene-played --scene "<scene>" --dropped`. Unplayed ones go
-under Skipped Prep. Every scene the Plan listed ends the night `played`
-(with `played_in`), `paused` or `dropped`: one the GM keeps for a later
-Plan stays `planned` and is named there as carried (`gma plan-check`
-warns, `scene-unclosed`, on a scene left `planned` once its session has a
-Wrap-Up and no later Plan carries it).
+under Skipped Prep: each stays `planned`, held for later, unless the GM
+says to drop it (ask nothing). Every other scene the Plan listed ends the
+night `played` (with `played_in`), `paused` or `dropped`; `gma plan-check`
+warns, `scene-unclosed`, at the next prep on one left `planned` that no
+later Plan carries.
 A Table Log's `Scenes made at the table, not saved` lists scenes the GM
 made at the table and never saved: offer each as a Scene note
 (`made_at: table`); the GM picks all, some or none. In the one batch, per
