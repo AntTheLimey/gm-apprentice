@@ -235,7 +235,7 @@ describe('the run sheet runs a fight', { skip: browserSkip() }, () => {
     const SCENE = 'Chapters/Chapter 1/Scenes/Midnight Peal.md';
     const run = await start({ edit: (vault) => {
       const f = path.join(vault, SCENE);
-      fs.writeFileSync(f, lf(fs.readFileSync(f, 'utf8')).replace('status: planned', 'status: planned\nno_picture: true'));
+      fs.writeFileSync(f, lf(fs.readFileSync(f, 'utf8')).replace('status: paused', 'status: paused\nno_picture: true'));
     } });
     const scene = run.model.scenes.find((x) => /Midnight Peal/.test(x.name || x.sceneNote || ''));
     assert.ok(scene && scene.pictureOff === true, 'the model reads the mark');

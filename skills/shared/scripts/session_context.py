@@ -819,18 +819,26 @@ def _scene_note_text(files, name: str, chapter: str | None = None) -> str:
     return body or f"(scene note {name} is empty)"
 
 
-def scene_pointer_titles(plan_text: str) -> list[tuple[str, str]]:
-    """(target, heading) for each `### [[Note]]` heading under Planned and
-    Contingency Scenes, in Plan order: the target as written (a path keeps
-    its folders, `.md` dropped) and the heading text, alias and all."""
-    out: list[tuple[str, str]] = []
+def scene_pointer_blocks(plan_text: str) -> list[tuple[str, str, str]]:
+    """(target, heading, body) for each `### [[Note]]` heading under
+    Planned and Contingency Scenes, in Plan order: the target as written
+    (a path keeps its folders, `.md` dropped), the heading text, alias and
+    all, and the lines under it."""
+    out: list[tuple[str, str, str]] = []
     for title in ("Planned Scenes", "Contingency Scenes"):
         body = section(plan_text, title)
-        for heading, _b in (h3_blocks(body) if body is not None else []):
+        for heading, block in (h3_blocks(body) if body is not None else []):
             target = _pointer_target(heading)
             if target:
-                out.append((target.removesuffix(".md"), heading.strip()))
+                out.append((target.removesuffix(".md"), heading.strip(),
+                            block))
     return out
+
+
+def scene_pointer_titles(plan_text: str) -> list[tuple[str, str]]:
+    """(target, heading) for each `### [[Note]]` heading under Planned and
+    Contingency Scenes, in Plan order (see `scene_pointer_blocks`)."""
+    return [(t, h) for t, h, _b in scene_pointer_blocks(plan_text)]
 
 
 def scene_pointers(plan_text: str) -> list[str]:

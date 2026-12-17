@@ -160,6 +160,40 @@ Checks, by id, level, and the rule they mechanise:
                          plan with `_meta`, `_Templates` or a settings
                          file; with none, one INFO row says the check did
                          not run. A plan under `_Templates` is skipped
+  backdrop-empty
+                WARNING  a scene note a Plan pointer names files a picture
+                         under `**Show the players**` but its `backdrop:`
+                         is empty (and `no_picture` is not set): the run
+                         sheet shows the place's picture instead. Needs a
+                         vault (#1096)
+  place-mismatch
+                WARNING  a Plan scene pointer whose `**Place:** [[X]]`
+                         differs from the scene note's own `**Place:**`
+                         link (else its `locations:`): the run sheet
+                         reads the note. Plain words are not compared.
+                         Needs a vault (#1098)
+  gaps-stale-note
+                WARNING  a `## Gaps & Actions` line that says a note does
+                         not exist ("no location note yet", "has no
+                         note") when the note it names, by link or by
+                         the words leading the line, now exists. A ticked
+                         `[x]` line is skipped. Needs a vault (#1098)
+  scene-paused  WARNING  a Plan scene pointer whose note is `status:
+                         paused`: the note still holds the prep for beats
+                         already played, so the sheet opens on last
+                         session's scene. Close it as played and point
+                         the Plan at a fresh pick-up scene. Needs a
+                         vault (#1095)
+  scene-unclosed
+                WARNING  a Plan scene pointer whose note is still
+                         `planned` although the Plan's session has a
+                         Wrap-Up (a note of a Wrap-Up type whose
+                         `session:` names the same note) and no Plan of a
+                         higher session number points at the scene (the
+                         Plan's own chapter-aware resolver): wrap-up ends each
+                         scene the Plan listed played, paused or
+                         dropped. A scene a later Plan carries on is not
+                         flagged. Needs a vault (#1101)
   prep-state    INFO/    a resumable prep-state marker exists and parses
                 WARNING  (SKILL.md, Resumable prep)
 """
@@ -887,6 +921,21 @@ _INLINE_LABEL_NORMS: frozenset[str] = frozenset(
 _NPC_TYPES = frozenset({"npc", "creature"})
 
 
+def _public_lines(body: str) -> list[str]:
+    """The lines of a note body outside its gm-only fences."""
+    out: list[str] = []
+    open_, at = False, 0
+    for m in vl.GM_MARKER_RE.finditer(body):
+        if bool(m.group(1)) != open_:
+            continue
+        if not open_:
+            out.extend(body[at:m.start()].splitlines())
+        open_, at = not open_, m.end()
+    if not open_:
+        out.extend(body[at:].splitlines())
+    return out
+
+
 class VaultIndex:
     """A vault's notes by normalised name (file stem or alias), read once and
     only when a check needs a note's type. Without a vault every lookup is
@@ -922,15 +971,7 @@ class VaultIndex:
             return []
         out: list[str] = []
         for body in self._bodies.get(vl.link_target(link), []):
-            open_, at = False, 0
-            for m in vl.GM_MARKER_RE.finditer(body):
-                if bool(m.group(1)) != open_:
-                    continue
-                if not open_:
-                    out.extend(body[at:m.start()].splitlines())
-                open_, at = not open_, m.end()
-            if not open_:
-                out.extend(body[at:].splitlines())
+            out.extend(_public_lines(body))
         return out
 
     def types(self, link: str) -> set[str] | None:
@@ -1719,39 +1760,60 @@ def _name_hits(target: str, notes: list[tuple[str, Any]]) -> list[str]:
     return [rel for rel, _ in notes if sc.normalize(Path(rel).stem) == want]
 
 
+def _plan_rel(rel: str, vault: Path, vault_rel: str | None) -> str:
+    try:  # `vault_rel`: a writer that knows the Plan's place says so
+        return vault_rel or (
+            Path(rel).resolve().relative_to(vault.resolve()).as_posix())
+    except ValueError:
+        return rel
+
+
+def _vault_notes(vault: Path) -> tuple[list[tuple[str, dict[str, Any]]],
+                                       dict[str, str]]:
+    """Every note's (path, frontmatter), unreadable ones as
+    `type: (unreadable)`, and the readable ones' text by path."""
+    notes: list[tuple[str, dict[str, Any]]] = []
+    texts: dict[str, str] = {}
+    for r, t in vl.vault_files(vault):
+        texts[r] = t
+        notes.append((r, vl.extract_frontmatter(t) or {}))
+    for path in sorted(vault.rglob("*.md")):  # unreadable ones too
+        r = path.relative_to(vault).as_posix()
+        if r not in texts and not vl.is_skipped_path(r):
+            notes.append((r, {"type": "(unreadable)"}))
+    return notes, texts
+
+
+def _pointer_hits(target: str, notes: list[tuple[str, dict[str, Any]]],
+                  chapter: str | None) -> list[str]:
+    """The scene notes a Plan pointer names; a bare name two chapters
+    share is narrowed to the Plan's own chapter when that settles it."""
+    import session_context as sc
+    scenes = [(r, fm) for r, fm in notes if vl.entity_type(fm) == "scene"]
+    hits = _name_hits(target, scenes)
+    if len(hits) > 1:
+        fms = dict(notes)
+        in_chapter = [r for r in hits
+                      if sc.chapter_key(r, fms.get(r, {})) == chapter]
+        hits = in_chapter or hits
+    return hits
+
+
 def check_scene_pointers(rel: str, text: str, vault: Path,
                          vault_rel: str | None = None) -> list[Finding]:
     """A WARNING for each `### [[Scene]]` pointer the play brief could not
     follow: no note of that name, a note that does not read as
     `type: scene`, or a bare name that two chapters' scenes share."""
     import session_context as sc
-    try:  # `vault_rel`: a writer that knows the Plan's place says so
-        plan_rel = vault_rel or (
-            Path(rel).resolve().relative_to(vault.resolve()).as_posix())
-    except ValueError:
-        plan_rel = rel
+    plan_rel = _plan_rel(rel, vault, vault_rel)
     if vl.is_skipped_path(plan_rel):
         return []  # a template's placeholder pointer points nowhere
-    notes: list[tuple[str, dict[str, Any]]] = []
-    seen: set[str] = set()
-    for r, t in vl.vault_files(vault):
-        seen.add(r)
-        notes.append((r, vl.extract_frontmatter(t) or {}))
-    for path in sorted(vault.rglob("*.md")):  # unreadable ones too
-        r = path.relative_to(vault).as_posix()
-        if r not in seen and not vl.is_skipped_path(r):
-            notes.append((r, {"type": "(unreadable)"}))
-    scenes = [(r, fm) for r, fm in notes if vl.entity_type(fm) == "scene"]
+    notes, _texts = _vault_notes(vault)
     chapter = sc.chapter_key(plan_rel, vl.extract_frontmatter(text) or {})
     findings: list[Finding] = []
     for target, heading in dict.fromkeys(sc.scene_pointer_titles(text)):
         locus = f"{rel}:§{heading}"
-        hits = _name_hits(target, scenes)
-        if len(hits) > 1:
-            in_chapter = [r for r in hits
-                          if sc.chapter_key(r, dict(notes).get(r, {}))
-                          == chapter]
-            hits = in_chapter or hits
+        hits = _pointer_hits(target, notes, chapter)
         if len(hits) == 1:
             continue
         if hits:
@@ -1774,6 +1836,314 @@ def check_scene_pointers(rel: str, text: str, vault: Path,
                 "scene-pointer", "WARNING", locus,
                 f"scene-pointer: no note is named '{target}' — write the "
                 f"note, or fix the pointer"))
+    return findings
+
+
+_SHOW_HEAD_RE = re.compile(r"^(?:[-*+]\s+)?\*\*Show the players:?\*\*", re.I)
+_PICTURE_EMBED_RE = re.compile(
+    r"!\[\[[^\[\]|]+\.(?:png|jpe?g|webp|gif|avif|svg)(?:\|[^\[\]]*)?\]\]",
+    re.I)
+
+
+def _ends_paragraph(line: str) -> bool:
+    """A blank line, a heading, a list item or a labelled field
+    (`**Handouts:** ...`) ends what a `**Show the players**` line holds."""
+    return (not line.strip() or line.startswith("#")
+            or bool(re.match(r"^\s*(?:[-*+]|\d+[.)])\s", line))
+            or bool(re.match(r"^\s*\*\*[^*\n]+\*\*", line)))
+
+
+def _show_picture(lines: list[str]) -> str | None:
+    """The first picture a note files under `**Show the players**`: one
+    embedded in that paragraph (up to the next blank line, heading, list
+    item or labelled field), or a standalone image line right after it
+    (where `gma image place` puts it). None when there is no such line."""
+    for i, line in enumerate(lines):
+        if not _SHOW_HEAD_RE.match(line):
+            continue
+        j = i + 1
+        while j < len(lines) and not _ends_paragraph(lines[j]):
+            j += 1
+        paragraph = lines[i:j]
+        while j < len(lines) and not lines[j].strip():
+            j += 1
+        if j < len(lines) and lines[j].lstrip().startswith("!["):
+            paragraph.append(lines[j])
+        for ln in paragraph:
+            m = _PICTURE_EMBED_RE.search(ln)
+            if m:
+                return m.group(0)
+    return None
+
+
+# a per-place `backdrop:` with a value (an empty one, with or without a
+# trailing `# comment`, is no picture)
+_PLACE_BACKDROP_RE = re.compile(
+    r"^[ \t]+backdrop:[ \t]*"
+    r"(?![\"'][ \t]*[\"'][ \t]*(?:#.*)?$)"  # "" or " ", quoted blank
+    r"(?!(?:null|Null|NULL|~)[ \t]*(?:#.*)?$)"  # YAML's null
+    r"(?!#)\S")
+
+
+def _blank_field(value: Any) -> bool:
+    if isinstance(value, list):
+        return all(_blank_field(v) for v in value)
+    return str(value or "").strip() in ("", "[[]]")
+
+
+def _backdrop_findings(locus: str, title: str, note_rel: str, text: str,
+                       fm: dict[str, Any]) -> list[Finding]:
+    if (not _blank_field(fm.get("backdrop"))
+            or str(fm.get("no_picture")).strip().casefold() == "true"):
+        return []
+    if any(_PLACE_BACKDROP_RE.match(ln)  # a hub keeps its pictures per place
+           for ln in vl.raw_frontmatter(text).splitlines()):
+        return []
+    picture = _show_picture(_public_lines(vl.body_of(text)))
+    if picture is None:
+        return []
+    return [Finding(
+        "backdrop-empty", "WARNING", locus,
+        f"backdrop-empty: '{title}' ({note_rel}) files {picture} under "
+        f"'**Show the players**' but its `backdrop:` is empty — the run "
+        f"sheet will open on the place's picture instead; set it with "
+        f"`gma vault-write <vault> scene-package --scene \"{Path(note_rel).stem}\"` "
+        f"and {{\"backdrop\": \"{picture[3:-2].split('|')[0]}\"}} on stdin")]
+
+
+_PLACE_LINE_ANY_RE = re.compile(r"^(?:[-*+]\s+)?\*\*Place:\*\*[ \t]*(.*)$")
+
+
+def _place_links(lines: list[str]) -> list[str]:
+    """The places a `**Place:**` line names: its leading link, and any
+    links listed straight after it (`[[Warehouse]] and [[Quay]]`), from the
+    first such line. A link later in the words is only mentioned."""
+    for ln in lines:
+        m = _PLACE_LINK_FIRST_RE.match(ln)
+        if not m:
+            continue
+        out = [vl.link_name(m.group(1))]
+        rest = ln[m.end():]
+        while True:
+            more = re.match(
+                r"\s*(?:,\s*(?:(?:and|or)\b)?|&|and\b|or\b)\s*\[\[([^\[\]]+)\]\]",
+                rest)
+            if not more:
+                break
+            out.append(vl.link_name(more.group(1)))
+            rest = rest[more.end():]
+        return out
+    return []
+
+
+def _place_findings(locus: str, title: str, note_rel: str, text: str,
+                    fm: dict[str, Any], block: str) -> list[Finding]:
+    """The Plan's `**Place:** [[X]]` against where the scene note itself
+    puts the scene: its own `**Place:**` link, else its `locations:`."""
+    plan_place = _place_links(_unfenced(block))
+    if not plan_place:
+        return []  # plain words, or none: nothing to compare
+    lead = _place_links(_public_lines(vl.body_of(text)))
+    located = [vl.link_name(t) for t in vl.link_targets(fm.get("locations"))]
+    # the note's own Place, else its `locations:`; a Plan naming any of
+    # the note's locations names the scene's place too (a scene set across
+    # two places lists both)
+    note_place = lead + [x for x in located if x not in lead]
+    where = "its own '**Place:**' line" if lead else "its `locations:`"
+    if not note_place or vl.normalize(plan_place[0]) in {
+            vl.normalize(t) for t in note_place}:
+        return []
+    return [Finding(
+        "place-mismatch", "WARNING", locus,
+        f"place-mismatch: the Plan puts '{title}' at [[{plan_place[0]}]] but "
+        f"the scene note ({note_rel}) has {where} at "
+        f"{', '.join(f'[[{t}]]' for t in note_place)} — the run sheet "
+        f"reads the note: move the scene note to the new place (and "
+        f"rewrite or replace a location note made for the old one), or "
+        f"fix the Plan's line")]
+
+
+# A subject, then its absence: "X: no [kind] note [yet]", "X - no note",
+# "X has no note", the phrase ending its clause (the line's end, or . ; , ( ).
+_NO_NOTE_RE = re.compile(
+    r"^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?"
+    r"(?P<subject>.+?)(?:\s*:\s*|\s+[\u2014\u2013-]\s+|\s+has\s+)"
+    r"no\s+(?:(?P<kind>[\w-]+)\s+)?note(?:\s+yet)?"
+    r"(?=\s*(?:$|[.;,(:\u2014\u2013]))", re.I)
+
+
+# A GM's everyday word for a type the schema spells otherwise
+_KIND_WORDS = {"place": "location"}
+
+
+def _kind_type(kind: str) -> str:
+    k = kind.casefold()
+    return _KIND_WORDS.get(k, k)
+
+
+def _is_kind_word(kind: str) -> bool:
+    """Whether a word names an entity type the schema knows (location,
+    npc, faction...; `place` is location), the way a note's `type:` does."""
+    import schema_rules
+    return schema_rules.is_schema_type(_kind_type(kind))
+
+
+def _note_is_kind(types: set[str] | None, kind: str) -> bool:
+    import schema_rules
+    want = schema_rules._descendants(_kind_type(kind))
+    return types is not None and bool(types & want)
+
+
+def check_gaps_stale(rel: str, by_norm: dict[str, tuple[int, str, str]],
+                     vault: Path, vault_rel: str | None = None
+                     ) -> list[Finding]:
+    """A `## Gaps & Actions` line that says its subject has no note
+    ("Garden Reach: no location note yet", "**Garden Reach** has no note")
+    when a note of that name now exists. The subject is the line's
+    `[[links]]` (every one must exist), else its words (six at most). A
+    kind word ("location") must name an entity type and the note must be
+    of it; any other ("map", "stat block", "portrait") is a different
+    gap, and the line is left alone."""
+    if vl.is_skipped_path(_plan_rel(rel, vault, vault_rel)):
+        return []
+    entry = by_norm.get(_norm_title("Gaps & Actions"))
+    if entry is None:
+        return []
+    index = VaultIndex(vault)
+    out: list[Finding] = []
+    for line in _unfenced(entry[2]):
+        m = _NO_NOTE_RE.match(line)
+        if not m or re.match(r"^\s*(?:[-*+]|\d+[.)])\s+\[[xX]\]", line):
+            continue  # ticked off: history, not a stale gap
+        kind = m.group("kind")
+        if kind and not _is_kind_word(kind):
+            continue
+        subject = m.group("subject").replace("**", "").strip()
+        names = list(dict.fromkeys(_LINK_RE.findall(subject)))
+        # links are the subject only when the subject is nothing else
+        # ("[[A]] and [[B]]"); "the jetty behind [[Quay]]" names the jetty
+        rest = re.sub(r"\b(?:and|or)\b|[,&/]", " ",
+                      re.sub(r"!?\[\[[^\]]*\]\]", " ", subject)).strip()
+        if names and rest:
+            continue
+        if not names and len(subject.split()) <= 6:
+            names = [subject]
+        if not names or not all(index.notes(n) for n in names):
+            continue
+        if kind and not all(_note_is_kind(index.types(n), kind)
+                            for n in names):
+            continue
+        shown = ", ".join(vl.link_name(n) for n in names)
+        out.append(Finding(
+            "gaps-stale-note", "WARNING", f"{rel}:§{entry[1]}",
+            f"gaps-stale-note: '{line.strip()[:120]}' says a note is "
+            f"missing, but {shown} now exists in the vault — update "
+            f"or drop the line, and check the note still fits what "
+            f"the Plan needs"))
+    return out
+
+
+def _scene_status(fm: dict[str, Any]) -> str:
+    """A scene note's status as the readers take it: lower-cased, an older
+    word (`ready`, `modified`...) read as the one it means."""
+    from schema_rules import VALUE_ALIASES
+    raw = str(fm.get("status") or "").strip().lower()
+    return VALUE_ALIASES["scene"]["status"].get(raw, raw)
+
+
+def _paused_findings(locus: str, title: str, note_rel: str,
+                     fm: dict[str, Any], session: str = "") -> list[Finding]:
+    """`session`: the checked Plan's session. A Plan of the session that
+    paused the scene (it is in `played_in`) is where the pause happened,
+    not a Plan still pointing at it."""
+    if _scene_status(fm) != "paused":
+        return []
+    if session and session in {
+            vl.normalize(vl.link_name(t))
+            for t in vl.link_targets(fm.get("played_in"))}:
+        return []
+    return [Finding(
+        "scene-paused", "WARNING", locus,
+        f"scene-paused: '{title}' ({note_rel}) is paused — its note still "
+        f"holds the prep for beats already played, and the run sheet "
+        f"builds the scene from the whole note. Close it as played in the "
+        f"session it ran in (`gma vault-write <vault> scene-played "
+        f"--scene \"{title}\" --session \"<that session>\"`) and point the "
+        f"Plan at a fresh pick-up scene seeded from its snapshot")]
+
+
+def _session_name(fm: dict[str, Any]) -> str:
+    return vl.normalize(vl.link_name(vl.wikilink_target(fm.get("session"))))
+
+
+def _unclosed_findings(locus: str, title: str, note_rel: str,
+                       fm: dict[str, Any], closed: bool,
+                       later: set[str]) -> list[Finding]:
+    """`closed`: the Plan's session has a Wrap-Up. `later`: the scene
+    notes later Plans point at."""
+    if (not closed or _scene_status(fm) != "planned"
+            or note_rel in later):
+        return []
+    return [Finding(
+        "scene-unclosed", "WARNING", locus,
+        f"scene-unclosed: '{title}' ({note_rel}) is in this Plan and the "
+        f"session's Wrap-Up exists, but the note is still planned — wrap-up "
+        f"closes each scene the Plan listed: played (`scene-played "
+        f"--session`), paused (`scene-paused`) or dropped (`scene-played "
+        f"--dropped`); one the GM keeps for later goes in the next Plan")]
+
+
+def check_scene_notes(rel: str, text: str, vault: Path,
+                      vault_rel: str | None = None) -> list[Finding]:
+    """Checks on the scene notes a Plan's `### [[Scene]]` pointers name,
+    each read from its own note: a picture filed but not set as the
+    backdrop (`backdrop-empty`), a place that differs from the Plan's
+    (`place-mismatch`), a paused scene (`scene-paused`), a scene left
+    planned after its session's Wrap-Up (`scene-unclosed`). A pointer
+    that names no single scene note is `scene-pointer`'s, and skipped here."""
+    import session_context as sc
+    plan_rel = _plan_rel(rel, vault, vault_rel)
+    if vl.is_skipped_path(plan_rel):
+        return []
+    notes, texts = _vault_notes(vault)
+    fms = dict(notes)
+    plan_fm = vl.extract_frontmatter(text) or {}
+    chapter = sc.chapter_key(plan_rel, plan_fm)
+    session = _session_name(plan_fm)
+    closed = bool(session) and any(
+        vl.entity_type(fm) in vl.WRAP_UP_TYPES
+        and _session_name(fm) == session for _r, fm in notes)
+    later: set[str] = set()
+    number = vl.session_ref_number(plan_fm)
+    if closed and number is not None:
+        # what a LATER Plan carries on (a recycled scene stays open): its
+        # pointers, each resolved to its own scene note
+        for r, fm in notes:
+            n = vl.session_ref_number(fm)
+            if (r != plan_rel and r in texts and n is not None and n > number
+                    and vl.entity_type(fm) == "session-plan"):
+                ck = sc.chapter_key(r, fm)
+                for t in sc.scene_pointers(texts[r]):
+                    hits = _pointer_hits(t, notes, ck)
+                    if len(hits) == 1:  # an ambiguous pointer carries nothing
+                        later.update(hits)
+    findings: list[Finding] = []
+    seen: set[str] = set()
+    for target, heading, block in sc.scene_pointer_blocks(text):
+        hits = _pointer_hits(target, notes, chapter)
+        if len(hits) != 1 or hits[0] not in texts or hits[0] in seen:
+            continue
+        note_rel = hits[0]
+        seen.add(note_rel)
+        locus = f"{rel}:§{heading}"
+        findings.extend(_backdrop_findings(
+            locus, target, note_rel, texts[note_rel], fms[note_rel]))
+        findings.extend(_place_findings(
+            locus, target, note_rel, texts[note_rel], fms[note_rel], block))
+        findings.extend(_paused_findings(
+            locus, target, note_rel, fms[note_rel], session))
+        findings.extend(_unclosed_findings(
+            locus, target, note_rel, fms[note_rel], closed, later))
     return findings
 
 
@@ -1812,6 +2182,8 @@ def run_checks(rel: str, text: str, fm: dict[str, Any], headless: bool,
     findings.extend(check_prep_state(rel, text))
     if vault is not None:
         findings.extend(check_scene_pointers(rel, text, vault, vault_rel))
+        findings.extend(check_scene_notes(rel, text, vault, vault_rel))
+        findings.extend(check_gaps_stale(rel, by_norm, vault, vault_rel))
     supplied = (frozenset(GUARD_SECTIONS) if gm_input is True
                  else gm_input or frozenset())
     if headless and supplied == frozenset(GUARD_SECTIONS):

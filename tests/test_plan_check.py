@@ -50,6 +50,17 @@ def run_cli(plan: Path, *args: str) -> subprocess.CompletedProcess:
         capture_output=True, text=True)
 
 
+def cli_rows(case: unittest.TestCase, plan: Path, needle: str) -> list[str]:
+    """The CLI's finding rows holding `needle`; fails when the run did not
+    finish (no summary line, or anything on stderr), so a crash cannot pass
+    as "no findings"."""
+    proc = run_cli(plan)
+    case.assertIn("# errors:", proc.stdout, proc.stderr)
+    case.assertEqual(proc.stderr, "")
+    case.assertIn(proc.returncode, (0, 1), proc.stderr)
+    return [r for r in proc.stdout.splitlines() if needle in r]
+
+
 def findings_for(path: Path, headless: bool = False) -> list[pc.Finding]:
     text = path.read_text(encoding="utf-8")
     fm = pc.vl.extract_frontmatter(text) or {}
@@ -2094,3 +2105,480 @@ class ScenePointerFixRoundTests(unittest.TestCase):
     def test_the_alias_stays_in_the_location(self):
         plan = self.vault({}, "Plans/P.md", self.plan("[[Nope|The Nope]]"))
         self.assertIn("§[[Nope|The Nope]]", self.rows(plan)[0])
+
+
+class SceneNoteChecksTests(unittest.TestCase):
+    """Checks on the scene notes a Plan's pointers name: each is read from
+    its own note, in a vault found by walking up from the plan."""
+
+    def vault(self, notes, plan_text, plan_rel="Chapters/Ch 1/Plan.md"):
+        root = Path(tempfile.mkdtemp(prefix="plan-check-notes-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "_meta").mkdir()
+        for rel, text in {**notes, plan_rel: plan_text}.items():
+            path = root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        return root / plan_rel
+
+    @staticmethod
+    def plan(*blocks, session="[[S1]]"):
+        body = "\n".join(blocks)
+        return ("---\ntype: session-plan\nsession: \"" + session + "\"\n"
+                "chapter: \"[[Ch 1]]\"\n---\n\n## Planned Scenes\n\n"
+                f"{body}\n")
+
+    @staticmethod
+    def scene(extra_fm="", body="Body.\n"):
+        return f"---\ntype: scene\n{extra_fm}---\n\n{body}"
+
+    def rows(self, plan, check_id):
+        return cli_rows(self, plan, f"\t{check_id}:")
+
+    # Codex round 2 (prep): edge cases
+
+    def test_an_indented_labelled_handout_is_not_the_picture(self):
+        body = "- **Show the players:** dusk.\n  **Handouts:** ![[letter.png]]\n"
+        plan = self.vault({"Scenes/Duel.md": self.scene("", body)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_plan_naming_one_of_the_scenes_two_places_is_clean(self):
+        notes = {"Locations/Quay.md": "---\ntype: location\n---\nx\n",
+                 "Locations/Warehouse.md": "---\ntype: location\n---\nx\n",
+                 "Scenes/Duel.md": self.scene(
+                     'locations: ["[[Warehouse]]", "[[Quay]]"]\n',
+                     "**Place:** [[Warehouse]] and [[Quay]]\n")}
+        plan = self.vault(notes, self.plan("### [[Duel]]\n**Place:** [[Quay]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_a_place_list_names_each_place(self):
+        notes = {"Locations/Quay.md": "---\ntype: location\n---\nx\n",
+                 "Locations/Warehouse.md": "---\ntype: location\n---\nx\n",
+                 "Scenes/Duel.md": self.scene(
+                     "", "**Place:** [[Warehouse]] and [[Quay]], at dusk\n")}
+        plan = self.vault(notes, self.plan("### [[Duel]]\n**Place:** [[Quay]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_a_null_or_blank_place_backdrop_is_no_picture(self):
+        for value in ("null", "~", '" "'):
+            with self.subTest(value=value):
+                fm = f'places:\n  "[[Quay]]":\n    backdrop: {value}\n'
+                plan = self.vault({"Scenes/Duel.md": self.scene(fm, self.SHOW)},
+                                  self.plan("### [[Duel]]\n"))
+                self.assertEqual(len(self.rows(plan, "backdrop-empty")), 1)
+
+    def test_a_comma_and_place_list_names_each_place(self):
+        notes = {"Locations/Quay.md": "---\ntype: location\n---\nx\n",
+                 "Locations/Warehouse.md": "---\ntype: location\n---\nx\n",
+                 "Scenes/Duel.md": self.scene(
+                     "", "**Place:** [[Warehouse]], and [[Quay]]\n")}
+        plan = self.vault(notes, self.plan("### [[Duel]]\n**Place:** [[Quay]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_an_empty_place_backdrop_with_a_comment_is_no_picture(self):
+        fm = ('places:\n  "[[Quay]]":\n    backdrop: ""   # none yet\n')
+        plan = self.vault({"Scenes/Duel.md": self.scene(fm, self.SHOW)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "backdrop-empty")), 1)
+
+    # backdrop-empty (#1096)
+
+    SHOW = ("**Situation:** s\n\n**Show the players:** the duel at dusk.\n\n"
+            "![[scene-duel.png]]\n")
+
+    def test_a_picture_under_show_the_players_with_no_backdrop_warns(self):
+        plan = self.vault(
+            {"Chapters/Ch 1/Scenes/Duel.md":
+             self.scene('backdrop: ""\n', self.SHOW)},
+            self.plan("### [[Duel]]\n"))
+        rows = self.rows(plan, "backdrop-empty")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+        self.assertIn("scene-duel.png", rows[0])
+        self.assertIn("scene-package", rows[0])
+
+    def test_a_missing_backdrop_field_warns_too(self):
+        plan = self.vault({"Scenes/Duel.md": self.scene("", self.SHOW)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "backdrop-empty")), 1)
+
+    def test_a_picture_in_the_same_paragraph_counts(self):
+        body = "**Show the players:** dusk. ![[duel.jpg]]\n"
+        plan = self.vault({"Scenes/Duel.md": self.scene("", body)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "backdrop-empty")), 1)
+
+    def test_a_set_backdrop_is_clean(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene(
+                'backdrop: "[[scene-duel.png]]"\n', self.SHOW)},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_no_picture_chosen_is_clean(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("no_picture: true\n", self.SHOW)},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_show_the_players_with_no_picture_is_clean(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene(
+                "", "**Show the players:** the duel at dusk.\n\nNext.\n")},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_picture_elsewhere_in_the_note_is_not_show_the_players(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene(
+                "", "**Situation:** s\n\n![[map.png]]\n")},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_picture_inside_gm_only_text_is_not_read(self):
+        body = ("**Situation:** s\n\n<!-- gm-only -->\n"
+                "**Show the players:** x\n\n![[secret.png]]\n"
+                "<!-- /gm-only -->\n")
+        plan = self.vault({"Scenes/Duel.md": self.scene("", body)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_hub_with_a_backdrop_per_place_is_clean(self):
+        fm = 'places:\n  "[[Quay]]":\n    backdrop: "[[quay.png]]"\n'
+        plan = self.vault({"Scenes/Hub.md": self.scene(fm, self.SHOW)},
+                          self.plan("### [[Hub]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_scene_not_in_the_plan_is_not_read(self):
+        plan = self.vault({"Scenes/Duel.md": self.scene("", self.SHOW)},
+                          self.plan("### Scene 1: Inline\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_picture_in_the_next_labelled_field_is_not_the_backdrop(self):
+        body = ("**Show the players:** The empty quay.\n"
+                "**Handouts:** ![[ransom-letter.png]]\n")
+        plan = self.vault({"Scenes/Duel.md": self.scene("", body)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    def test_a_picture_in_a_list_item_after_it_is_not_the_backdrop(self):
+        body = ("**Show the players:** The empty quay.\n"
+                "- ![[ransom-letter.png]]\n")
+        plan = self.vault({"Scenes/Duel.md": self.scene("", body)},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    # place-mismatch (#1098)
+
+    def test_a_plan_place_that_differs_from_the_notes_place_line_warns(self):
+        note = self.scene("", "**Place:** [[Hunt Camp]]\n\n**Situation:** s\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n- **Place:** [[Garden_Reach]]\n"))
+        rows = self.rows(plan, "place-mismatch")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+        self.assertIn("Garden_Reach", rows[0])
+        self.assertIn("Hunt Camp", rows[0])
+
+    def test_the_same_place_is_clean_whatever_the_spelling(self):
+        note = self.scene("", "**Place:** [[Garden Reach|the river]]\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n- **Place:** [[Garden_Reach]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_locations_stand_in_when_the_note_has_no_place_line(self):
+        note = self.scene('locations:\n  - "[[Hunt Camp]]"\n')
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** [[Garden Reach]]\n"))
+        self.assertEqual(len(self.rows(plan, "place-mismatch")), 1)
+
+    def test_a_plan_place_among_the_locations_is_clean(self):
+        note = self.scene('locations:\n  - "[[Hunt Camp]]"\n'
+                          '  - "[[Garden Reach]]"\n')
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** [[Garden Reach]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_plain_words_in_the_plan_are_not_compared(self):
+        note = self.scene("", "**Place:** [[Hunt Camp]]\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** the river bank\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_a_note_that_names_no_place_is_not_compared(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene()},
+            self.plan("### [[Duel]]\n**Place:** [[Garden Reach]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_a_place_line_inside_gm_only_text_is_not_the_notes_place(self):
+        note = self.scene("", "<!-- gm-only -->\n**Place:** [[Hunt Camp]]\n"
+                              "<!-- /gm-only -->\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** [[Garden Reach]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+
+    def test_a_link_inside_the_words_is_not_the_place(self):
+        note = self.scene('locations:\n  - "[[Warehouse]]"\n',
+                          "**Place:** the warehouse behind [[Quay]]\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** [[Quay]]\n"))
+        self.assertEqual(len(self.rows(plan, "place-mismatch")), 1)
+
+    def test_a_leading_link_with_words_after_it_is_the_place(self):
+        note = self.scene("", "**Place:** [[Quay]], by the cranes\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** [[Quay]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    # scene-paused (#1095)
+
+    def test_a_pointer_to_a_paused_scene_warns(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: paused\n")},
+            self.plan("### [[Duel]]\n"))
+        rows = self.rows(plan, "scene-paused")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+        self.assertIn("scene-played", rows[0])
+
+    def test_a_contingency_pointer_to_a_paused_scene_warns_too(self):
+        text = self.plan("### [[Other]]\n") + (
+            "\n## Contingency Scenes\n\n### [[Duel]]\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: paused\n"),
+             "Scenes/Other.md": self.scene("status: planned\n")}, text)
+        self.assertEqual(len(self.rows(plan, "scene-paused")), 1)
+
+    def test_planned_and_older_words_are_not_paused(self):
+        for status in ("planned", "ready", "played", ""):
+            with self.subTest(status=status):
+                plan = self.vault(
+                    {"Scenes/Duel.md": self.scene(f"status: {status}\n")},
+                    self.plan("### [[Duel]]\n"))
+                self.assertEqual(self.rows(plan, "scene-paused"), [])
+
+    def test_a_paused_scene_the_plan_does_not_point_at_is_not_flagged(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: paused\n")},
+            self.plan("### Scene 1: Inline\n"))
+        self.assertEqual(self.rows(plan, "scene-paused"), [])
+
+    # scene-unclosed (#1101)
+
+    WRAP = ('---\ntype: session_wrap\nsession: "[[S1]]"\n---\n\nBody.\n')
+
+    def test_a_planned_scene_after_the_sessions_wrap_up_warns(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W1.md": self.WRAP},
+            self.plan("### [[Duel]]\n"))
+        rows = self.rows(plan, "scene-unclosed")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+
+    def test_an_older_word_for_planned_warns_too(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: ready\n"),
+             "Wraps/W1.md": self.WRAP},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "scene-unclosed")), 1)
+
+    def test_no_wrap_up_yet_is_clean(self):
+        plan = self.vault({"Scenes/Duel.md": self.scene("status: planned\n")},
+                          self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "scene-unclosed"), [])
+
+    def test_another_sessions_wrap_up_is_not_this_ones(self):
+        other = self.WRAP.replace("[[S1]]", "[[S0]]")
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W0.md": other}, self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "scene-unclosed"), [])
+
+    LIFECYCLE = ("scene-unclosed", "scene-paused", "backdrop-empty",
+                 "place-mismatch")
+
+    def lifecycle_rows(self, plan):
+        return [r for r in cli_rows(self, plan, "\t")
+                if any(f"\t{i}:" in r for i in self.LIFECYCLE)]
+
+    def test_played_paused_and_dropped_are_closed(self):
+        for status in ("played", "paused", "dropped", "modified", "cut"):
+            with self.subTest(status=status):
+                # a scene paused in S1 has S1 in played_in, as wrap-up writes
+                fm = f'status: {status}\nplayed_in:\n  - "[[S1]]"\n'
+                plan = self.vault(
+                    {"Scenes/Duel.md": self.scene(fm),
+                     "Wraps/W1.md": self.WRAP}, self.plan("### [[Duel]]\n"))
+                self.assertEqual(self.lifecycle_rows(plan), [])
+
+    def test_a_scene_paused_by_this_plans_session_is_not_scene_paused(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene(
+                'status: paused\nplayed_in:\n  - "[[S1]]"\n')},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "scene-paused"), [])
+
+    def test_a_later_plan_pointing_at_a_scene_paused_earlier_is_flagged(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene(
+                'status: paused\nplayed_in:\n  - "[[S1]]"\n')},
+            self.plan("### [[Duel]]\n", session="[[S2]]"))
+        self.assertEqual(len(self.rows(plan, "scene-paused")), 1)
+
+    def test_an_earlier_plan_does_not_carry_a_scene_on(self):
+        earlier = ('---\ntype: session-plan\nsession: "[[S0]]"\n---\n\n'
+                   '## Planned Scenes\n\n### [[Duel]]\n')
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W1.md": self.WRAP, "Plans/P0.md": earlier},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "scene-unclosed")), 1)
+
+    def test_another_chapters_scene_of_the_name_is_not_carried_on(self):
+        later = ('---\ntype: session-plan\nsession: "[[S2]]"\n'
+                 'chapter: "[[Ch 2]]"\n---\n\n'
+                 '## Planned Scenes\n\n### [[Duel]]\n')
+        plan = self.vault(
+            {"Chapters/Ch 1/Scenes/Duel.md": self.scene("status: planned\n"),
+             "Chapters/Ch 2/Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W1.md": self.WRAP, "Chapters/Ch 2/Plan.md": later},
+            self.plan("### [[Duel]]\n"))
+        rows = self.rows(plan, "scene-unclosed")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertIn("Ch 1/Scenes/Duel.md", rows[0])
+
+    def test_an_ambiguous_later_pointer_carries_nothing(self):
+        # a Chapter 3 Plan's [[Duel]] names two chapters' scenes: neither is carried
+        later = ('---\ntype: session-plan\nsession: "[[S2]]"\n'
+                 'chapter: "[[Ch 3]]"\n---\n\n'
+                 '## Planned Scenes\n\n### [[Duel]]\n')
+        plan = self.vault(
+            {"Chapters/Ch 1/Scenes/Duel.md": self.scene("status: planned\n"),
+             "Chapters/Ch 2/Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W1.md": self.WRAP, "Chapters/Ch 3/Plan.md": later},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(len(self.rows(plan, "scene-unclosed")), 1)
+
+    def test_a_scene_a_later_plan_carries_on_is_clean(self):
+        later = ('---\ntype: session-plan\nsession: "[[S2]]"\n---\n\n'
+                 '## Planned Scenes\n\n### [[Duel]]\n')
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene("status: planned\n"),
+             "Wraps/W1.md": self.WRAP, "Plans/P2.md": later},
+            self.plan("### [[Duel]]\n"))
+        self.assertEqual(self.rows(plan, "scene-unclosed"), [])
+
+
+class GapsStaleNoteTests(unittest.TestCase):
+    """A Gaps & Actions line that says a note is missing when it exists
+    (#1098)."""
+
+    def make(self, gaps, notes=("Garden Reach",)):
+        root = Path(tempfile.mkdtemp(prefix="plan-check-gaps-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "_meta").mkdir()
+        for name in notes:
+            (root / "Locations").mkdir(exist_ok=True)
+            (root / "Locations" / f"{name}.md").write_text(
+                "---\ntype: location\n---\n\nBody.\n", encoding="utf-8")
+        plan = root / "Plans" / "P.md"
+        plan.parent.mkdir()
+        plan.write_text(
+            "---\ntype: session-plan\nsession: \"[[S1]]\"\n"
+            "chapter: \"[[C1]]\"\n---\n\n## Gaps & Actions\n\n"
+            f"{gaps}\n", encoding="utf-8")
+        return plan
+
+    def rows(self, plan):
+        return cli_rows(self, plan, "\tgaps-stale-note:")
+
+    def test_the_issues_wording_with_a_link_is_flagged(self):
+        plan = self.make("- [ ] [[Garden_Reach]]: no location note yet "
+                         "(waiting on #993)")
+        rows = self.rows(plan)
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+        self.assertIn("Garden_Reach", rows[0])
+
+    def test_the_same_wording_with_a_plain_lead_is_flagged(self):
+        plan = self.make("- Garden Reach: no location note yet "
+                         "(waiting on #993)")
+        self.assertEqual(len(self.rows(plan)), 1)
+
+    def test_a_bold_lead_and_has_no_note_is_flagged(self):
+        plan = self.make("- **Garden Reach** has no note, so the duel "
+                         "has no place")
+        self.assertEqual(len(self.rows(plan)), 1)
+
+    def test_a_note_that_still_does_not_exist_is_clean(self):
+        plan = self.make("- [[Hunt Camp]]: no location note yet")
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_line_naming_a_missing_note_beside_an_existing_one_is_clean(self):
+        plan = self.make("- [[Hunt Camp]] has no note; the duel in "
+                         "[[Garden Reach]] waits on it")
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_link_after_the_words_is_what_stands_in(self):
+        # Canticle Session 16's own line: The_Strand exists and covers the
+        # missing note for now; the missing one is the Godown
+        plan = self.make("- Godown No. 9's empty half has no location note; "
+                         "[[The_Strand]] covers it for now.",
+                         notes=("The_Strand",))
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_dash_after_the_clause_and_the_word_place_still_flag(self):
+        plan = self.make("- [[Garden Reach]] has no note yet \u2014 the Plan "
+                         "uses [[Harbour]] for now", notes=("Garden Reach", "Harbour"))
+        self.assertEqual(len(self.rows(plan)), 1)
+        plan = self.make("- Garden Reach: no place note yet")
+        self.assertEqual(len(self.rows(plan)), 1)
+
+    def test_a_link_inside_wordier_subject_is_not_the_subject(self):
+        plan = self.make("- The jetty behind [[Quay]] has no location note yet",
+                         notes=("Quay",))
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_ticked_numbered_line_is_history(self):
+        plan = self.make("1. [x] [[Garden Reach]]: no location note yet")
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_ticked_line_is_history(self):
+        plan = self.make("- [x] [[Garden Reach]]: no location note yet")
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_line_that_names_no_note_is_clean(self):
+        plan = self.make("- No notes from the Keeper on the duel yet")
+        self.assertEqual(self.rows(plan), [])
+
+    def test_clauses_that_say_something_else_are_clean(self):
+        notes = ("Harbour", "Lady Anne", "Duel", "Quay")
+        for line in (
+                "- [[Harbour]] has no map note yet: draw one.",
+                "- [[Lady Anne]]: no stat block note; stock Noble is fine.",
+                "- [[Duel]]: no location note yet for the jetty",
+                "- [[Quay]]: no note on the harbourmaster yet"):
+            with self.subTest(line=line):
+                self.assertEqual(self.rows(self.make(line, notes)), [])
+
+    def test_a_kind_word_must_match_the_notes_type(self):
+        # Garden Reach is a location: "no npc note" is another gap
+        plan = self.make("- Garden Reach: no npc note yet")
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_plan_with_no_vault_is_not_checked(self):
+        plan = self.make("- Garden Reach: no location note yet")
+        (plan.parents[1] / "_meta").rmdir()
+        self.assertEqual(self.rows(plan), [])

@@ -1497,6 +1497,27 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
     });
   });
 
+  it('opening scenes\' details is a look: no state, no file written (#1100)', async () => {
+    const run = await start('snowbound');
+    const keys = (run.model.scenes || []).slice(0, 2).map((s) => s.key);
+    assert.ok(keys.length >= 1, 'the fixture has scenes to open');
+    const tableDir = path.join(run.vault, '_meta', 'table');
+    const before = fs.existsSync(tableDir) ? fs.readdirSync(tableDir).filter((f) => f.endsWith('.json')) : [];
+    await withPage({}, async (page) => {
+      await open(page, run);
+      for (const k of keys) {
+        await tap(page, `[data-sel=${q(k)}]`);
+        await page.waitFor(`${PROBE}.scenes.sel === ${q(k)}`);
+      }
+      await page.sleep(600); // past the save delay (20 ms here) many times over
+    });
+    const st = await (await fetch(`${run.base}/api/state`)).json();
+    assert.strictEqual(st.rev, 0, 'nothing changed the state');
+    assert.deepStrictEqual(st.state.scenes || {}, {});
+    const after = fs.existsSync(tableDir) ? fs.readdirSync(tableDir).filter((f) => f.endsWith('.json')) : [];
+    assert.deepStrictEqual(after, before, 'no state file written');
+  });
+
   it('Maps and handouts lists them, and Show flips to Take it down', async () => {
     const run = await start('snowbound', { edit: (vault) => {
       fs.mkdirSync(path.join(vault, 'Maps'), { recursive: true });
@@ -1512,6 +1533,10 @@ describe('Find, pins, the right column', { skip: browserSkip() }, () => {
       await open(page, run);
       await tap(page, `[data-sel=${q(key)}]`);
       for (const p of wanted) assert.ok(await page.evaluate(`!!document.querySelector(${q(`#handouts [data-hit="${p}"]`)})`), `listed: ${p}`);
+      // a map no scene tonight reaches waits under More maps, folded (#1102); the fold opens on a click and stays open
+      assert.ok(await page.evaluate(`!!document.querySelector('#moreMaps:not([open]) [data-hit="Maps/Wolf Trail.md"]')`), 'Wolf Trail is under More maps');
+      await tap(page, '#moreMaps > summary');
+      await page.waitFor("document.querySelector('#moreMaps').open");
       const target = wanted[0];
       const btn = `#handouts [data-hit="${target}"] [data-show]`;
       assert.ok(await page.evaluate(`!!document.querySelector(${q(btn)})`), 'it offers Show');

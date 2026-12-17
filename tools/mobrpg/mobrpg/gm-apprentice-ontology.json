@@ -108,6 +108,7 @@
   "session_status": {"not_yet_run": ["planned", "prepped"], "played": ["played", "wrap-up", "reviewed"]},
   "stage_hides": ["outline", "draft", "ready"],
   "chapter_status": {"values": ["planned", "active", "complete"], "aliases": {"in_progress": "active", "in-progress": "active"}},
+  "scene_status": {"values": ["planned", "paused", "played", "dropped"], "aliases": {"ready": "planned", "modified": "played", "cut": "dropped", "skipped": "dropped"}},
   "wrap_up_types": ["session_wrap", "session-wrap-up", "session-wrapup"],
   "game_systems": [
     {"id": "coc-7e", "name": "Call of Cthulhu", "aliases": ["coc", "coc7e", "cthulhu"],

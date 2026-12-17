@@ -309,6 +309,71 @@ hidden: ["[[Brother Ash]]"]
     assert.ok(!m.scenes.some((s) => /Unplayed|Dropped/.test(s.sceneNote || '')));
   });
 
+  it('carry-over leaves out old prep: legacy words and a session folder; paused always stays, a skipped scene too (#1101)', () => {
+    const dir = copy();
+    const scene = (status, extra = '') => `---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: ${status}\n${extra}---\nx\n`;
+    write(dir, `${SCENES}/Was Ready.md`, scene('ready'));
+    write(dir, `${SCENES}/Was Modified.md`, scene('modified'));
+    write(dir, `${SCENES}/No Word.md`, scene('someday'));
+    write(dir, 'Chapters/Chapter 1/Sessions/Session 01/Old Layout.md', scene('planned'));
+    write(dir, 'Chapters/Chapter 1/Sessions/Session 01/Old Paused.md', scene('paused'));
+    write(dir, `${SCENES}/Session One Opener.md`, scene('planned'));
+    write(dir, `${SCENES}/Held For Later.md`, scene('planned'));
+    write(dir, `${SCENES}/Paused Last Time.md`, scene('paused'));
+    write(dir, 'Chapters/Chapter 1/Sessions/Session 01/Session 01 - Earlier - Plan.md',
+      '---\ntype: session-plan\nsession_number: 1\n---\n\n## Planned Scenes\n\n### [[Session One Opener]]\n\n### [[Paused Last Time]]\n\nLater, maybe: [[Held For Later]]\n');
+    const offered = sheet(dir).scenes.filter((s) => s.beat === null).map((s) => path.basename(s.sceneNote || ''));
+    // `ready` is planned and still to play; `modified` is played
+    assert.ok(offered.includes('Was Ready.md'), offered.join());
+    assert.ok(!offered.includes('Was Modified.md'), offered.join());
+    assert.ok(!offered.includes('No Word.md'), offered.join());
+    assert.ok(!offered.includes('Old Layout.md'), offered.join());
+    assert.ok(offered.includes('Old Paused.md'), offered.join());
+    // a beat of Session 01's Plan left planned: wrap-up's Skipped Prep, held for later (the prep queue lists it too)
+    assert.ok(offered.includes('Session One Opener.md'), offered.join());
+    assert.ok(offered.includes('Held For Later.md'), offered.join());
+    assert.ok(offered.includes('Paused Last Time.md'), offered.join());
+    // paused at a chapter break: still offered from the next chapter (the queue lists it wherever it sits)
+    write(dir, 'Chapters/Chapter 0/Scenes/Paused Before.md', scene('paused'));
+    const across = sheet(dir).scenes.filter((s) => s.beat === null).map((s) => path.basename(s.sceneNote || ''));
+    assert.ok(across.includes('Paused Before.md'), across.join());
+  });
+
+  it("who's here is the NPCs list, not every person entities links; a linked document that is no handout stays out (#1099)", () => {
+    const dir = copy();
+    const bell = `${SCENES}/The Bell Tower.md`;
+    write(dir, 'Documents/Muster Extract.md', '---\ntype: document\n---\nx\n');
+    write(dir, 'Documents/Tower Letter.md', '---\ntype: document\n---\nx\n');
+    write(dir, bell, `---
+type: scene
+chapter: "[[Chapter 1]]"
+status: planned
+entities: ["[[Brother Ash]]", "[[Abbot Rime]]", "[[Lucan Grey]]", "[[Muster Extract]]", "[[Tower Letter]]"]
+hidden: ["[[Lucan Grey]]"]
+handouts: ["[[Tower Letter]]"]
+---
+
+**Situation:** Abbot Rime is only talked about; Brother Ash is here.
+
+## NPCs
+- **[[Brother Ash]]:** at the foot of the stair
+`);
+    const m = sheet(dir);
+    const sc = m.scenes.find((x) => x.sceneNote === bell);
+    const people = sc.people.map((p) => p.note);
+    assert.ok(people.includes('Characters/NPCs/Brother Ash.md'), people.join());
+    assert.ok(!people.includes('Characters/NPCs/Abbot Rime.md'), people.join());
+    // held hidden by the Stage: still in the scene
+    assert.ok(people.includes('Characters/NPCs/Lucan Grey.md'), people.join());
+    assert.ok(!sc.things.includes('Documents/Muster Extract.md'), sc.things.join());
+    assert.ok(sc.handouts.includes('Documents/Tower Letter.md'), sc.handouts.join());
+    // a scene that names nobody in an NPCs list (the Plan's Who line or its own): the linked people are all it has to go on
+    const un = `${SCENES}/Unplayed.md`;
+    write(dir, un, '---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: planned\nentities: ["[[Abbot Rime]]"]\n---\n\n**Situation:** x\n');
+    const bare = sheet(dir).scenes.find((x) => x.sceneNote === un).people.map((p) => p.note);
+    assert.ok(bare.includes('Characters/NPCs/Abbot Rime.md'), bare.join());
+  });
+
   it('a table-made scene note is made table', () => {
     const dir = copy();
     write(dir, `${SCENES}/Roy's Register.md`, `---

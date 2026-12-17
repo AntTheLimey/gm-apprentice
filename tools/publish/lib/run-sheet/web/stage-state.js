@@ -228,6 +228,9 @@
       }
       // a scene that is already a note: the package seeded is the one saved, so only later edits read as unsaved
       if (str(a.savedTo)) { c.savedTo = a.savedTo; c.savedRev = fingerprint(c); }
+      // the roster as the note gave it (#1097): while the scene still matches it, the GM has changed nothing there, and a
+      // later edit to the note is what the scene should show (followNotes)
+      if (c.made === 'prep') c.seedRev = rosterRev(c);
       // the GM's scene data only (Codex review, Critical 1): seeded into a panel already up (a Fight put it up), nobody goes
       // on the players' screen by it, nor its picture. Whoever the panel does not show is held hidden, as sceneAdd holds one
       // added while up: only Show reveals them (▶ and ↩ show the unhidden alone), never a rename or any other first edit
@@ -241,6 +244,7 @@
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
       c.backdrop = str(a.note) ? a.note : null;
+      c.pictureBy = 'gm'; // the GM's own pick: a later note edit never changes it (#1097)
       if (c.backdrop) c.pictureOff = false; // a picture chosen is a picture again
       if (isUp(s, a.key)) { SH.backdrop(s, { group: a.key, note: c.backdrop }, at); if (c.backdrop) SH.placeOff(s, { group: a.key, on: false }, at); }
     },
@@ -270,6 +274,7 @@
       if (!str(a.key)) return;
       const c = sceneOf(s, a.key, a);
       c.pictureOff = a.off === true;
+      c.pictureBy = 'gm';
       if (c.pictureOff) c.backdrop = null;
       if (isUp(s, a.key)) {
         if (c.pictureOff) SH.backdrop(s, { group: a.key, note: null }, at);
@@ -289,6 +294,12 @@
       }
       if (str(a.place)) c.place = a.place;
       ensureBeat(s, a.key, c, at); // crew or not: a scene with nobody planned still needs its beat to be a panel
+      // ▶ is the GM's reveal: a carried-over scene's players' place takes its scene's place now, where its note moved it
+      // while a PC stood there (followNotes waits for this, #1097)
+      if (c.made === 'prep' && !isPlanKey(a.key) && Array.isArray(s.improvised)) {
+        const imp = s.improvised.find((i) => isObj(i) && i.key === a.key);
+        if (imp && (imp.place || null) !== (c.place || null)) { if (str(c.place)) imp.place = c.place; else delete imp.place; }
+      }
       SH.openPanel(s, { group: a.key, place: c.place || undefined }, at);
       dropHidden(s, a.key, c, at); // up already, the same: a hidden person is never left on its panel
       if (!c.alone) for (const note of c.people) if (!c.hidden.includes(note)) SH.show(s, { group: a.key, note, on: true }, at);
@@ -444,6 +455,77 @@
     return `${h.toString(16)}.${text.length.toString(16)}`;
   }
 
+  // A prep scene's copy follows its note where the GM never chose otherwise (#1097): the table keeps its own copy of a
+  // scene from the first time it is acted on, so an edit to the note after a look (prep's fix the night before) reached
+  // the sheet only after a reset. Given the model's scenes (read.js: `{ key, made, people: [{ note, count }], hidden,
+  // things, maps, handouts, backdrop, pictureOff, place }`), on a copy of the state, for each prep scene:
+  // - its roster (people, hidden, things, place) takes the note's again while the scene is not up and the roster is still
+  //   what the note gave it (`seedRev`, a fingerprint taken without the picture); the PCs planned there stay, and the
+  //   counts the GM set; a person new to the roster brings the note's count;
+  // - its picture takes the note's unless the GM chose one on the Stage (`pictureBy`: a picture, No picture, or the place
+  //   back). A copy from before this rule does so only when it holds no picture and no "No picture": an empty field was
+  //   never a choice.
+  // The players' screen is never changed here: a scene up keeps its panel, and the new picture goes up at the next ▶.
+  // Returns the new state, or the same one when nothing changed. A scene made at the table is the GM's: never touched.
+  const rosterRev = (c) => fingerprint({ ...c, backdrop: null, pictureOff: false });
+  function followNotes(state, scenes) {
+    if (!isObj(state) || !isObj(state.scenes) || !Array.isArray(scenes)) return state;
+    const byKey = new Map(scenes.filter((m) => isObj(m) && str(m.key)).map((m) => [m.key, m]));
+    const l = (v) => (Array.isArray(v) ? v.filter(str) : []);
+    let out = null;
+    const edit = (key) => { if (!out) out = JSON.parse(JSON.stringify(state)); return out.scenes[key]; };
+    for (const key of Object.keys(state.scenes)) {
+      const c = state.scenes[key];
+      const m = byKey.get(key);
+      if (!isObj(c) || c.made !== 'prep' || !m || m.made === 'table') continue;
+      const hidden = l(m.hidden);
+      const listed = (Array.isArray(m.people) ? m.people : []).filter((x) => isObj(x) && str(x.note));
+      const people = [...new Set(listed.map((x) => x.note).concat(hidden))];
+      const things = [...new Set([].concat(l(m.things), l(m.maps), l(m.handouts)))];
+      const place = str(m.place) ? m.place : null;
+      const same = (a, b) => JSON.stringify(a.slice().sort()) === JSON.stringify(b.slice().sort());
+      const matches = same(people, l(c.people)) && same(hidden, l(c.hidden)) && same(things, l(c.things)) && place === (c.place || null);
+      // a copy saved before this rule (no `seedRev`) that is still exactly its note's package: nothing in it was the GM's,
+      // so it takes the mark and follows from now on
+      if (!str(c.seedRev) && matches) {
+        const t = edit(key);
+        t.seedRev = rosterRev(c);
+        // an older copy never said who chose its picture: one that differs from the note's is kept as the GM's
+        const noteBackdrop = str(m.backdrop) && m.pictureOff !== true ? m.backdrop : null;
+        if ((str(c.backdrop) && c.backdrop !== noteBackdrop) || (c.pictureOff === true && m.pictureOff !== true)) t.pictureBy = 'gm';
+      }
+      const seed = out ? out.scenes[key].seedRev : c.seedRev;
+      if (!isUp(state, key) && str(seed) && rosterRev(c) === seed) {
+        if (!matches) {
+          const t = edit(key);
+          const before = new Set(l(c.people));
+          Object.assign(t, { people, hidden, things, place });
+          // a person the note no longer lists takes their count with them, so coming back they bring the note's
+          if (isObj(t.counts)) for (const n of Object.keys(t.counts)) if (!people.includes(n)) delete t.counts[n];
+          for (const x of listed) {
+            if (before.has(x.note) || !(x.count > 1)) continue;
+            if (!isObj(t.counts)) t.counts = {};
+            if (t.counts[x.note] === undefined) t.counts[x.note] = Math.min(20, Math.floor(x.count));
+          }
+          t.seedRev = rosterRev(t);
+          // a carried-over scene put up before keeps its place in its improvised entry too (players.js reads it there)
+          // (never while a PC stands there: the players' screen shows that beat without its panel being opened)
+          const imp = (out.improvised || []).find((i) => isObj(i) && i.key === key);
+          const standing = Object.values(isObj(out.positions) ? out.positions : {}).some((p) => isObj(p) && !p.off && p.beat === key);
+          if (imp && !standing && imp.place !== place) { if (place) imp.place = place; else delete imp.place; }
+        }
+      }
+      if ((out ? out.scenes[key] : c).pictureBy === 'gm') continue;
+      if (!str(c.seedRev) && (str(c.backdrop) || c.pictureOff === true)) continue;
+      const want = { backdrop: str(m.backdrop) && m.pictureOff !== true ? m.backdrop : null, pictureOff: m.pictureOff === true };
+      if ((c.backdrop || null) === want.backdrop && (c.pictureOff === true) === want.pictureOff) continue;
+      const t = edit(key);
+      t.backdrop = want.backdrop;
+      if (want.pictureOff) t.pictureOff = true; else delete t.pictureOff;
+    }
+    return out || state;
+  }
+
   // Who the players are kept from seeing at a key (Sol FE review, Critical 2: the old page's Fight here built its rows from the
   // beat's planned foes, and a creature the GM had Shown once and then hidden started seen, named in the players' order):
   // the scene's hidden list, and while its panel is up, anyone on the scene's roster the players do not see on it (hidden
@@ -462,5 +544,5 @@
     return out;
   }
 
-  return { STAGE_HANDLERS, spendPlan, beatForFight, fighting, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
+  return { STAGE_HANDLERS, followNotes, spendPlan, beatForFight, fighting, settle, fingerprint, sceneMayJoin, seenPrint, keptOff, placeOfKey, isPlanKey, link(handlers, fns) { move = handlers.move; H = handlers; addPlaceEntry = (fns && fns.addPlaceEntry) || null; } };
 }));

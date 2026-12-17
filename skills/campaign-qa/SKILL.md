@@ -223,6 +223,10 @@ for the GM's yes.
 
 Map problems from `gma vault-check <vault> maps`: a map picture still inside a note (offer `gma map-split`), a map with no place or a `map_of` that opens no Location, a GM half out of step with its player half, an overlay of another size, a map page that opens no file or shares a name with another. Offer `gma map-split` for a picture still in a note and the `map_of` fix for a place finding; for the rest, offer the repair the finding names, or show the GM the map.
 
+### Scene Status
+
+Scene notes whose `status` is not `planned`, `paused`, `played` or `dropped`, from `gma vault-check <vault> scene-status`. An INFO row is an older word the tools already read as another (`ready` is planned, `modified` played, `cut` and `skipped` dropped): offer to set the word it names, per note, for the GM's yes (`modified` may not mean it ran: ask when the note has no `played_in`). A WARNING row is a word nothing reads: ask which it is.
+
 ### Open Spoilers — `references/checks/open-spoilers.md`
 
 Every `<!-- spoiler -->` marker still in the vault, listed for
@@ -250,7 +254,7 @@ Run in order, reading each check file as you go: Canon Audit →
 Timeline Validation → Name Similarity → Clue Redundancy → Graph
 Health → Tone Words → D&D Sheets (D&D vaults only) → Legacy Canon
 Field Repair → Stale DRAFT Detection → Wrap-Up Conformance → Chapter Notes
-→ NPC/PC Pairs → NPC Stats → Site Faults (vaults with a site only) → Settings → World Consistency (if
+→ NPC/PC Pairs → NPC Stats → Scene Status → Site Faults (vaults with a site only) → Settings → World Consistency (if
 `_World/` exists) → Open Spoilers. Deduplicate across checks; present one report
 grouped by severity (Critical, Warning, Info), not by mode.
 

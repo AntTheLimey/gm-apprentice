@@ -51,6 +51,7 @@ const { forPlayers, backdropJudge } = require('./players');
 const { tableLogBody, handedEverNext, rewriteTableLog, recordBodyOf, bodyHash, needsBackup, isEmptySkeleton, worthFiling, linkFor, THREADS_IN_PLAY } = require('./record');
 const { isWithheld } = require('../processor');
 const RS = require('./web/state');
+const STAGE = require('./web/stage-state');
 const SHOW = require('./web/show');
 const dice = require('../dice');
 const { applyChanges } = require('../settings/write');
@@ -728,6 +729,17 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // the grace time's clocks run only while a server is up (spec 5.8): what is up restarts its clock now
   // a crash's open spans end at the old server's own last stamp (`aliveAt`), never a file's time a sync or an edit can move
   upClocks((s, at, cover) => SHOW.resumeUp(s, at, typeof s.aliveAt === 'string' ? s.aliveAt : null, cover));
+  // A prep scene's copy follows its note where the GM never chose otherwise (#1097, stage-state.js followNotes): at the
+  // start and on every model read, so a prep fix made after a look reaches the sheet with a reload, never a reset; the
+  // players' screen is never changed by it
+  function followNoteEdits(model) {
+    if (!model || !Array.isArray(model.scenes)) return;
+    const before = store.get().rev;
+    const r = store.apply({ stateId, actions: [{ type: 'followNotes' }], reduce: (st) => STAGE.followNotes(st, model.scenes) });
+    // every open page reads the changed scenes, as after another tab's action
+    if (r && r.rev !== before) broadcast('state', { rev: r.rev, clientId: null });
+  }
+  try { followNoteEdits(loadModel().model); } catch { /* the model read fails again, and says so, on the page's own fetch */ }
   if (store.broken) {
     const rel = path.relative(vaultRoot, store.broken).split(path.sep).join('/');
     notices.push({ kind: 'state-broken', path: rel, text: `The saved state did not read; it is kept at ${rel} and the sheet starts fresh.` });
@@ -1126,6 +1138,7 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           }
         }
         justRead = null;
+        try { followNoteEdits(model); } catch (err) { log(`run sheet: a scene could not follow its note (${String((err && err.message) || err).split('\n')[0]}).`); }
         refreshPlayers();
         json(res, 200, { model: offerable(present(model, { index: idx }), keeperOf(idx, model)), session: sessionInfo(idx), stateId, tableLog: logOf(idx), tableLogOnFirst: !!fileCmd, serverId, notices: [...notices, ...statusNotices()] });
       },
@@ -1300,6 +1313,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           }
           if (r.conflict) { json(res, 409, { reason: r.conflict, stateId, rev: r.rev, label }); return; }
           for (const x of r.rejected) log(`run sheet: an action could not be applied (${x.type}: ${x.error}).`);
+          // a scene taken down follows its note again (#1097), by the model last read: a change prep made while it was up
+          // (someone now hidden) is in its copy before it can go up again
+          if (lastModel && msg.actions.some((a) => a && a.type === 'sceneDown')) {
+            try { followNoteEdits(lastModel); } catch (err) { log(`run sheet: a scene could not follow its note (${String((err && err.message) || err).split('\n')[0]}).`); }
+            const now = store.get();
+            if (now.rev !== r.rev) r = { ...r, rev: now.rev, state: now.state };
+          }
           // `serverId`: a page that has moved on to a restarted server knows this answer came from the old one
           json(res, 200, { rev: r.rev, state: r.state, rejected: r.rejected, serverId });
           if (r.rev !== before) {

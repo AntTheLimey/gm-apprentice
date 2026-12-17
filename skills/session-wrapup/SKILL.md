@@ -63,14 +63,20 @@ each combatant's condition and position, PC vitals from step 1's
 had, clues dropped, where everyone is, what each PC is in the middle
 of; a cliffhanger: who was there. It goes in a block
 `=== scene-paused --scene "<scene>" --session "<session index>"`
-with the snapshot as its body; `--new` only for a scene with no note
+with the snapshot as its body (next prep closes the scene as played and
+opens a pick-up scene from it, so the snapshot must read cold); `--new` only for a scene with no note
 (it files one in the session's chapter) that the Table Log's `not
 saved` list below doesn't hold: one it holds and the GM saves is made
 there by `scene-new`, so its `scene-paused` block comes after that,
 without `--new`. Others born at the table
 that finished get no file. One the GM says won't be finished:
 `=== scene-played --scene "<scene>" --dropped`. Unplayed ones go
-under Skipped Prep.
+under Skipped Prep: each stays `planned`, held for later, unless the GM
+says to drop it (ask nothing). Every other scene the Plan listed ends the
+night `played` (with `played_in`), `paused` or `dropped`. Once this
+wrap-up exists, `gma plan-check` on this session's Plan warns,
+`scene-unclosed`, on one left `planned` that no later Plan carries; the
+next prep runs it there.
 A Table Log's `Scenes made at the table, not saved` lists scenes the GM
 made at the table and never saved: offer each as a Scene note
 (`made_at: table`); the GM picks all, some or none. In the one batch, per

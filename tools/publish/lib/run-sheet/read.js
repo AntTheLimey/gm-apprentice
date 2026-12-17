@@ -35,6 +35,7 @@ const { readSideColours, readRowDamageBox, readCountsAfter } = require('./side-c
 const { readerFrom } = require('../vault-reader');
 const { isWithheld, nameList, unmaskedNames, unmaskedNameUnread, publishMode, gmAliasRewriter } = require('../processor');
 const { canonicalNfc } = require('../unicode');
+const { sceneStatusOf } = require('../shared-lists');
 const { decidePage, publishesPage } = require('../publish-decision');
 const { loadManifest } = require('../manifest');
 const { pathNamesOf } = require('../map-pages');
@@ -1037,7 +1038,10 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       // `no_picture` (the Stage's "No picture", #1041): true or false when the GM chose, null when the note says nothing
       const np = String(nfm.no_picture === undefined || nfm.no_picture === null ? '' : nfm.no_picture).trim().toLowerCase();
       const out = { people: [], hidden: [], shown: [], things: [], maps: refs(nfm.maps), handouts: refs(nfm.handouts), backdrop: refs(nfm.backdrop)[0] || '', noPicture: np === 'true' ? true : np === 'false' ? false : null };
+      // `entities` is every note the scene links (#1099): its people count as present only where the scene names nobody
+      // in an NPCs list of its own (readScenes decides), and a document there is in the scene only when it is a handout too
       for (const p of targets(nfm.entities).map((t) => index.resolve(t)).filter(Boolean)) (isPerson(p) ? out.people.push(personOf(p)) : out.things.push(p));
+      out.things = out.things.filter((p) => !['document', 'handout'].includes(typeOf(p)) || out.handouts.includes(p));
       // `hidden`: people in the scene the players are not shown (the Stage saves them here)
       for (const p of targets(nfm.hidden).map((t) => index.resolve(t)).filter(Boolean)) {
         out.hidden.push(p);
@@ -1114,6 +1118,9 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         const spots = b.spots || [];
         const hub = spots.length > 1;
         const whoPeople = (b.who || []).map((w) => personOf(w.note, w.name, w.count || 1));
+        // who is here (#1099): the NPCs list, when the scene has one; a scene with none (or one the Stage saved at the table)
+        // has only its linked people to go on. The people it holds hidden are always in it (the Stage saved them so).
+        const linkedHere = (pk) => (whoPeople.length && low(nfm.made_at) !== 'table' ? pk.people.filter((x) => pk.hidden.includes(x.note)) : pk.people);
         for (const one of hub ? spots : [spots[0] || null]) {
           // a one-place beat has no block of its own for the rest, but the place it picked keeps its saved picture setting
           // (a Plan that links a hub and picks one place still gets that place's `no_picture`, #1041)
@@ -1132,7 +1139,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
             hub: hub ? b.key : null,
             contingency: Boolean(b.contingency),
             // a one-place beat also holds the people the scene note lists (saved at the table), after the Plan's own with their counts
-            people: uniqBy([...own, ...block.people, ...(hub ? base.people.filter((x) => base.hidden.includes(x.note)) : base.people)], (p) => p.note || p.name),
+            people: uniqBy([...own, ...block.people, ...(hub ? base.people.filter((x) => base.hidden.includes(x.note)) : linkedHere(base))], (p) => p.note || p.name),
             // the scene's hidden hold every place but where a place shows them; a place's own hidden always hold
             hidden: uniqBy([...base.hidden.filter((x) => !block.shown.includes(x)), ...block.hidden], (x) => x),
             things: uniqBy([...base.things, ...block.things], (x) => x),
@@ -1166,6 +1173,7 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         const nfm = fmOf(n);
         const pk = packageOf(nfm);
         const nb = noteBeat(n);
+        const listedWho = ((nb && nb.beat.who) || []).map((w) => personOf(w.note, w.name, w.count || 1));
         out.push({
           key: keyFor(n),
           name: sceneName(n),
@@ -1175,7 +1183,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
           hub: null,
           contingency: false,
           // the note's own NPCs list read as a beat's who (with its counts) first, then its package's people
-          people: uniqBy([...((nb && nb.beat.who) || []).map((w) => personOf(w.note, w.name, w.count || 1)), ...pk.people], (p) => p.note || p.name),
+          // (#1099: its linked people only when the note names nobody in an NPCs list, or the Stage made it; hidden always)
+          people: uniqBy([...listedWho, ...(listedWho.length && low(nfm.made_at) !== 'table' ? pk.people.filter((x) => pk.hidden.includes(x.note)) : pk.people)], (p) => p.note || p.name),
           hidden: pk.hidden,
           things: pk.things,
           maps: pk.maps,
@@ -1243,10 +1252,18 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
         return numberOf(nfm, ix, fmTarget(nfm.session) || stemOf(n)) === number + 1;
       }) || null;
     }
-    const scenes = inChapter.filter((n) => {
-      const nfm = fmOf(n);
-      return low(nfm.type) === 'scene' && !['played', 'dropped'].includes(low(nfm.status));
-    });
+    // The scenes to play that no beat holds (#1101), by the prep queue's rule (scene_queue.py): `planned` or `paused`, an
+    // older word read as the one it means (`ready` is planned, `modified` played). A paused scene is always offered, from
+    // any chapter; a planned one in a session folder (an older layout's history) is not. A scene an earlier Plan skipped stays offered:
+    // wrap-up leaves it planned under Skipped Prep, held for later.
+    const sessionFolder = (n) => n.split('/').slice(0, -1).some((d) => /^sessions$/i.test(d) || /^session[ _]?\d+/i.test(d));
+    const sceneStatus = (n) => (low(fmOf(n).type) === 'scene' ? sceneStatusOf(fmOf(n).status) : '');
+    // the chapter's own planned scenes, then a paused one from anywhere in the vault (one paused at a chapter break is
+    // still to play), as the queue lists them
+    const scenes = [...new Set([
+      ...inChapter.filter((n) => ['planned', 'paused'].includes(sceneStatus(n)) && (sceneStatus(n) === 'paused' || !sessionFolder(n))),
+      ...index.notes().filter((n) => n !== plan && sceneStatus(n) === 'paused'),
+    ])];
     const planning = inChapter.filter((n) => n.startsWith(`${dir}/Planning/`)).map((n) => {
       const nfm = fmOf(n);
       return {

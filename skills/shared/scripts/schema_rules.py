@@ -111,7 +111,7 @@ OWN_FOLDER_TYPES = {"adventure-brief": "Adventures"}
 # Valid enum values
 CANON_STATUS_VALUES = {"DRAFT", "AUTHORITATIVE", "SUPERSEDED", "STUB"}
 SESSION_STATUS = set(SESSION_NOT_YET_RUN | SESSION_PLAYED)
-SCENE_STATUS = ("planned", "paused", "played", "dropped")
+SCENE_STATUS: tuple[str, ...] = tuple(_ontology()["scene_status"]["values"])
 # Whether a scene was prepared ahead or made during play.
 SCENE_MADE_AT = ("prep", "table")
 CHAPTER_STATUS: tuple[str, ...] = tuple(_ontology()["chapter_status"]["values"])
@@ -161,8 +161,9 @@ CHECKED_VALUES: dict[str, dict[str, frozenset[str]]] = {
 # Another spelling a checked field accepts: spelling -> the value it means.
 VALUE_ALIASES: dict[str, dict[str, dict[str, str]]] = {
     "campaign_overview": {"status": {"active": "in_progress"}},
-    "scene": {"status": {"ready": "planned", "modified": "played",
-                         "cut": "dropped", "skipped": "dropped"}},
+    # the older words a scene's status may still hold, shared with the run
+    # sheet (ontology.json scene_status), so both read a `ready` scene alike
+    "scene": {"status": dict(_ontology()["scene_status"]["aliases"])},
     "chapter": {"status": dict(_ontology()["chapter_status"]["aliases"])},
     # YAML's own spellings of a boolean, as the publisher reads them
     "document": {"keeper_overlay": {"True": "true", "TRUE": "true",

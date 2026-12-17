@@ -278,10 +278,29 @@ alongside new ideas. The propose-before-write gate is the
    gm-only block (Situation, Starts it, the If-table) is the scene's lead: change it with a
    batch's `=== section "<scene>" --lead --replace` block. In the Plan it, or a queued scene, is
    `### [[<title>]]` and a line each: purpose, who, how it starts;
-   prep it needs (paused: where it picks up, what may come next) is
-   an edit to its note, for the GM's yes. Read a paused scene's
-   snapshot in the bundle's Paused Scenes, not the note; it is
-   wrap-up's, kept as written. One the GM drops:
+   prep it needs is an edit to its note, for the GM's yes. A paused
+   scene is never the one the Plan points at: its note still holds
+   the prep for beats already played. Read its snapshot in the
+   bundle's Paused Scenes (wrap-up's, kept as written). First open a
+   fresh pick-up scene (`scene-new`, then its body; an earlier prep that
+   stopped halfway may have made it already: if the Plan points at one,
+   finish that one instead) seeded from the
+   snapshot and the World Evolution forks: where everyone is, what is
+   left of the situation, only the rows still unresolved; the Plan
+   points at that one. Only then close the paused one as played in
+   the session it ran in (`gma vault-write <vault> scene-played
+   --scene "<scene>" --session "<that session>" --write`), so a prep
+   that stops halfway still finds it paused. `gma plan-check` warns,
+   `scene-paused`, on a pointer to a paused scene. Run `gma plan-check`
+   on the previous session's Plan too: its `scene-unclosed` rows are
+   last session's scenes still `planned`, to carry into this Plan or
+   leave held for later. A scene
+   whose where, when or who a ruling changed (Reconcile's Salvageable
+   prep names them) is rewritten to match, never annotated with a
+   callout on top: its NPCs, Points to land and If/Then rows would
+   still play the old scene. The location note made for it
+   (`source: prep`, for that scene alone) goes with it; `gma plan-check` warns
+   (`place-mismatch`) when the Plan's Place and the scene note's differ. One the GM drops:
    `gma vault-write <vault> scene-played --scene "<scene>" --dropped --write`.
    A small beat may stay inline in the scene skeleton (Plan shape): **Situation** and **Starts it**
    are required, **Place** is expected on every scene and an **NPCs** block on any scene with
@@ -441,7 +460,7 @@ content (scenes, NPCs, locations) → `ttrpg-expert`; vault structure
 (entity files, metadata) → `campaign-organizer`; structural issues
 (broken links, schema, graph health) → `campaign-qa`.
 
-**18. Pictures:** if the version check printed `# pictures on:`, then once everything above is done and reported, follow "When no one asked" in `gma llms image` for the notes this prep created.
+**18. Pictures:** if the version check printed `# pictures on:`, then once everything above is done and reported, follow "When no one asked" in `gma llms image` for the notes this prep created. A scene picture goes in its note's `backdrop:` too, as `gma llms image` says; `gma plan-check` warns (`backdrop-empty`) on a scene note that files one and leaves it empty.
 
 ## Plan shape
 

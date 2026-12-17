@@ -109,6 +109,11 @@ If the scan names a Plan file, ask about each unplayed element:
 Flag `must-still-happen` items prominently — they carry into the next
 prep.
 
+A `recycle` whose where, when or who a ruling (this triage's, or World
+Evolution's) changes is recorded as moved, with what changed: the
+scene's note is rewritten to match, with any location note made for it
+(`source: prep`, that scene alone). It is not annotated with a callout.
+
 ### 5.5. Threads: keep the lists true
 
 Only for the **most recent** played session (as step 6.5), never an
@@ -277,7 +282,8 @@ Write `### Reconciliation Context`, opening with
 - **Consequences** — what this session established, forward-looking,
   every claim traceable to vault or play notes
 - **Promotion** — every entity moved DRAFT → AUTHORITATIVE, by name
-- **Salvageable prep** — disposition of each unplayed item
+- **Salvageable prep** — disposition of each unplayed item; a recycled
+  scene a ruling moved says where, when or who changed, for prep to rewrite
 - **GM decisions** — each conflict resolution with rationale
 - **World evolution** (if 6.5 ran) — a `#### World Evolution`
   sub-section: one line per faction turn (action, impact, what PCs

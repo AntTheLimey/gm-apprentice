@@ -25,6 +25,18 @@ function chapterStatusOf(value) {
   return Object.prototype.hasOwnProperty.call(CHAPTER_STATUS_ALIASES, s) ? CHAPTER_STATUS_ALIASES[s] : 'unknown';
 }
 
+// A scene's `status` words, and the older ones that mean one (`ready` is `planned`, `modified` is `played`, #1101).
+const SCENE_STATUSES = new Set(data.scene_status.values);
+const SCENE_STATUS_ALIASES = { ...data.scene_status.aliases };
+
+// A scene note's `status:` as the run sheet reads it: 'planned', 'paused', 'played' or 'dropped' (trimmed, any case), or an
+// older word that means one; '' when it is missing or any other word.
+function sceneStatusOf(value) {
+  const s = String(value == null ? '' : value).trim().toLowerCase();
+  if (SCENE_STATUSES.has(s)) return s;
+  return Object.prototype.hasOwnProperty.call(SCENE_STATUS_ALIASES, s) ? SCENE_STATUS_ALIASES[s] : '';
+}
+
 // Every `type:` spelling a Session Wrap-Up is written with; the first is the one the
 // templates write.
 const WRAP_UP_TYPE = data.wrap_up_types[0];
@@ -58,6 +70,7 @@ const VAULT_FOLDERS = data.vault_folders.map((f) => ({ folder: f.folder, types: 
 const WORKSPACE_FOLDERS = [...data.workspace_folders];
 
 module.exports = {
+  sceneStatusOf,
   SESSION_NOT_YET_RUN, SESSION_PLAYED, STAGE_HIDES, CHAPTER_STATUSES, CHAPTER_STATUS_ALIASES, chapterStatusOf,
   WRAP_UP_TYPE, WRAP_UP_TYPES,
   SYSTEM_IDS, SYSTEM_NAMES, SYSTEM_ALIASES, systemId, SYSTEM_VITALS, vitalsColumns,

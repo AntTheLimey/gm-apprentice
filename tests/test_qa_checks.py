@@ -532,3 +532,58 @@ class ReportStatsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def scene(status):
+    return f"---\ntype: scene\nstatus: {status}\n---\n\nBody.\n"
+
+
+class SceneStatusTests(unittest.TestCase):
+    def test_lifecycle_words_are_clean(self):
+        v = make(self, {f"Scenes/{w}.md": scene(w)
+                        for w in ("planned", "paused", "played", "dropped")})
+        self.assertEqual(qa.check_scene_status(v), [])
+
+    def test_an_older_word_is_an_info_row_saying_what_it_means(self):
+        v = make(self, {"Scenes/A.md": scene("ready"),
+                        "Scenes/B.md": scene("modified"),
+                        "Scenes/C.md": scene("cut"),
+                        "Scenes/D.md": scene("skipped")})
+        rows = sorted(qa.check_scene_status(v))
+        self.assertEqual(len(rows), 4, rows)
+        self.assertTrue(all(r.startswith("INFO\tScenes/") for r in rows))
+        self.assertIn("'ready' is an older word, means planned", rows[0])
+        self.assertIn("means played", rows[1])
+        self.assertIn("means dropped", rows[2])
+        self.assertIn("means dropped", rows[3])
+
+    def test_an_unknown_word_is_a_warning(self):
+        v = make(self, {"Scenes/A.md": scene("half-done")})
+        rows = qa.check_scene_status(v)
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\tScenes/A.md\t"), rows)
+        self.assertIn("'half-done'", rows[0])
+        self.assertIn("planned, paused, played, dropped", rows[0])
+
+    def test_no_status_is_a_warning(self):
+        v = make(self, {"Scenes/A.md": "---\ntype: scene\n---\n\nBody.\n"})
+        rows = qa.check_scene_status(v)
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+        self.assertIn("none is set", rows[0])
+
+    def test_case_and_spaces_do_not_make_a_lifecycle_word_unknown(self):
+        v = make(self, {"Scenes/A.md": scene('" Planned "')})
+        self.assertEqual(qa.check_scene_status(v), [])
+
+    def test_other_note_types_and_templates_are_not_read(self):
+        v = make(self, {"NPCs/A.md": "---\ntype: npc\nstatus: ready\n---\n",
+                        "_Templates/_Template_Scene.md": scene("ready")})
+        self.assertEqual(qa.check_scene_status(v), [])
+
+    def test_cli_emits_the_section(self):
+        v = make(self, {"Scenes/A.md": scene("ready")})
+        proc = run_cli(v, "scene-status")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("## scene-status\n# count: 1\nINFO\tScenes/A.md\t",
+                      proc.stdout)
