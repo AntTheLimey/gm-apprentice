@@ -1313,6 +1313,13 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
           }
           if (r.conflict) { json(res, 409, { reason: r.conflict, stateId, rev: r.rev, label }); return; }
           for (const x of r.rejected) log(`run sheet: an action could not be applied (${x.type}: ${x.error}).`);
+          // a scene taken down follows its note again (#1097), by the model last read: a change prep made while it was up
+          // (someone now hidden) is in its copy before it can go up again
+          if (lastModel && msg.actions.some((a) => a && a.type === 'sceneDown')) {
+            try { followNoteEdits(lastModel); } catch (err) { log(`run sheet: a scene could not follow its note (${String((err && err.message) || err).split('\n')[0]}).`); }
+            const now = store.get();
+            if (now.rev !== r.rev) r = { ...r, rev: now.rev, state: now.state };
+          }
           // `serverId`: a page that has moved on to a restarted server knows this answer came from the old one
           json(res, 200, { rev: r.rev, state: r.state, rejected: r.rejected, serverId });
           if (r.rev !== before) {
