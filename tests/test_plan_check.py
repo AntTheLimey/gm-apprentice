@@ -2197,3 +2197,124 @@ class SceneNoteChecksTests(unittest.TestCase):
         plan = self.vault({"Scenes/Duel.md": self.scene("", self.SHOW)},
                           self.plan("### Scene 1: Inline\n"))
         self.assertEqual(self.rows(plan, "backdrop-empty"), [])
+
+    # place-mismatch (#1098)
+
+    def test_a_plan_place_that_differs_from_the_notes_place_line_warns(self):
+        note = self.scene("", "**Place:** [[Hunt Camp]]\n\n**Situation:** s\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n- **Place:** [[Garden_Reach]]\n"))
+        rows = self.rows(plan, "place-mismatch")
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+        self.assertIn("Garden_Reach", rows[0])
+        self.assertIn("Hunt Camp", rows[0])
+
+    def test_the_same_place_is_clean_whatever_the_spelling(self):
+        note = self.scene("", "**Place:** [[Garden Reach|the river]]\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n- **Place:** [[Garden_Reach]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_locations_stand_in_when_the_note_has_no_place_line(self):
+        note = self.scene('locations:\n  - "[[Hunt Camp]]"\n')
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** [[Garden Reach]]\n"))
+        self.assertEqual(len(self.rows(plan, "place-mismatch")), 1)
+
+    def test_a_plan_place_among_the_locations_is_clean(self):
+        note = self.scene('locations:\n  - "[[Hunt Camp]]"\n'
+                          '  - "[[Garden Reach]]"\n')
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** [[Garden Reach]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_plain_words_in_the_plan_are_not_compared(self):
+        note = self.scene("", "**Place:** [[Hunt Camp]]\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** the river bank\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_a_note_that_names_no_place_is_not_compared(self):
+        plan = self.vault(
+            {"Scenes/Duel.md": self.scene()},
+            self.plan("### [[Duel]]\n**Place:** [[Garden Reach]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+    def test_a_place_line_inside_gm_only_text_is_not_the_notes_place(self):
+        note = self.scene("", "<!-- gm-only -->\n**Place:** [[Hunt Camp]]\n"
+                              "<!-- /gm-only -->\n")
+        plan = self.vault(
+            {"Scenes/Duel.md": note},
+            self.plan("### [[Duel]]\n**Place:** [[Garden Reach]]\n"))
+        self.assertEqual(self.rows(plan, "place-mismatch"), [])
+
+
+class GapsStaleNoteTests(unittest.TestCase):
+    """A Gaps & Actions line that says a note is missing when it exists
+    (#1098)."""
+
+    def make(self, gaps, notes=("Garden Reach",)):
+        root = Path(tempfile.mkdtemp(prefix="plan-check-gaps-"))
+        self.addCleanup(shutil.rmtree, root, ignore_errors=True)
+        (root / "_meta").mkdir()
+        for name in notes:
+            (root / "Locations").mkdir(exist_ok=True)
+            (root / "Locations" / f"{name}.md").write_text(
+                "---\ntype: location\n---\n\nBody.\n", encoding="utf-8")
+        plan = root / "Plans" / "P.md"
+        plan.parent.mkdir()
+        plan.write_text(
+            "---\ntype: session-plan\nsession: \"[[S1]]\"\n"
+            "chapter: \"[[C1]]\"\n---\n\n## Gaps & Actions\n\n"
+            f"{gaps}\n", encoding="utf-8")
+        return plan
+
+    def rows(self, plan):
+        return [r for r in run_cli(plan).stdout.splitlines()
+                if "\tgaps-stale-note:" in r]
+
+    def test_the_issues_wording_with_a_link_is_flagged(self):
+        plan = self.make("- [ ] [[Garden_Reach]]: no location note yet "
+                         "(waiting on #993)")
+        rows = self.rows(plan)
+        self.assertEqual(len(rows), 1, rows)
+        self.assertTrue(rows[0].startswith("WARNING\t"), rows)
+        self.assertIn("Garden_Reach", rows[0])
+
+    def test_the_same_wording_with_a_plain_lead_is_flagged(self):
+        plan = self.make("- Garden Reach: no location note yet "
+                         "(waiting on #993)")
+        self.assertEqual(len(self.rows(plan)), 1)
+
+    def test_a_bold_lead_and_has_no_note_is_flagged(self):
+        plan = self.make("- **Garden Reach** has no note, so the duel "
+                         "has no place")
+        self.assertEqual(len(self.rows(plan)), 1)
+
+    def test_a_note_that_still_does_not_exist_is_clean(self):
+        plan = self.make("- [[Hunt Camp]]: no location note yet")
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_line_naming_a_missing_note_beside_an_existing_one_is_clean(self):
+        plan = self.make("- [[Hunt Camp]] has no note; the duel in "
+                         "[[Garden Reach]] waits on it")
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_ticked_line_is_history(self):
+        plan = self.make("- [x] [[Garden Reach]]: no location note yet")
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_line_that_names_no_note_is_clean(self):
+        plan = self.make("- No notes from the Keeper on the duel yet")
+        self.assertEqual(self.rows(plan), [])
+
+    def test_a_plan_with_no_vault_is_not_checked(self):
+        plan = self.make("- Garden Reach: no location note yet")
+        (plan.parents[1] / "_meta").rmdir()
+        self.assertEqual(self.rows(plan), [])

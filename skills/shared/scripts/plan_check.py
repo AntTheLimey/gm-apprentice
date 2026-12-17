@@ -166,6 +166,18 @@ Checks, by id, level, and the rule they mechanise:
                          is empty (and `no_picture` is not set): the run
                          sheet shows the place's picture instead. Needs a
                          vault (#1096)
+  place-mismatch
+                WARNING  a Plan scene pointer whose `**Place:** [[X]]`
+                         differs from the scene note's own `**Place:**`
+                         link (else its `locations:`): the run sheet
+                         reads the note. Plain words are not compared.
+                         Needs a vault (#1098)
+  gaps-stale-note
+                WARNING  a `## Gaps & Actions` line that says a note does
+                         not exist ("no location note yet", "has no
+                         note") when the note it names, by link or by
+                         the words leading the line, now exists. A ticked
+                         `[x]` line is skipped. Needs a vault (#1098)
   prep-state    INFO/    a resumable prep-state marker exists and parses
                 WARNING  (SKILL.md, Resumable prep)
 """
@@ -1868,11 +1880,97 @@ def _backdrop_findings(locus: str, title: str, note_rel: str, text: str,
         f"and {{\"backdrop\": \"{picture[3:-2].split('|')[0]}\"}} on stdin")]
 
 
+_PLACE_LINE_ANY_RE = re.compile(r"^(?:[-*+]\s+)?\*\*Place:\*\*[ \t]*(.*)$")
+
+
+def _place_links(lines: list[str]) -> list[str]:
+    """The link targets on the first `**Place:**` line that has one."""
+    for ln in lines:
+        m = _PLACE_LINE_ANY_RE.match(ln)
+        if m:
+            found = [vl.link_name(t) for t in _LINK_RE.findall(m.group(1))]
+            if found:
+                return found
+    return []
+
+
+def _place_findings(locus: str, title: str, note_rel: str, text: str,
+                    fm: dict[str, Any], block: str) -> list[Finding]:
+    """The Plan's `**Place:** [[X]]` against where the scene note itself
+    puts the scene: its own `**Place:**` link, else its `locations:`."""
+    plan_place = _place_links(_unfenced(block))
+    if not plan_place:
+        return []  # plain words, or none: nothing to compare
+    note_place = _place_links(_public_lines(vl.body_of(text)))
+    if note_place:
+        where = "its own '**Place:**' line"
+    else:
+        note_place = [vl.link_name(t)
+                      for t in vl.link_targets(fm.get("locations"))]
+        where = "its `locations:`"
+    if not note_place or vl.normalize(plan_place[0]) in {
+            vl.normalize(t) for t in note_place}:
+        return []
+    return [Finding(
+        "place-mismatch", "WARNING", locus,
+        f"place-mismatch: the Plan puts '{title}' at [[{plan_place[0]}]] but "
+        f"the scene note ({note_rel}) has {where} at "
+        f"{', '.join(f'[[{t}]]' for t in note_place)} — the run sheet "
+        f"reads the note: move the scene note to the new place (and "
+        f"rewrite or replace a location note made for the old one), or "
+        f"fix the Plan's line")]
+
+
+_NO_NOTE_RE = re.compile(
+    r"\bno\s+(?:[\w-]+\s+){0,2}note\b"
+    r"|\b(?:does(?:n't| not)|is(?:n't| not))\s+(?:yet\s+)?exist\b", re.I)
+_NAME_LEAD_END_RE = re.compile(
+    r"\s*(?::|\s[—–-]\s|\s(?:has|have|needs?|is|does)\b|\s\(|,)")
+_BULLET_LEAD_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?")
+
+
+def check_gaps_stale(rel: str, by_norm: dict[str, tuple[int, str, str]],
+                     vault: Path, vault_rel: str | None = None
+                     ) -> list[Finding]:
+    """A `## Gaps & Actions` line that says a named note does not exist
+    ("Garden Reach: no location note yet") when a note of that name does.
+    The name is the line's `[[links]]` (every one must exist), else the
+    words leading the line, up to a colon, dash or "has"."""
+    if vl.is_skipped_path(_plan_rel(rel, vault, vault_rel)):
+        return []
+    entry = by_norm.get(_norm_title("Gaps & Actions"))
+    if entry is None:
+        return []
+    index = VaultIndex(vault)
+    out: list[Finding] = []
+    for line in _unfenced(entry[2]):
+        if not _NO_NOTE_RE.search(line):
+            continue
+        if re.match(r"^\s*[-*+]\s+\[[xX]\]", line):
+            continue  # ticked off: history, not a stale gap
+        names = list(dict.fromkeys(_LINK_RE.findall(line)))
+        if not names:
+            lead = _BULLET_LEAD_RE.sub("", line).replace("**", "").strip()
+            m = _NAME_LEAD_END_RE.search(lead)
+            name = lead[:m.start()] if m else ""
+            names = [name] if name and len(name.split()) <= 6 else []
+        if names and all(index.notes(n) for n in names):
+            shown = ", ".join(vl.link_name(n) for n in names)
+            out.append(Finding(
+                "gaps-stale-note", "WARNING", f"{rel}:§{entry[1]}",
+                f"gaps-stale-note: '{line.strip()[:120]}' says a note is "
+                f"missing, but {shown} now exists in the vault — update "
+                f"or drop the line, and check the note still fits what "
+                f"the Plan needs"))
+    return out
+
+
 def check_scene_notes(rel: str, text: str, vault: Path,
                       vault_rel: str | None = None) -> list[Finding]:
     """Checks on the scene notes a Plan's `### [[Scene]]` pointers name,
     each read from its own note: a picture filed but not set as the
-    backdrop (`backdrop-empty`). A pointer that names no single scene note
+    backdrop (`backdrop-empty`), a place that differs from the Plan's
+    (`place-mismatch`). A pointer that names no single scene note
     is `scene-pointer`'s, and skipped here."""
     import session_context as sc
     plan_rel = _plan_rel(rel, vault, vault_rel)
@@ -1883,7 +1981,7 @@ def check_scene_notes(rel: str, text: str, vault: Path,
     chapter = sc.chapter_key(plan_rel, vl.extract_frontmatter(text) or {})
     findings: list[Finding] = []
     seen: set[str] = set()
-    for target, heading, _block in sc.scene_pointer_blocks(text):
+    for target, heading, block in sc.scene_pointer_blocks(text):
         hits = _pointer_hits(target, notes, chapter)
         if len(hits) != 1 or hits[0] not in texts or hits[0] in seen:
             continue
@@ -1892,6 +1990,8 @@ def check_scene_notes(rel: str, text: str, vault: Path,
         locus = f"{rel}:§{heading}"
         findings.extend(_backdrop_findings(
             locus, target, note_rel, texts[note_rel], fms[note_rel]))
+        findings.extend(_place_findings(
+            locus, target, note_rel, texts[note_rel], fms[note_rel], block))
     return findings
 
 
@@ -1931,6 +2031,7 @@ def run_checks(rel: str, text: str, fm: dict[str, Any], headless: bool,
     if vault is not None:
         findings.extend(check_scene_pointers(rel, text, vault, vault_rel))
         findings.extend(check_scene_notes(rel, text, vault, vault_rel))
+        findings.extend(check_gaps_stale(rel, by_norm, vault, vault_rel))
     supplied = (frozenset(GUARD_SECTIONS) if gm_input is True
                  else gm_input or frozenset())
     if headless and supplied == frozenset(GUARD_SECTIONS):
