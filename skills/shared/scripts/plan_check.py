@@ -1936,21 +1936,38 @@ def _place_findings(locus: str, title: str, note_rel: str, text: str,
         f"fix the Plan's line")]
 
 
+# A subject, then its absence: "X: no [kind] note [yet]", "X - no note",
+# "X has no note", the phrase ending its clause (the line's end, or . ; , ( ).
 _NO_NOTE_RE = re.compile(
-    r"\bno\s+(?:[\w-]+\s+){0,2}note\b"
-    r"|\b(?:does(?:n't| not)|is(?:n't| not))\s+(?:yet\s+)?exist\b", re.I)
-_NAME_LEAD_END_RE = re.compile(
-    r"\s*(?::|\s[—–-]\s|\s(?:has|have|needs?|is|does)\b|\s\(|,)")
-_BULLET_LEAD_RE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?")
+    r"^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?"
+    r"(?P<subject>.+?)(?:\s*:\s*|\s+[\u2014\u2013-]\s+|\s+has\s+)"
+    r"no\s+(?:(?P<kind>[\w-]+)\s+)?note(?:\s+yet)?"
+    r"(?=\s*(?:$|[.;,(]))", re.I)
+
+
+def _is_kind_word(kind: str) -> bool:
+    """Whether a word names an entity type the schema knows (location,
+    npc, faction...), the way a note's `type:` does."""
+    import schema_rules
+    return schema_rules.is_schema_type(kind.casefold())
+
+
+def _note_is_kind(types: set[str] | None, kind: str) -> bool:
+    import schema_rules
+    want = schema_rules._descendants(kind.casefold())
+    return bool(types) and bool(types & want)
 
 
 def check_gaps_stale(rel: str, by_norm: dict[str, tuple[int, str, str]],
                      vault: Path, vault_rel: str | None = None
                      ) -> list[Finding]:
-    """A `## Gaps & Actions` line that says a named note does not exist
-    ("Garden Reach: no location note yet") when a note of that name does.
-    The name is the line's `[[links]]` before those words (every one must
-    exist), else the words leading the line, up to a colon, dash or "has"."""
+    """A `## Gaps & Actions` line that says its subject has no note
+    ("Garden Reach: no location note yet", "**Garden Reach** has no note")
+    when a note of that name now exists. The subject is the line's
+    `[[links]]` (every one must exist), else its words (six at most). A
+    kind word ("location") must name an entity type and the note must be
+    of it; any other ("map", "stat block", "portrait") is a different
+    gap, and the line is left alone."""
     if vl.is_skipped_path(_plan_rel(rel, vault, vault_rel)):
         return []
     entry = by_norm.get(_norm_title("Gaps & Actions"))
@@ -1959,28 +1976,28 @@ def check_gaps_stale(rel: str, by_norm: dict[str, tuple[int, str, str]],
     index = VaultIndex(vault)
     out: list[Finding] = []
     for line in _unfenced(entry[2]):
-        said = _NO_NOTE_RE.search(line)
-        if not said:
-            continue
-        if re.match(r"^\s*[-*+]\s+\[[xX]\]", line):
+        m = _NO_NOTE_RE.match(line)
+        if not m or re.match(r"^\s*[-*+]\s+\[[xX]\]", line):
             continue  # ticked off: history, not a stale gap
-        # only what the line says is missing: the links before its "no ...
-        # note" (a link after it is what stands in, "[[The_Strand]] covers
-        # it for now")
-        names = list(dict.fromkeys(_LINK_RE.findall(line[:said.start()])))
-        if not names:
-            lead = _BULLET_LEAD_RE.sub("", line).replace("**", "").strip()
-            m = _NAME_LEAD_END_RE.search(lead)
-            name = lead[:m.start()] if m else ""
-            names = [name] if name and len(name.split()) <= 6 else []
-        if names and all(index.notes(n) for n in names):
-            shown = ", ".join(vl.link_name(n) for n in names)
-            out.append(Finding(
-                "gaps-stale-note", "WARNING", f"{rel}:§{entry[1]}",
-                f"gaps-stale-note: '{line.strip()[:120]}' says a note is "
-                f"missing, but {shown} now exists in the vault — update "
-                f"or drop the line, and check the note still fits what "
-                f"the Plan needs"))
+        kind = m.group("kind")
+        if kind and not _is_kind_word(kind):
+            continue
+        subject = m.group("subject").replace("**", "").strip()
+        names = list(dict.fromkeys(_LINK_RE.findall(subject)))
+        if not names and len(subject.split()) <= 6:
+            names = [subject]
+        if not names or not all(index.notes(n) for n in names):
+            continue
+        if kind and not all(_note_is_kind(index.types(n), kind)
+                            for n in names):
+            continue
+        shown = ", ".join(vl.link_name(n) for n in names)
+        out.append(Finding(
+            "gaps-stale-note", "WARNING", f"{rel}:§{entry[1]}",
+            f"gaps-stale-note: '{line.strip()[:120]}' says a note is "
+            f"missing, but {shown} now exists in the vault — update "
+            f"or drop the line, and check the note still fits what "
+            f"the Plan needs"))
     return out
 
 

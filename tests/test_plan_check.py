@@ -2405,6 +2405,21 @@ class GapsStaleNoteTests(unittest.TestCase):
         plan = self.make("- No notes from the Keeper on the duel yet")
         self.assertEqual(self.rows(plan), [])
 
+    def test_clauses_that_say_something_else_are_clean(self):
+        notes = ("Harbour", "Lady Anne", "Duel", "Quay")
+        for line in (
+                "- [[Harbour]] has no map note yet: draw one.",
+                "- [[Lady Anne]]: no stat block note; stock Noble is fine.",
+                "- [[Duel]]: no location note yet for the jetty",
+                "- [[Quay]]: no note on the harbourmaster yet"):
+            with self.subTest(line=line):
+                self.assertEqual(self.rows(self.make(line, notes)), [])
+
+    def test_a_kind_word_must_match_the_notes_type(self):
+        # Garden Reach is a location: "no npc note" is another gap
+        plan = self.make("- Garden Reach: no npc note yet")
+        self.assertEqual(self.rows(plan), [])
+
     def test_a_plan_with_no_vault_is_not_checked(self):
         plan = self.make("- Garden Reach: no location note yet")
         (plan.parents[1] / "_meta").rmdir()
