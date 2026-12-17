@@ -730,7 +730,8 @@ function createTableServer({ vaultPath, session, party = [], stateFile, stateId:
   // a crash's open spans end at the old server's own last stamp (`aliveAt`), never a file's time a sync or an edit can move
   upClocks((s, at, cover) => SHOW.resumeUp(s, at, typeof s.aliveAt === 'string' ? s.aliveAt : null, cover));
   // A prep scene's copy follows its note where the GM never chose otherwise (#1097, stage-state.js followNotes): at the
-  // start and on every model read, so a prep fix made after a look reaches the sheet with a reload, never a reset
+  // start and on every model read, so a prep fix made after a look reaches the sheet with a reload, never a reset; the
+  // players' screen is never changed by it
   function followNoteEdits(model) {
     if (!model || !Array.isArray(model.scenes)) return;
     const before = store.get().rev;

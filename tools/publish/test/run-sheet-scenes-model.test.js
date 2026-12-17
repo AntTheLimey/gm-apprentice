@@ -309,7 +309,7 @@ hidden: ["[[Brother Ash]]"]
     assert.ok(!m.scenes.some((s) => /Unplayed|Dropped/.test(s.sceneNote || '')));
   });
 
-  it('carry-over leaves out old prep: legacy words, a session folder, an earlier Plan beat; paused always stays (#1101)', () => {
+  it('carry-over leaves out old prep: legacy words and a session folder; paused always stays, a skipped scene too (#1101)', () => {
     const dir = copy();
     const scene = (status, extra = '') => `---\ntype: scene\nchapter: "[[Chapter 1]]"\nstatus: ${status}\n${extra}---\nx\n`;
     write(dir, `${SCENES}/Was Ready.md`, scene('ready'));
@@ -329,10 +329,14 @@ hidden: ["[[Brother Ash]]"]
     assert.ok(!offered.includes('No Word.md'), offered.join());
     assert.ok(!offered.includes('Old Layout.md'), offered.join());
     assert.ok(offered.includes('Old Paused.md'), offered.join());
-    // a beat of Session 01's Plan, never closed: old prep. A scene only mentioned there is still held for later
-    assert.ok(!offered.includes('Session One Opener.md'), offered.join());
+    // a beat of Session 01's Plan left planned: wrap-up's Skipped Prep, held for later (the prep queue lists it too)
+    assert.ok(offered.includes('Session One Opener.md'), offered.join());
     assert.ok(offered.includes('Held For Later.md'), offered.join());
     assert.ok(offered.includes('Paused Last Time.md'), offered.join());
+    // paused at a chapter break: still offered from the next chapter (the queue lists it wherever it sits)
+    write(dir, 'Chapters/Chapter 0/Scenes/Paused Before.md', scene('paused'));
+    const across = sheet(dir).scenes.filter((s) => s.beat === null).map((s) => path.basename(s.sceneNote || ''));
+    assert.ok(across.includes('Paused Before.md'), across.join());
   });
 
   it("who's here is the NPCs list, not every person entities links; a linked document that is no handout stays out (#1099)", () => {

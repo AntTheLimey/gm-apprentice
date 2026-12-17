@@ -838,17 +838,39 @@ describe('followNotes', () => {
     assert.equal(ST.followNotes(off, [note({ backdrop: PIC })]), off);
   });
 
-  it('a scene up from before this rule: its empty picture, and the panel showing it, take the note\'s', () => {
-    let s = act(fresh(), { type: 'sceneUp', key: K, made: 'prep', people: [GILT], place: GATE });
-    delete s.scenes[K].seedRev;
-    s = ST.followNotes(s, [note({ backdrop: PIC })]);
+  it('a scene up: its copy takes the note\'s picture, the players\' panel never changes (a reload mid-scene)', () => {
+    let s0 = act(fresh(), { type: 'sceneUp', key: K, made: 'prep', people: [GILT], place: GATE });
+    delete s0.scenes[K].seedRev; // a copy from before this rule
+    const s = ST.followNotes(s0, [note({ backdrop: PIC })]);
     assert.equal(s.scenes[K].backdrop, PIC);
-    assert.equal(s.panels[K].backdrop, PIC);
-    // a picture the GM put on the panel some other way stays there
-    let g = act(fresh(), { type: 'sceneUp', key: K, made: 'prep', people: [GILT], place: GATE });
-    g = act(g, { type: 'backdrop', group: K, note: 'Locations/Elsewhere.md' });
-    delete g.scenes[K].seedRev;
-    assert.equal(ST.followNotes(g, [note({ backdrop: PIC })]).panels[K].backdrop, 'Locations/Elsewhere.md');
+    assert.deepEqual(s.panels, s0.panels);
+  });
+
+  it('a picture followed while up never stops the roster following later (Codex 1)', () => {
+    let s = seeded();
+    s = act(s, { type: 'sceneUp', key: K, made: 'prep', place: GATE });
+    s = ST.followNotes(s, [note({ backdrop: PIC })]);
+    s = act(s, { type: 'sceneDown', key: K });
+    // the note now holds the Quiet Dead hidden: the roster takes it, so it comes up hidden
+    s = ST.followNotes(s, [note({ backdrop: PIC, people: [{ note: GILT }, { note: QUIET }], hidden: [QUIET] })]);
+    assert.ok(s.scenes[K].hidden.includes(QUIET), JSON.stringify(s.scenes[K]));
+    s = act(s, { type: 'sceneUp', key: K, made: 'prep', place: GATE });
+    assert.ok(!(s.panels[K].people || []).includes(QUIET), 'never on the players\' panel');
+  });
+
+  it('Back to the place is the GM\'s choice too (Codex 3)', () => {
+    let s = act(seeded(), { type: 'scenePictureOff', key: K, off: true });
+    s = act(s, { type: 'scenePictureOff', key: K, off: false });
+    const after = ST.followNotes(s, [note({ backdrop: PIC })]);
+    assert.equal(after.scenes[K].backdrop || null, null);
+  });
+
+  it('a person new to the roster brings the note\'s count; a count the GM set stays (Codex 7)', () => {
+    // a count is no roster change: the scene still follows its note
+    let s = act(seeded(), { type: 'sceneCount', key: K, note: GILT, n: 4, made: 'prep' });
+    s = ST.followNotes(s, [note({ people: [{ note: GILT, count: 2 }, { note: QUIET, count: 3 }] })]);
+    assert.equal(s.scenes[K].counts[QUIET], 3);
+    assert.equal(s.scenes[K].counts[GILT], 4);
   });
 
   it('a scene made at the table is never touched', () => {
