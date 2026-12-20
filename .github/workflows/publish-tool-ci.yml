@@ -12,6 +12,10 @@ on:
       - 'skills/shared/scripts/gurps_calc.py'
       - '.github/workflows/publish-tool-ci.yml'
       - '.github/actions/publish-tool-tests/**'
+      # what the release job and the doc check read outside the tool
+      - 'scripts/publish_release_notes.py'
+      - 'scripts/prev-publish-tag.sh'
+      - 'docs/site-settings.md'
   pull_request:
     paths:
       - 'tools/publish/**'
@@ -22,6 +26,14 @@ on:
       - 'skills/shared/scripts/gurps_calc.py'
       - '.github/workflows/publish-tool-ci.yml'
       - '.github/actions/publish-tool-tests/**'
+      # what the release job and the doc check read outside the tool
+      - 'scripts/publish_release_notes.py'
+      - 'scripts/prev-publish-tag.sh'
+      - 'docs/site-settings.md'
+
+  # By hand on main: the whole CI, and the release after it, for main's newest commit. For a fix the path filters above
+  # do not see (a test reads files from across the repo), so a red version bump is never left unreleased.
+  workflow_dispatch:
 
 # A push to main that changes the tool releases it: the release job runs once every test job that blocks a merge has
 # passed (Linux and Windows; macOS never blocks, its runners often do not start), and tags the version the commit
@@ -75,7 +87,7 @@ jobs:
   # stays the repo's latest release.
   # The version the commit carries, read first so the release can queue on it.
   version:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -91,7 +103,7 @@ jobs:
 
   release:
     needs: [test, version]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # One queue per version: two pushes of one version never race to its tag (the second finds it made and skips), and
     # another version's release never replaces a waiting one (GitHub keeps one pending run per group).
