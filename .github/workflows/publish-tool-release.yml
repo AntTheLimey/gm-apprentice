@@ -80,11 +80,20 @@ jobs:
           now=$(version_at "$SHA")
           before=$(version_at "${PREV:-$SHA^1}")
           { echo "sha=$SHA"; echo "run_id=$RUN_ID"; } >> "$GITHUB_OUTPUT"
-          if [ "$now" = "$before" ]; then
+          # The same version as the commit tested before is still this commit's to release when that commit's CI was
+          # red (a bump that failed, fixed by this one): it never got its tag. After a green one it is that one's.
+          prev_red=false
+          if [ "$now" = "$before" ] && [ -n "$PREV" ] && ! git ls-remote --tags origin "refs/tags/publish-v$now" | grep -q .; then
+            PREV_RUN=$(echo "$RUNS" | awk -F'\t' -v s="$PREV" '$2 == s {print $1; exit}')
+            gh api --paginate "repos/${{ github.repository }}/actions/runs/$PREV_RUN/jobs" \
+              -q '.jobs[] | select(.name | test("macos") | not) | .conclusion' > prev.txt
+            if grep -qv '^success$' prev.txt || ! [ -s prev.txt ]; then prev_red=true; fi
+          fi
+          if [ "$now" = "$before" ] && [ "$prev_red" = false ]; then
             echo "::notice::$SHA leaves the version at $now: nothing to release"
             echo "bumped=false" >> "$GITHUB_OUTPUT"
           else
-            echo "releasing $now from $SHA (was $before at ${PREV:-$SHA^1})"
+            echo "releasing $now from $SHA (was $before at ${PREV:-$SHA^1}; that commit's CI red: $prev_red)"
             echo "bumped=true" >> "$GITHUB_OUTPUT"
           fi
 

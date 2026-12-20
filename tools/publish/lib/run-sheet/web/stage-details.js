@@ -110,8 +110,10 @@
     if (!p) return false;
     if (p in UI.ok) return UI.ok[p] === true;
     UI.ok[p] = null;
+    // a check that fails is said once ('failed': not offered, not "Looking…"), never asked again in a loop; the next search
+    // asks afresh
     fetch(`/api/showable?path=${encodeURIComponent(p)}`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()).then((j) => { UI.ok[p] = !!(j && j.ok); P.render(); })
-      .catch(() => { delete UI.ok[p]; });
+      .catch(() => { UI.ok[p] = 'failed'; P.render(); });
     return false;
   }
   // a person is never a backdrop, whatever /api/showable says of them as a person
@@ -244,8 +246,9 @@
         .filter((x) => x.portrait && x.portrait !== x.path).map((x) => x.portrait));
       const found = offered.filter((x) => !(x.path === x.portrait && viaNote.has(x.path))).map((x) => x.path);
       // a hit whose /api/showable answer is still on its way is not "nothing found" (it is drawn once the answer lands)
-      const pending = UI.backHits.some((x) => !x.keeper && x.portrait && UI.ok[x.path] === null);
-      h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || `<span class="none">${pending ? 'Looking…' : 'No picture by that name.'}</span>`}</div>`;
+      const hitsOf = (v) => UI.backHits.some((x) => !x.keeper && x.portrait && UI.ok[x.path] === v);
+      const none = hitsOf(null) ? 'Looking…' : hitsOf('failed') ? 'Could not check the pictures found: search again.' : 'No picture by that name.';
+      h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || `<span class="none">${none}</span>`}</div>`;
     }
     h += `<div class="bths" id="dOwn">${own.map((p) => thumb(p, current)).join('') || '<span class="none">No pictures of its own.</span>'}`;
     const placePic = v.place && pickable(v.place);
@@ -524,6 +527,8 @@
         const r = await P.getJson(`/api/search?q=${encodeURIComponent(t)}`);
         if (UI[`${which}Q`] !== q) return;
         keep(r.hits);
+        // a new search asks again about pictures whose check failed before (the "try again" the box offers)
+        for (const k of Object.keys(UI.ok)) if (UI.ok[k] === 'failed') delete UI.ok[k];
         UI[`${which}Hits`] = r.hits || [];
       } catch (e) { UI[`${which}Hits`] = []; }
       P.render();
