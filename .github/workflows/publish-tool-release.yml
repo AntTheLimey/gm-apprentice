@@ -5,17 +5,23 @@ name: Publish Tool Release
 # SHA256SUMS so an outside project can pin the tool precisely (#274). It is never
 # marked latest, so the plugin's own v* release stays the repo's latest release.
 
+# It runs once the publish tool's own CI has finished on main, for the commit that
+# CI tested, instead of running the whole suite again on one machine (about 25
+# minutes): a version bump is a change under tools/publish, so that CI runs
+# on every one. A version already tagged is skipped at once.
 on:
-  push:
+  workflow_run:
+    workflows: [Publish Tool CI]
+    types: [completed]
     branches: [main]
-    paths:
-      - 'tools/publish/package.json'
   # Retry a failed pack or release by hand. The tag check below still skips a
   # version that already shipped, so a re-run never moves a tag.
   workflow_dispatch:
 
 permissions:
   contents: write
+  # to read the CI run's jobs (the red-tree check)
+  actions: read
 
 # Two pushes must not race to create the same tag.
 concurrency:
@@ -24,12 +30,19 @@ concurrency:
 
 jobs:
   release:
-    # A manual run from another branch must not tag an unmerged tree.
-    if: github.ref == 'refs/heads/main'
+    # A manual run from another branch must not tag an unmerged tree; a CI run must be
+    # main's own push, never a pull request's.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    env:
+      # the commit CI tested; a manual run takes main's head
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.SHA }}
           fetch-depth: 0
 
       - name: Read version from tools/publish/package.json
@@ -61,16 +74,36 @@ jobs:
           cache: 'npm'
           cache-dependency-path: tools/publish/package-lock.json
 
-      # Never pack from a red tree.
+      # Never pack from a red tree: every job of the publish tool's CI on this very
+      # commit passed, the macOS ones aside (they never block: GitHub's Mac runners
+      # are often not there to start, and a job that never started says nothing).
+      - name: The publish tool's CI passed on this commit
+        if: steps.check_tag.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh api "repos/${{ github.repository }}/actions/workflows/publish-tool-ci.yml/runs?head_sha=$SHA&event=push" \
+              -q '.workflow_runs[0].id // empty')
+          fi
+          if [ -z "$RUN_ID" ]; then
+            echo "::error::no Publish Tool CI run on main for $SHA: nothing to release from"
+            exit 1
+          fi
+          gh api --paginate "repos/${{ github.repository }}/actions/runs/$RUN_ID/jobs" \
+            -q '.jobs[] | select(.name | test("macos") | not) | "\(.conclusion)\t\(.name)"' > jobs.tsv
+          cat jobs.tsv
+          test -s jobs.tsv || { echo "::error::Publish Tool CI run $RUN_ID has no jobs to check"; exit 1; }
+          if grep -qv '^success' jobs.tsv; then
+            echo "::error::Publish Tool CI run $RUN_ID did not pass on $SHA: not packing a red tree"
+            exit 1
+          fi
+
       - name: Install dependencies
         if: steps.check_tag.outputs.exists == 'false'
         working-directory: tools/publish
         run: npm ci
-
-      - name: Run tests
-        if: steps.check_tag.outputs.exists == 'false'
-        working-directory: tools/publish
-        run: npm test
 
       - name: Pack the tool
         if: steps.check_tag.outputs.exists == 'false'
@@ -124,7 +157,7 @@ jobs:
           gh release create "${{ steps.version.outputs.tag }}" \
             "dist-publish/gm-apprentice-publish-${{ steps.version.outputs.version }}.tgz" \
             dist-publish/SHA256SUMS \
-            --target "$GITHUB_SHA" \
+            --target "$SHA" \
             --title "Publish tool ${{ steps.version.outputs.version }}" \
             --notes-file notes.md \
             --latest=false

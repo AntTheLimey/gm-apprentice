@@ -59,12 +59,14 @@ jobs:
           PY=$(command -v python3 || command -v python)
           "$PY" scripts/temp_guard.py snapshot "$RUNNER_TEMP/temp-before.txt"
 
-      # npm test's own command, with this job's share of the files
+      # npm test's own command, with this job's share of the files. Linux lets two test Chromes work at once (its four
+      # cores hold them, and Chrome keeps its temp files in its own profile there); a Mac keeps one (test/helpers/browser.js).
       - name: Run tests
         working-directory: tools/publish
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
+          GM_TEST_CHROME_SLOTS: ${{ matrix.os == 'ubuntu-latest' && '2' || '1' }}
         run: |
           if [ -n "$SHARD" ]; then
             node --test --test-shard="$SHARD" --require ./test/helpers/temp-cleanup.js "test/**/*.test.js"
