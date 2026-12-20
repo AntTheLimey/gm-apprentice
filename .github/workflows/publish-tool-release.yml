@@ -61,7 +61,7 @@ jobs:
           ASKED: ${{ inputs.sha }}
         run: |
           RUNS=$(gh api "repos/${{ github.repository }}/actions/workflows/publish-tool-ci.yml/runs?branch=main&event=push&per_page=100" \
-            -q '.workflow_runs | sort_by(.created_at) | reverse | .[] | "\(.id)\t\(.head_sha)"' | awk -F'\t' '!seen[$2]++')
+            -q '.workflow_runs | sort_by(.run_number) | reverse | .[] | "\(.id)\t\(.head_sha)"' | awk -F'\t' '!seen[$2]++')
           version_at() { git show "$1:tools/publish/package.json" 2>/dev/null | jq -r .version; }
           # the commit CI tested just before $1, by its run's place in main's history of runs
           tested_before() { echo "$RUNS" | awk -F'\t' -v s="$1" 'found {print $2; exit} $2 == s {found = 1}'; }
@@ -76,6 +76,11 @@ jobs:
           # an unmerged tree is never tagged
           git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
           if [ -z "$RUN_ID" ]; then RUN_ID=$(echo "$RUNS" | awk -F'\t' -v s="$SHA" '$2 == s {print $1; exit}'); fi
+          # an older commit given by hand, past the newest 100 runs: its own run, asked for directly
+          if [ -z "$RUN_ID" ]; then
+            RUN_ID=$(gh api "repos/${{ github.repository }}/actions/workflows/publish-tool-ci.yml/runs?head_sha=$SHA&event=push&branch=main" \
+              -q '.workflow_runs | sort_by(.run_number) | last | .id // empty')
+          fi
           PREV=$(tested_before "$SHA")
           now=$(version_at "$SHA")
           before=$(version_at "${PREV:-$SHA^1}")
