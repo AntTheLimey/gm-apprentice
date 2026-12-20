@@ -30,9 +30,9 @@ test('a browser file with no weight yet still runs, counted as a typical one', (
   const got = [shard(1, 2, files, { 'test/a-browser.test.js': 10, 'test/b-browser.test.js': 30 }),
     shard(2, 2, files, { 'test/a-browser.test.js': 10, 'test/b-browser.test.js': 30 })];
   assert.deepEqual(got.flat().sort(), [...files].sort());
-  // the new file counts as the median of the measured ones (10, 30, 50: 30), a plain file as 1
-  const w = Object.fromEntries(weightsOf(files, { 'test/a-browser.test.js': 10, 'test/b-browser.test.js': 50, 'test/x-browser.test.js': 30 }).map((x) => [x.f, x.w]));
-  assert.equal(w['test/new-browser.test.js'], 30);
+  // the new file counts as the median of the measured ones (10, 40, 50: 40, not the fallback's 30), a plain file as 1
+  const w = Object.fromEntries(weightsOf(files, { 'test/a-browser.test.js': 10, 'test/b-browser.test.js': 50, 'test/x-browser.test.js': 40 }).map((x) => [x.f, x.w]));
+  assert.equal(w['test/new-browser.test.js'], 40);
   assert.equal(w['test/c.test.js'], 1);
 });
 
@@ -53,8 +53,8 @@ test('with --no-browser (Windows) the files still all run, split by count', () =
   assert.ok(Math.abs(plain(parts[0]) - plain(parts[1])) <= 1, `${plain(parts[0])} vs ${plain(parts[1])}`);
 });
 
-test('no test file name holds whitespace (CI splits the shard list on words)', () => {
-  for (const f of testFiles()) assert.ok(!/\s/.test(f), f);
+test('no test file name holds whitespace or a glob character (CI splits the list on words; node --test globs its arguments)', () => {
+  for (const f of testFiles()) assert.ok(!/[\s*?[\]{}!]/.test(f), f);
 });
 
 test('the weights name only files that exist', () => {

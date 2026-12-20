@@ -29,56 +29,57 @@ permissions:
   # to read the CI run's jobs (the red-tree check)
   actions: read
 
-# One queue per commit: two runs for the same commit never race to the same tag, and a third
-# commit's run never replaces another commit's waiting one (GitHub keeps one pending per group).
-concurrency:
-  group: publish-tool-release-${{ github.event.workflow_run.head_sha || inputs.sha || github.sha }}
-  cancel-in-progress: false
-
 jobs:
-  release:
+  # Which commit to release, and whether it is one: no queue here, so every CI completion on main is looked at.
+  which:
     # A manual run from another branch must not tag an unmerged tree; a CI run must be
     # main's own push, never a pull request's.
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.which.outputs.sha }}
+      bumped: ${{ steps.which.outputs.bumped }}
+      run_id: ${{ steps.which.outputs.run_id }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
 
-      # The commit to release: the one CI tested; by hand, the `sha` given, else the last commit on main that changed the
-      # version (main may have moved on since). Only a commit that changed the version is released: a later commit that
-      # only touched the tool must never take an earlier version's tag (its CI can finish first).
+      # A release is a commit main's CI tested whose version differs from the commit that CI tested before it (merges,
+      # squashes and rebase merges alike: a push of several commits is tested at its last one). A later commit that only
+      # touched the tool never takes an earlier version's tag, whichever CI finishes first. By hand: the `sha` given,
+      # else the newest such commit on main, found the same way.
       - name: Which commit
         id: which
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_CREATED: ${{ github.event.workflow_run.created_at }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
           ASKED: ${{ inputs.sha }}
         run: |
+          RUNS=$(gh api "repos/${{ github.repository }}/actions/workflows/publish-tool-ci.yml/runs?branch=main&event=push&per_page=100" \
+            -q '.workflow_runs | sort_by(.created_at) | reverse | .[] | "\(.id)\t\(.head_sha)"' | awk -F'\t' '!seen[$2]++')
+          version_at() { git show "$1:tools/publish/package.json" 2>/dev/null | jq -r .version; }
+          # the commit CI tested just before $1, by its run's place in main's history of runs
+          tested_before() { echo "$RUNS" | awk -F'\t' -v s="$1" 'found {print $2; exit} $2 == s {found = 1}'; }
           SHA="${RUN_SHA:-$ASKED}"
           if [ -z "$SHA" ]; then
-            SHA=$(git log -1 --first-parent --format=%H -G'"version"' origin/main -- tools/publish/package.json)
+            while IFS=$'\t' read -r _ sha; do
+              prev=$(tested_before "$sha")
+              if [ -n "$prev" ] && [ "$(version_at "$sha")" != "$(version_at "$prev")" ]; then SHA=$sha; break; fi
+            done <<< "$RUNS"
           fi
           if [ -z "$SHA" ]; then echo "::error::no commit to release"; exit 1; fi
           # an unmerged tree is never tagged
           git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
-          git checkout -q "$SHA"
-          now=$(git show "$SHA:tools/publish/package.json" | jq -r .version)
-          # Compared with the commit main's CI tested before this one, not only the parent: a rebase-merged pull
-          # request lands several commits in one push, and its bump need not be the last of them. By hand (no run),
-          # the parent: the default is the merge that changed the version.
-          PREV=""
-          if [ -n "$RUN_CREATED" ]; then
-            PREV=$(gh api "repos/${{ github.repository }}/actions/workflows/publish-tool-ci.yml/runs?branch=main&event=push&per_page=100" \
-              -q "[.workflow_runs[] | select(.created_at < \"$RUN_CREATED\") | .head_sha][0] // empty")
-          fi
-          before=$(git show "${PREV:-$SHA^1}:tools/publish/package.json" 2>/dev/null | jq -r .version)
-          echo "SHA=$SHA" >> "$GITHUB_ENV"
+          if [ -z "$RUN_ID" ]; then RUN_ID=$(echo "$RUNS" | awk -F'\t' -v s="$SHA" '$2 == s {print $1; exit}'); fi
+          PREV=$(tested_before "$SHA")
+          now=$(version_at "$SHA")
+          before=$(version_at "${PREV:-$SHA^1}")
+          { echo "sha=$SHA"; echo "run_id=$RUN_ID"; } >> "$GITHUB_OUTPUT"
           if [ "$now" = "$before" ]; then
             echo "::notice::$SHA leaves the version at $now: nothing to release"
             echo "bumped=false" >> "$GITHUB_OUTPUT"
@@ -87,8 +88,24 @@ jobs:
             echo "bumped=true" >> "$GITHUB_OUTPUT"
           fi
 
+  release:
+    needs: which
+    if: needs.which.outputs.bumped == 'true'
+    runs-on: ubuntu-latest
+    # One queue per commit, keyed on the commit being released: two runs for it never race to the same tag, and another
+    # commit's run never replaces its waiting one (GitHub keeps one pending run per group).
+    concurrency:
+      group: publish-tool-release-${{ needs.which.outputs.sha }}
+      cancel-in-progress: false
+    env:
+      SHA: ${{ needs.which.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.which.outputs.sha }}
+          fetch-depth: 0
+
       - name: Read version from tools/publish/package.json
-        if: steps.which.outputs.bumped == 'true'
         id: version
         run: |
           VERSION=$(jq -r '.version' tools/publish/package.json)
@@ -101,7 +118,6 @@ jobs:
 
       # A tag is never moved or reused: an existing one means this version shipped.
       - name: Check if tag exists
-        if: steps.which.outputs.bumped == 'true'
         id: check_tag
         run: |
           if git ls-remote --tags origin "refs/tags/${{ steps.version.outputs.tag }}" | grep -q .; then
@@ -125,12 +141,8 @@ jobs:
         if: steps.check_tag.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ID: ${{ needs.which.outputs.run_id }}
         run: |
-          if [ -z "$RUN_ID" ]; then
-            RUN_ID=$(gh api "repos/${{ github.repository }}/actions/workflows/publish-tool-ci.yml/runs?head_sha=$SHA&event=push" \
-              -q '.workflow_runs[0].id // empty')
-          fi
           if [ -z "$RUN_ID" ]; then
             echo "::error::no Publish Tool CI run on main for $SHA: nothing to release from"
             exit 1
