@@ -26,9 +26,9 @@ jobs:
     strategy:
       # Each OS reports on its own: one failing must not cancel the others.
       fail-fast: false
-      # Ubuntu and macOS run the browser tests, one Chrome at a time per runner (the lock in
-      # test/helpers/browser.js), so each splits the test files four ways across parallel jobs
-      # (node --test-shard). Windows skips the browser tests and runs whole.
+      # Ubuntu and macOS run the browser tests, one or two Chromes at a time per runner (the lock in
+      # test/helpers/browser.js), so each splits the test files four ways across parallel jobs,
+      # by measured time (test/shard.js). Windows skips the browser tests and runs whole.
       matrix:
         os: [ubuntu-latest, macos-latest]
         shard: [1/4, 2/4, 3/4, 4/4]
@@ -69,7 +69,13 @@ jobs:
           GM_TEST_CHROME_SLOTS: ${{ matrix.os == 'ubuntu-latest' && '2' || '1' }}
         run: |
           if [ -n "$SHARD" ]; then
-            node --test --test-shard="$SHARD" --require ./test/helpers/temp-cleanup.js "test/**/*.test.js"
+            # this shard's files, split by measured time (test/shard.js), not node's --test-shard by count
+            # (no test file name holds a space: test/shard.test.js checks, so the list splits on words; macOS's bash
+            # 3.2 has no mapfile)
+            FILES=$(node test/shard.js "$SHARD")
+            echo "shard $SHARD: $(echo "$FILES" | wc -l) files"
+            # shellcheck disable=SC2086
+            node --test --require ./test/helpers/temp-cleanup.js $FILES
           else
             npm test
           fi
