@@ -798,6 +798,24 @@ describe('the Stage details', { skip: browserSkip() }, () => {
     });
   });
 
+  it('picture behind: a search that finds nothing says so once its answers are in, never while they are on their way', async () => {
+    const run = await start('canticle', { edit: pictures });
+    const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      await SP.settleOn(page, '#backQ');
+      await tap(page, '#backQ');
+      await page.type('zzqqxx');
+      await page.waitFor('/No picture by that name/.test((document.getElementById("dFound") || {}).textContent || "")');
+      // and a search that does find pictures ends on them, whatever it said while their answers came in
+      await page.evaluate('(() => { const b = document.getElementById("backQ"); b.select(); })()');
+      await page.type('fog');
+      await page.waitFor('!!document.querySelector("#dFound [data-back]")');
+      assert.ok(!/No picture by that name/.test(await page.evaluate('document.getElementById("dFound").textContent')));
+    });
+  });
+
   it('picture behind: own thumbnails first, search finds others, the chosen one outlined, back to the place', async () => {
     const run = await start('canticle', { edit: pictures });
     const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
@@ -811,7 +829,8 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await SP.settleOn(page, '#backQ');
       await tap(page, '#backQ');
       await page.type('fog');
-      await page.waitFor('!!document.getElementById("dFound")');
+      // the hits draw once each one's /api/showable answer lands: wait for them, not for the box
+      await page.waitFor('!!document.querySelector("#dFound [data-back]")');
       const found = await page.evaluate('Array.from(document.querySelectorAll("#dFound [data-back]"), (b) => b.dataset.back)');
       assert.ok(found.some((p) => p.endsWith('fog-stair.png')), `found ${found}`);
       assert.ok(!found.some((p) => p.endsWith('fog-plan.png')), 'a Keeper plate is never offered');
@@ -1171,7 +1190,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         await SP.settleOn(page, '#backQ');
         await tap(page, '#backQ');
         await page.type('fog');
-        await page.waitFor('!!document.getElementById("dFound")');
+        await page.waitFor('!!document.querySelector("#dFound [data-back]")');
         await tap(page, '#dNoPic');
         await page.waitFor('!document.getElementById("dFound") && !!document.getElementById("dBackPlace")');
         await settled(page);

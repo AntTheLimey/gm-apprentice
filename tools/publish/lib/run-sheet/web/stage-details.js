@@ -243,7 +243,9 @@
       const viaNote = new Set(offered.filter((x) => pickable(x.path)).concat(own.map((p) => ({ path: p, portrait: pictureOf(p) })))
         .filter((x) => x.portrait && x.portrait !== x.path).map((x) => x.portrait));
       const found = offered.filter((x) => !(x.path === x.portrait && viaNote.has(x.path))).map((x) => x.path);
-      h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || '<span class="none">No picture by that name.</span>'}</div>`;
+      // a hit whose /api/showable answer is still on its way is not "nothing found" (it is drawn once the answer lands)
+      const pending = UI.backHits.some((x) => !x.keeper && x.portrait && UI.ok[x.path] === null);
+      h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || `<span class="none">${pending ? 'Looking…' : 'No picture by that name.'}</span>`}</div>`;
     }
     h += `<div class="bths" id="dOwn">${own.map((p) => thumb(p, current)).join('') || '<span class="none">No pictures of its own.</span>'}`;
     const placePic = v.place && pickable(v.place);
