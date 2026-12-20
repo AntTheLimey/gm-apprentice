@@ -125,10 +125,11 @@ function withChromeLock(fn, { dir = LOCK_DIR, holdMs = HOLD_MS, slots = dir === 
     }
     if (got) break;
     // every slot busy: a waiter gives up only when no slot has changed hands for longer than any turn takes
-    const now = dirs.map(turnOf).join('|');
+    const turns = dirs.map(turnOf);
+    const now = turns.join('|');
     if (now !== turn) { turn = now; turnSeen = Date.now(); }
-    else if (dirs.every((d) => turnOf(d)) && Date.now() - turnSeen > holdMs) {
-      throw new Error(`waited ${Math.round((Date.now() - started) / 1000)} s for another test's browser: process ${turnOf(dirs[0]).split(':')[0]} has held it longer than any turn takes (${Math.round(holdMs / 1000)} s)`);
+    else if (turns.every(Boolean) && Date.now() - turnSeen > holdMs) {
+      throw new Error(`waited ${Math.round((Date.now() - started) / 1000)} s for another test's browser: process ${turns[0].split(':')[0]} has held it longer than any turn takes (${Math.round(holdMs / 1000)} s)`);
     }
     sleep(20);
   }

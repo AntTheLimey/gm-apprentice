@@ -11,6 +11,7 @@ on:
       - 'scripts/build-theme-showcase.mjs'
       - 'skills/shared/scripts/gurps_calc.py'
       - '.github/workflows/publish-tool-ci.yml'
+      - '.github/actions/publish-tool-tests/**'
   pull_request:
     paths:
       - 'tools/publish/**'
@@ -20,74 +21,158 @@ on:
       - 'scripts/build-theme-showcase.mjs'
       - 'skills/shared/scripts/gurps_calc.py'
       - '.github/workflows/publish-tool-ci.yml'
+      - '.github/actions/publish-tool-tests/**'
+
+# A push to main that changes the tool releases it: the release job runs once every test job that blocks a merge has
+# passed (Linux and Windows; macOS never blocks, its runners often do not start), and tags the version the commit
+# carries when that version has no tag yet. A failed release is retried by re-running that job.
+permissions:
+  contents: write
 
 jobs:
+  # Linux and Windows: they block a merge, and the release waits for every one of them.
   test:
     strategy:
       # Each OS reports on its own: one failing must not cancel the others.
       fail-fast: false
-      # Ubuntu and macOS run the browser tests, one or two Chromes at a time per runner (the lock in
-      # test/helpers/browser.js), so each splits the test files four ways across parallel jobs,
-      # by measured time (test/shard.js). Windows skips the browser tests and splits the rest in two.
+      # The browser tests share one or two Chromes per runner (the lock in test/helpers/browser.js), so Linux splits the
+      # files four ways across parallel jobs, by measured time (test/shard.js). Windows skips the browser tests and
+      # splits the rest in two.
       matrix:
-        os: [ubuntu-latest, macos-latest]
-        shard: [1/4, 2/4, 3/4, 4/4]
         include:
-          - os: windows-latest
-            shard: 1/2
-          - os: windows-latest
-            shard: 2/2
+          - { os: ubuntu-latest, shard: 1/4 }
+          - { os: ubuntu-latest, shard: 2/4 }
+          - { os: ubuntu-latest, shard: 3/4 }
+          - { os: ubuntu-latest, shard: 4/4 }
+          - { os: windows-latest, shard: 1/2 }
+          - { os: windows-latest, shard: 2/2 }
     runs-on: ${{ matrix.os }}
-
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/publish-tool-tests
+        with:
+          shard: ${{ matrix.shard }}
+
+  # macOS: run on every change, but never blocking (the release does not wait for it).
+  test-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/4, 2/4, 3/4, 4/4]
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/publish-tool-tests
+        with:
+          shard: ${{ matrix.shard }}
+
+  # Tags publish-v<version> from tools/publish/package.json. Each release carries the packed tarball and a SHA256SUMS so
+  # an outside project can pin the tool precisely (#274). It is never marked latest, so the plugin's own v* release
+  # stays the repo's latest release.
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # One release at a time: two pushes never race to the same tag (the second finds it made and skips).
+    concurrency:
+      group: publish-tool-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version from tools/publish/package.json
+        id: version
+        run: |
+          VERSION=$(jq -r '.version' tools/publish/package.json)
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tools/publish/package.json version is not X.Y.Z: $VERSION"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=publish-v$VERSION" >> "$GITHUB_OUTPUT"
+
+      # A tag is never moved or reused: an existing one means this version shipped.
+      - name: Check if tag exists
+        id: check_tag
+        run: |
+          if git ls-remote --tags origin "refs/tags/${{ steps.version.outputs.tag }}" | grep -q .; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "${{ steps.version.outputs.tag }} already exists; nothing to release."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-node@v4
+        if: steps.check_tag.outputs.exists == 'false'
         with:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: tools/publish/package-lock.json
 
       - name: Install dependencies
+        if: steps.check_tag.outputs.exists == 'false'
         working-directory: tools/publish
         run: npm ci
 
-      # The tests remove the temp folders they make (#565); the guard fails the
-      # job, naming them, if anything is left behind in the temp folder, on a
-      # red test run too.
-      - name: Note what the temp folder holds
-        shell: bash
+      - name: Pack the tool
+        if: steps.check_tag.outputs.exists == 'false'
         run: |
-          PY=$(command -v python3 || command -v python)
-          "$PY" scripts/temp_guard.py snapshot "$RUNNER_TEMP/temp-before.txt"
+          mkdir -p dist-publish
+          (cd tools/publish && npm pack --pack-destination "$GITHUB_WORKSPACE/dist-publish")
+          cd dist-publish
+          TGZ="gm-apprentice-publish-${{ steps.version.outputs.version }}.tgz"
+          test -f "$TGZ"
+          # The vendored runtime deps must travel inside the tarball.
+          for dep in diff gray-matter lunr markdown-it mustache; do
+            tar -tzf "$TGZ" | grep -q "^package/node_modules/$dep/package.json$" \
+              || { echo "::error::$dep is missing from $TGZ"; exit 1; }
+          done
+          # Anything that redistributes the tool must ship the MIT text with it (#418).
+          tar -tzf "$TGZ" | grep -q "^package/LICENSE$" \
+            || { echo "::error::LICENSE is missing from $TGZ"; exit 1; }
+          # Mustache fills prop layouts at build time; its MIT text travels with it.
+          tar -tzf "$TGZ" | grep -q "^package/node_modules/mustache/LICENSE$" \
+            || { echo "::error::mustache's LICENSE is missing from $TGZ"; exit 1; }
+          # diff compares a page's words before props move into the vault; its BSD text travels with it.
+          tar -tzf "$TGZ" | grep -q "^package/node_modules/diff/LICENSE$" \
+            || { echo "::error::diff's LICENSE is missing from $TGZ"; exit 1; }
+          # NOTICE.txt carries the licence text of every font a site serves, from these files.
+          for lic in OFL-1.1 Apache-2.0 UFL-1.0; do
+            tar -tzf "$TGZ" | grep -q "^package/licenses/$lic.txt$" \
+              || { echo "::error::licenses/$lic.txt is missing from $TGZ"; exit 1; }
+          done
+          sha256sum "$TGZ" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          ls -l
 
-      # npm test's own command, with this job's share of the files. Linux lets two test Chromes work at once (its four
-      # cores hold them, and Chrome keeps its temp files in its own profile there); a Mac keeps one (test/helpers/browser.js).
-      - name: Run tests
-        working-directory: tools/publish
-        shell: bash
+      - name: Write release notes
+        if: steps.check_tag.outputs.exists == 'false'
+        run: |
+          # The greatest exact publish-vX.Y.Z below this version: never this
+          # release's own tag on a re-run, never a prerelease or suffixed tag.
+          PREV=$(git tag --list 'publish-v*' | scripts/prev-publish-tag.sh "${{ steps.version.outputs.version }}")
+          # The commits since PREV, then the CHANGELOG entry of each plugin
+          # release they shipped in.
+          python3 scripts/publish_release_notes.py "${{ steps.version.outputs.version }}" "$PREV" > notes.md
+          cat notes.md
+
+      # gh creates the tag at this commit. --latest=false keeps the plugin's own
+      # v* release as the repo's latest.
+      - name: Create release
+        if: steps.check_tag.outputs.exists == 'false'
         env:
-          SHARD: ${{ matrix.shard }}
-          GM_TEST_CHROME_SLOTS: ${{ matrix.os == 'ubuntu-latest' && '2' || '1' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ -n "$SHARD" ]; then
-            # this shard's files, split by measured time (test/shard.js), not node's --test-shard by count
-            # (no test file name holds a space: test/shard.test.js checks, so the list splits on words; macOS's bash
-            # 3.2 has no mapfile)
-            # Windows skips the browser files: they count as nothing there, so its two halves even out
-            FILES=$(node test/shard.js "$SHARD" ${{ matrix.os == 'windows-latest' && '--no-browser' || '' }})
-            echo "shard $SHARD: $(echo "$FILES" | wc -l) files"
-            # no pathname expansion: a name like item[1].test.js must stay itself
-            set -f
-            # shellcheck disable=SC2086
-            node --test --require ./test/helpers/temp-cleanup.js $FILES
-          else
-            npm test
-          fi
-
-      - name: The tests left nothing in the temp folder
-        if: success() || failure()
-        shell: bash
-        run: |
-          PY=$(command -v python3 || command -v python)
-          "$PY" scripts/temp_guard.py check "$RUNNER_TEMP/temp-before.txt"
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "dist-publish/gm-apprentice-publish-${{ steps.version.outputs.version }}.tgz" \
+            dist-publish/SHA256SUMS \
+            --target "$GITHUB_SHA" \
+            --title "Publish tool ${{ steps.version.outputs.version }}" \
+            --notes-file notes.md \
+            --latest=false

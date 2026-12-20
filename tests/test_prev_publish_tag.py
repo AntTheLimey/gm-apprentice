@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "prev-publish-tag.sh"
-WORKFLOW = ROOT / ".github" / "workflows" / "publish-tool-release.yml"
+WORKFLOW = ROOT / ".github" / "workflows" / "publish-tool-ci.yml"
 
 
 def prev(version, tags):

@@ -110,8 +110,8 @@
     if (!p) return false;
     if (p in UI.ok) return UI.ok[p] === true;
     UI.ok[p] = null;
-    // a check that fails is said once ('failed': not offered, not "Looking…"), never asked again in a loop; the next search
-    // asks afresh
+    // a check that fails is said once ('failed': not offered, not "Looking…"), never asked again in a loop; the next search,
+    // or the next scene opened, asks afresh
     fetch(`/api/showable?path=${encodeURIComponent(p)}`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()).then((j) => { UI.ok[p] = !!(j && j.ok); P.render(); })
       .catch(() => { UI.ok[p] = 'failed'; P.render(); });
     return false;
@@ -646,6 +646,8 @@
   document.addEventListener('stage:select', (e) => {
     const key = e.detail && e.detail.key;
     if (key === UI.key) return;
+    // a scene opened asks again about pictures whose check failed (its thumbnails, its place, a paper's Show)
+    for (const k of Object.keys(UI.ok)) if (UI.ok[k] === 'failed') delete UI.ok[k];
     UI.key = key;
     UI.renaming = false;
     UI.backQ = ''; UI.backHits = null; UI.addQ = ''; UI.addHits = null;
