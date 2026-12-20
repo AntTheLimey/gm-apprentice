@@ -11,7 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { findChrome, chromeEnv, stopChrome, chromeTempNow, removeNewChromeTemp } = require('../../lib/chrome');
-const { withChromeLock, PROFILE_PREFIX, LOCK_DIR } = require('./browser');
+const { withChromeLock, heldLock, PROFILE_PREFIX } = require('./browser');
 
 const STEP_MS = 30000;
 
@@ -136,7 +136,7 @@ function launchShared(chrome, stepMs) {
   }
   // Recorded beside the lock (as launchChrome does), so a stale lock's reaper can end this Chrome;
   // a launch that could not be recorded does not start.
-  try { fs.writeFileSync(path.join(LOCK_DIR, 'profile'), profile); } catch (e) {
+  try { fs.writeFileSync(path.join(heldLock(), 'profile'), profile); } catch (e) {
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
     throw e;
   }
@@ -467,7 +467,7 @@ async function withPage({ width = 1449, height = 762, chrome = findChrome(), ste
             launchShared(chrome, stepMs);
           } else {
             // a new turn's lock folder names the running Chrome too, for the same reaper
-            try { fs.writeFileSync(path.join(LOCK_DIR, 'profile'), shared.profile); } catch { /* it dies with this process anyway */ }
+            try { fs.writeFileSync(path.join(heldLock(), 'profile'), shared.profile); } catch { /* it dies with this process anyway */ }
           }
           browser = shared;
           send = browser.send;

@@ -86,38 +86,55 @@ function turnOf(dir) {
   } catch (_) { return null; }
 }
 
-// Runs `fn` while holding the lock; when `fn` returns a promise the lock is held until it settles. Called while this
-// process already holds the lock, it just runs `fn`. `dir` is the lock folder (the helper's own test gives it a private
-// one); `holdMs` how long one holder may keep it before the waiter gives up.
+// How many Chromes may work at once on this machine: `GM_TEST_CHROME_SLOTS`, 1 when unset. More than one is safe only
+// where Chrome keeps its temp files in its own profile (Linux honours TMPDIR, chromeEnv): on a Mac it writes into the
+// shared temp folder, and one turn's clean-up (removeNewChromeTemp) would take another Chrome's files. CI sets 2 on its
+// Linux jobs (four cores each); a Mac, and a developer's machine, keep one.
+const SLOTS = Math.max(1, Math.min(8, Math.floor(Number(process.env.GM_TEST_CHROME_SLOTS)) || 1));
+// The lock's folders, one per slot: the first is `dir` itself, so one slot is the lock as it always was.
+const slotDirs = (dir, slots) => Array.from({ length: slots }, (_, i) => (i ? `${dir}-${i + 1}` : dir));
+
+// Runs `fn` while holding a slot of the lock; when `fn` returns a promise the slot is held until it settles. Called while
+// this process already holds one, it just runs `fn`. `dir` is the lock folder (the helper's own test gives it a private
+// one); `holdMs` how long the holders may keep every slot, unchanged, before the waiter gives up.
 let held = null;
-function withChromeLock(fn, { dir = LOCK_DIR, holdMs = HOLD_MS } = {}) {
-  if (held === dir) return fn();
+// The slot this process holds now, for a launch to record its profile in (the stale-lock reaper reads it there).
+const heldLock = () => held || LOCK_DIR;
+// `slots`: the shared lock's are SLOTS, a private lock's 1 unless the caller says (the helper's own test).
+function withChromeLock(fn, { dir = LOCK_DIR, holdMs = HOLD_MS, slots = dir === LOCK_DIR ? SLOTS : 1 } = {}) {
+  const dirs = slotDirs(dir, Math.max(1, Math.floor(slots) || 1));
+  if (held && dirs.includes(held)) return fn();
   const started = Date.now();
   let turn = null;
   let turnSeen = 0;
-  for (;;) {
-    try {
-      fs.mkdirSync(dir);
-      fs.writeFileSync(path.join(dir, 'pid'), String(process.pid));
-      break;
-    } catch (e) {
-      if (!BUSY.has(e.code)) throw e;
-      if (lockIsStale(dir)) clearStale(dir);
-      else {
-        const now = turnOf(dir);
-        if (now !== turn) { turn = now; turnSeen = Date.now(); }
-        else if (now && Date.now() - turnSeen > holdMs) {
-          throw new Error(`waited ${Math.round((Date.now() - started) / 1000)} s for another test's browser: process ${now.split(':')[0]} has held it longer than any turn takes (${Math.round(holdMs / 1000)} s)`);
-        }
+  let got = null;
+  while (!got) {
+    for (const d of dirs) {
+      try {
+        fs.mkdirSync(d);
+        fs.writeFileSync(path.join(d, 'pid'), String(process.pid));
+        got = d;
+        break;
+      } catch (e) {
+        if (!BUSY.has(e.code)) throw e;
+        if (lockIsStale(d)) clearStale(d);
       }
-      sleep(20);
     }
+    if (got) break;
+    // every slot busy: a waiter gives up only when no slot has changed hands for longer than any turn takes
+    const now = dirs.map(turnOf).join('|');
+    if (now !== turn) { turn = now; turnSeen = Date.now(); }
+    else if (dirs.every((d) => turnOf(d)) && Date.now() - turnSeen > holdMs) {
+      throw new Error(`waited ${Math.round((Date.now() - started) / 1000)} s for another test's browser: process ${turnOf(dirs[0]).split(':')[0]} has held it longer than any turn takes (${Math.round(holdMs / 1000)} s)`);
+    }
+    sleep(20);
   }
-  held = dir;
+  const mine = got;
+  held = mine;
   const release = () => {
     held = null;
     // A removal that keeps failing must not replace what `fn` returned or threw; the next waiter reaps a stale lock.
-    try { fs.rmSync(dir, { recursive: true, force: true, ...RM_RETRY }); } catch { /* left for clearStale */ }
+    try { fs.rmSync(mine, { recursive: true, force: true, ...RM_RETRY }); } catch { /* left for clearStale */ }
   };
   let result;
   try { result = fn(); } catch (e) { release(); throw e; }
@@ -155,7 +172,7 @@ function launchChrome(chrome, args, timeout) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), PROFILE_PREFIX));
   // Recorded beside the lock, so whoever finds the lock stale can end this Chrome if this process dies (#565). A
   // launch that could not be recorded does not start.
-  try { fs.writeFileSync(path.join(LOCK_DIR, 'profile'), profile); } catch (e) {
+  try { fs.writeFileSync(path.join(heldLock(), 'profile'), profile); } catch (e) {
     fs.rmSync(profile, { recursive: true, force: true, maxRetries: 3 });
     throw e;
   }
@@ -227,4 +244,4 @@ function measure(pagePaths, width, script, { height = 900, wait = 6000, chrome =
   return Array.isArray(pagePaths) ? results : results[0];
 }
 
-module.exports = { findChrome, browserSkip, measure, runChrome, whyNot, withChromeLock, browserBefore, CHROME_TIMEOUT_MS, HOLD_MS, PROFILE_PREFIX, LOCK_DIR };
+module.exports = { findChrome, browserSkip, measure, runChrome, whyNot, withChromeLock, heldLock, browserBefore, CHROME_TIMEOUT_MS, HOLD_MS, PROFILE_PREFIX, LOCK_DIR, SLOTS };
