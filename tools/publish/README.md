@@ -80,9 +80,11 @@ Every version of this tool is tagged `publish-v<version>` (the version in
 
 These releases are never marked latest; the plugin's `v*` release stays the
 repo's latest. A `publish-v*` tag is created once and never moved.
-The workflow is `.github/workflows/publish-tool-release.yml`. It runs when
-`tools/publish/package.json` changes on `main`, runs this tool's tests,
-then packs, tags and releases.
+The release is the `release` job of `.github/workflows/publish-tool-ci.yml`.
+On a push to `main`, once every Linux and Windows test job has passed, it
+packs, tags and releases the version `tools/publish/package.json` carries,
+when that version has no tag yet. A failed release is retried by re-running
+that job.
 
 A project outside the plugin (a site with no plugin cache) pins like this:
 

@@ -110,8 +110,12 @@
     if (!p) return false;
     if (p in UI.ok) return UI.ok[p] === true;
     UI.ok[p] = null;
-    fetch(`/api/showable?path=${encodeURIComponent(p)}`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()).then((j) => { UI.ok[p] = !!(j && j.ok); P.render(); })
-      .catch(() => { delete UI.ok[p]; });
+    // a check that fails is said once ('failed': not offered, not "Looking…"), never asked again in a loop; the next search,
+    // or the next scene opened, asks afresh
+    // an answer counts only for the model it was asked about: one landing after a model refresh (UI.ok replaced) is dropped
+    const asked = UI.ok;
+    fetch(`/api/showable?path=${encodeURIComponent(p)}`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()).then((j) => { if (UI.ok !== asked) return; UI.ok[p] = !!(j && j.ok); P.render(); })
+      .catch(() => { if (UI.ok !== asked) return; UI.ok[p] = 'failed'; P.render(); });
     return false;
   }
   // a person is never a backdrop, whatever /api/showable says of them as a person
@@ -243,7 +247,10 @@
       const viaNote = new Set(offered.filter((x) => pickable(x.path)).concat(own.map((p) => ({ path: p, portrait: pictureOf(p) })))
         .filter((x) => x.portrait && x.portrait !== x.path).map((x) => x.portrait));
       const found = offered.filter((x) => !(x.path === x.portrait && viaNote.has(x.path))).map((x) => x.path);
-      h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || '<span class="none">No picture by that name.</span>'}</div>`;
+      // a hit whose /api/showable answer is still on its way is not "nothing found" (it is drawn once the answer lands)
+      const hitsOf = (v) => UI.backHits.some((x) => !x.keeper && x.portrait && UI.ok[x.path] === v);
+      const none = hitsOf(null) ? 'Looking…' : hitsOf('failed') ? 'Could not check the pictures found: search again.' : 'No picture by that name.';
+      h += `<div class="bths found" id="dFound">${found.map((p) => thumb(p, current)).join('') || `<span class="none">${none}</span>`}</div>`;
     }
     h += `<div class="bths" id="dOwn">${own.map((p) => thumb(p, current)).join('') || '<span class="none">No pictures of its own.</span>'}`;
     const placePic = v.place && pickable(v.place);
@@ -522,6 +529,8 @@
         const r = await P.getJson(`/api/search?q=${encodeURIComponent(t)}`);
         if (UI[`${which}Q`] !== q) return;
         keep(r.hits);
+        // a new search asks again about pictures whose check failed before (the "try again" the box offers)
+        for (const k of Object.keys(UI.ok)) if (UI.ok[k] === 'failed') delete UI.ok[k];
         UI[`${which}Hits`] = r.hits || [];
       } catch (e) { UI[`${which}Hits`] = []; }
       P.render();
@@ -639,6 +648,8 @@
   document.addEventListener('stage:select', (e) => {
     const key = e.detail && e.detail.key;
     if (key === UI.key) return;
+    // a scene opened asks again about pictures whose check failed (its thumbnails, its place, a paper's Show)
+    for (const k of Object.keys(UI.ok)) if (UI.ok[k] === 'failed') delete UI.ok[k];
     UI.key = key;
     UI.renaming = false;
     UI.backQ = ''; UI.backHits = null; UI.addQ = ''; UI.addHits = null;

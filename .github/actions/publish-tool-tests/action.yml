@@ -1,0 +1,57 @@
+name: Publish tool tests
+description: >-
+  Installs the publish tool and runs one shard of its tests (test/shard.js splits the files by measured time),
+  with the temp-folder guard around them. Linux lets two test Chromes work at once (four cores, and Chrome keeps its
+  temp files in its own profile there); a Mac keeps one (test/helpers/browser.js). Windows skips the browser tests,
+  so they count as nothing in its split.
+inputs:
+  shard:
+    description: This job's shard, k/n
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: 'npm'
+        cache-dependency-path: tools/publish/package-lock.json
+
+    - name: Install dependencies
+      working-directory: tools/publish
+      shell: bash
+      run: npm ci
+
+    # The tests remove the temp folders they make (#565); the guard fails the
+    # job, naming them, if anything is left behind in the temp folder, on a
+    # red test run too.
+    - name: Note what the temp folder holds
+      shell: bash
+      run: |
+        PY=$(command -v python3 || command -v python)
+        "$PY" scripts/temp_guard.py snapshot "$RUNNER_TEMP/temp-before.txt"
+
+    - name: Run tests
+      id: tests
+      working-directory: tools/publish
+      shell: bash
+      env:
+        SHARD: ${{ inputs.shard }}
+        GM_TEST_CHROME_SLOTS: ${{ runner.os == 'Linux' && '2' || '1' }}
+        NO_BROWSER: ${{ runner.os == 'Windows' && '--no-browser' || '' }}
+      run: |
+        # this shard's files, by measured time (test/shard.js), not node's --test-shard by count. No test file name holds
+        # whitespace or a glob character (test/shard.test.js), so the list splits on words; macOS's bash 3.2 has no
+        # mapfile. No pathname expansion either: a name must stay itself.
+        FILES=$(node test/shard.js "$SHARD" $NO_BROWSER)
+        echo "shard $SHARD: $(echo "$FILES" | wc -l) files"
+        set -f
+        # shellcheck disable=SC2086
+        node --test --require ./test/helpers/temp-cleanup.js $FILES
+
+    - name: The tests left nothing in the temp folder
+      if: success() || failure()
+      shell: bash
+      run: |
+        PY=$(command -v python3 || command -v python)
+        "$PY" scripts/temp_guard.py check "$RUNNER_TEMP/temp-before.txt"

@@ -798,6 +798,47 @@ describe('the Stage details', { skip: browserSkip() }, () => {
     });
   });
 
+  it('picture behind: a search that finds nothing says so once its answers are in, never while they are on their way', async () => {
+    const run = await start('canticle', { edit: pictures });
+    const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      await SP.settleOn(page, '#backQ');
+      await tap(page, '#backQ');
+      await page.type('zzqqxx');
+      await page.waitFor('/No picture by that name/.test((document.getElementById("dFound") || {}).textContent || "")');
+      // and a search that does find pictures ends on them, whatever it said while their answers came in
+      await page.evaluate('(() => { const b = document.getElementById("backQ"); b.select(); })()');
+      await page.type('fog');
+      await page.waitFor('!!document.querySelector("#dFound [data-back]")');
+      assert.ok(!/No picture by that name/.test(await page.evaluate('document.getElementById("dFound").textContent')));
+    });
+  });
+
+  it('picture behind: a picture check that fails says so once, never "Looking…" for good, and a new search asks again', async () => {
+    const run = await start('canticle', { edit: pictures });
+    const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
+    await withPage({}, async (page) => {
+      await open(page, run);
+      await choose(page, sc.key);
+      await SP.settleOn(page, '#backQ');
+      // the server's showable check fails (a dropped connection): the page is told by a rejected fetch
+      await page.evaluate(`(() => { const real = window.fetch; window.__realFetch = real; window.__showableCalls = 0;
+        window.fetch = (u, o) => (String(u).startsWith('/api/showable') ? (window.__showableCalls++, Promise.reject(new TypeError('dropped'))) : real(u, o)); })()`);
+      await tap(page, '#backQ');
+      await page.type('fog');
+      await page.waitFor('/Could not check/.test((document.getElementById("dFound") || {}).textContent || "")');
+      const calls = await page.evaluate('window.__showableCalls');
+      await page.sleep(500);
+      assert.equal(await page.evaluate('window.__showableCalls'), calls, 'no retry loop on a failing server');
+      // the server is back: a new search asks again and finds them
+      await page.evaluate('window.fetch = window.__realFetch; document.getElementById("backQ").select()');
+      await page.type('fog');
+      await page.waitFor('!!document.querySelector("#dFound [data-back]")');
+    });
+  });
+
   it('picture behind: own thumbnails first, search finds others, the chosen one outlined, back to the place', async () => {
     const run = await start('canticle', { edit: pictures });
     const sc = run.model.scenes.find((x) => x.place === 'Locations/The Landing.md');
@@ -811,7 +852,8 @@ describe('the Stage details', { skip: browserSkip() }, () => {
       await SP.settleOn(page, '#backQ');
       await tap(page, '#backQ');
       await page.type('fog');
-      await page.waitFor('!!document.getElementById("dFound")');
+      // the hits draw once each one's /api/showable answer lands: wait for them, not for the box
+      await page.waitFor('!!document.querySelector("#dFound [data-back]")');
       const found = await page.evaluate('Array.from(document.querySelectorAll("#dFound [data-back]"), (b) => b.dataset.back)');
       assert.ok(found.some((p) => p.endsWith('fog-stair.png')), `found ${found}`);
       assert.ok(!found.some((p) => p.endsWith('fog-plan.png')), 'a Keeper plate is never offered');
@@ -1171,7 +1213,7 @@ describe('the Stage details', { skip: browserSkip() }, () => {
         await SP.settleOn(page, '#backQ');
         await tap(page, '#backQ');
         await page.type('fog');
-        await page.waitFor('!!document.getElementById("dFound")');
+        await page.waitFor('!!document.querySelector("#dFound [data-back]")');
         await tap(page, '#dNoPic');
         await page.waitFor('!document.getElementById("dFound") && !!document.getElementById("dBackPlace")');
         await settled(page);

@@ -44,12 +44,12 @@ function privateLock(t) {
 
 // Starts `count` processes that each take the lock at `dir`, work for 100 ms and log `in` and `out`; resolves to
 // the log lines and fails with a child's own output if any child exits non-zero.
-function contend(dir, count) {
+function contend(dir, count, slots = 1, workMs = 100) {
   const log = `${dir}.log`;
   const helper = require.resolve('./helpers/browser');
   const script = `const { withChromeLock } = require(${JSON.stringify(helper)});
     const fs = require('fs');
-    withChromeLock(() => { fs.appendFileSync(${JSON.stringify(log)}, 'in\\n'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); fs.appendFileSync(${JSON.stringify(log)}, 'out\\n'); }, { dir: ${JSON.stringify(dir)} });`;
+    withChromeLock(() => { fs.appendFileSync(${JSON.stringify(log)}, 'in\\n'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${workMs}); fs.appendFileSync(${JSON.stringify(log)}, 'out\\n'); }, { dir: ${JSON.stringify(dir)}, slots: ${slots} });`;
   const kids = Array.from({ length: count }, () => require('node:child_process').spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'ignore', 'pipe'] }));
   return Promise.all(kids.map((k) => new Promise((resolve) => {
     let err = '';
@@ -61,6 +61,24 @@ function contend(dir, count) {
   });
 }
 const alternating = (n) => Array.from({ length: n }, () => ['in', 'out']).flat();
+
+test('a dead holder of the second slot is cleared even when the first slot is free', (t) => {
+  const dir = privateLock(t);
+  fs.mkdirSync(`${dir}-2`);
+  fs.writeFileSync(path.join(`${dir}-2`, 'pid'), '999999'); // no such process
+  assert.equal(withChromeLock(() => 'ran', { dir, slots: 2 }), 'ran');
+  assert.ok(!fs.existsSync(`${dir}-2`), 'the dead slot is gone');
+});
+
+test('two slots let two holders work at once, never three (GM_TEST_CHROME_SLOTS)', async (t) => {
+  // each holds its slot for 1.5 s, longer than four processes take to start on a slow runner, so two must overlap
+  const lines = await contend(privateLock(t), 4, 2, 1500);
+  let inside = 0;
+  let most = 0;
+  for (const l of lines) { inside += l === 'in' ? 1 : -1; most = Math.max(most, inside); }
+  assert.equal(lines.length, 8);
+  assert.equal(most, 2, `two at once at most, and two did overlap: ${lines.join(' ')}`);
+});
 
 test('the lock is held while the work runs and let go after, even when the work throws', (t) => {
   const dir = privateLock(t);
