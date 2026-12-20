@@ -73,13 +73,30 @@ jobs:
   # Tags publish-v<version> from tools/publish/package.json. Each release carries the packed tarball and a SHA256SUMS so
   # an outside project can pin the tool precisely (#274). It is never marked latest, so the plugin's own v* release
   # stays the repo's latest release.
-  release:
-    needs: test
+  # The version the commit carries, read first so the release can queue on it.
+  version:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # One release at a time: two pushes never race to the same tag (the second finds it made and skips).
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/publish/package.json
+          sparse-checkout-cone-mode: false
+      - id: v
+        run: echo "version=$(jq -r .version tools/publish/package.json)" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: [test, version]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # One queue per version: two pushes of one version never race to its tag (the second finds it made and skips), and
+    # another version's release never replaces a waiting one (GitHub keeps one pending run per group).
     concurrency:
-      group: publish-tool-release
+      group: publish-tool-release-${{ needs.version.outputs.version }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
