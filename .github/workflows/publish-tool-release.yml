@@ -15,8 +15,14 @@ on:
     types: [completed]
     branches: [main]
   # Retry a failed pack or release by hand. The tag check below still skips a
-  # version that already shipped, so a re-run never moves a tag.
+  # version that already shipped, so a re-run never moves a tag. With no `sha`
+  # it releases the commit main's newest Publish Tool CI run tested (main may
+  # have moved on with commits that CI never runs on).
   workflow_dispatch:
+    inputs:
+      sha:
+        description: The commit to release (default the one main's newest Publish Tool CI run tested)
+        required: false
 
 permissions:
   contents: write
@@ -36,14 +42,31 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
-    env:
-      # the commit CI tested; a manual run takes main's head
-      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
+      # the commit CI tested: the run's own, a manual run's `sha`, else the newest push run's on main
+      - name: Which commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          ASKED: ${{ inputs.sha }}
+        run: |
+          SHA="${RUN_SHA:-$ASKED}"
+          if [ -z "$SHA" ]; then
+            SHA=$(gh api "repos/${{ github.repository }}/actions/workflows/publish-tool-ci.yml/runs?branch=main&event=push&per_page=1" \
+              -q '.workflow_runs[0].head_sha // empty')
+          fi
+          if [ -z "$SHA" ]; then echo "::error::no commit to release"; exit 1; fi
+          echo "SHA=$SHA" >> "$GITHUB_ENV"
+          echo "releasing from $SHA"
+
       - uses: actions/checkout@v4
         with:
           ref: ${{ env.SHA }}
           fetch-depth: 0
+
+      # a hand-given sha must be on main: an unmerged tree is never tagged
+      - name: The commit is on main
+        run: git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
 
       - name: Read version from tools/publish/package.json
         id: version
