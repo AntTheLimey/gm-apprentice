@@ -62,6 +62,14 @@ function contend(dir, count, slots = 1, workMs = 100) {
 }
 const alternating = (n) => Array.from({ length: n }, () => ['in', 'out']).flat();
 
+test('a dead holder of the second slot is cleared even when the first slot is free', (t) => {
+  const dir = privateLock(t);
+  fs.mkdirSync(`${dir}-2`);
+  fs.writeFileSync(path.join(`${dir}-2`, 'pid'), '999999'); // no such process
+  assert.equal(withChromeLock(() => 'ran', { dir, slots: 2 }), 'ran');
+  assert.ok(!fs.existsSync(`${dir}-2`), 'the dead slot is gone');
+});
+
 test('two slots let two holders work at once, never three (GM_TEST_CHROME_SLOTS)', async (t) => {
   // each holds its slot for 1.5 s, longer than four processes take to start on a slow runner, so two must overlap
   const lines = await contend(privateLock(t), 4, 2, 1500);

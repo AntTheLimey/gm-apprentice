@@ -61,4 +61,4 @@ if (require.main === module) {
   process.stdout.write(`${shard(Number(m[1]), Number(m[2]), testFiles(), readWeights(), { noBrowser }).join('\n')}\n`);
 }
 
-module.exports = { shard, testFiles, readWeights };
+module.exports = { shard, testFiles, readWeights, weightsOf };

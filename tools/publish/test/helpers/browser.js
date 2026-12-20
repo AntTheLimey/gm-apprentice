@@ -108,6 +108,9 @@ function withChromeLock(fn, { dir = LOCK_DIR, holdMs = HOLD_MS, slots = dir === 
   let turn = null;
   let turnSeen = 0;
   let got = null;
+  // a slot whose holder died is reaped whichever slot this turn takes, so a dead holder's Chrome in a slot nobody needs
+  // now never lingers (Codex review)
+  for (const d of dirs.slice(1)) { if (fs.existsSync(d) && lockIsStale(d)) clearStale(d); }
   while (!got) {
     for (const d of dirs) {
       try {

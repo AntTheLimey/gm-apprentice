@@ -77,6 +77,8 @@ jobs:
             # Windows skips the browser files: they count as nothing there, so its two halves even out
             FILES=$(node test/shard.js "$SHARD" ${{ matrix.os == 'windows-latest' && '--no-browser' || '' }})
             echo "shard $SHARD: $(echo "$FILES" | wc -l) files"
+            # no pathname expansion: a name like item[1].test.js must stay itself
+            set -f
             # shellcheck disable=SC2086
             node --test --require ./test/helpers/temp-cleanup.js $FILES
           else

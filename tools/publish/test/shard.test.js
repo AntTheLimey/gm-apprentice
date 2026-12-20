@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { shard, testFiles, readWeights } = require('./shard');
+const { shard, testFiles, readWeights, weightsOf } = require('./shard');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -30,8 +30,10 @@ test('a browser file with no weight yet still runs, counted as a typical one', (
   const got = [shard(1, 2, files, { 'test/a-browser.test.js': 10, 'test/b-browser.test.js': 30 }),
     shard(2, 2, files, { 'test/a-browser.test.js': 10, 'test/b-browser.test.js': 30 })];
   assert.deepEqual(got.flat().sort(), [...files].sort());
-  // the new file counts as the median (30), as heavy as b: the two never share a shard
-  assert.ok(!got.some((s) => s.includes('test/b-browser.test.js') && s.includes('test/new-browser.test.js')), JSON.stringify(got));
+  // the new file counts as the median of the measured ones (10, 30, 50: 30), a plain file as 1
+  const w = Object.fromEntries(weightsOf(files, { 'test/a-browser.test.js': 10, 'test/b-browser.test.js': 50, 'test/x-browser.test.js': 30 }).map((x) => [x.f, x.w]));
+  assert.equal(w['test/new-browser.test.js'], 30);
+  assert.equal(w['test/c.test.js'], 1);
 });
 
 test('the measured split is even: no shard over a fifth above the average', () => {

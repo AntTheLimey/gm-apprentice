@@ -29,9 +29,10 @@ permissions:
   # to read the CI run's jobs (the red-tree check)
   actions: read
 
-# Two pushes must not race to create the same tag.
+# One queue per commit: two runs for the same commit never race to the same tag, and a third
+# commit's run never replaces another commit's waiting one (GitHub keeps one pending per group).
 concurrency:
-  group: publish-tool-release
+  group: publish-tool-release-${{ github.event.workflow_run.head_sha || inputs.sha || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -43,32 +44,41 @@ jobs:
       (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     steps:
-      # the commit CI tested: the run's own, a manual run's `sha`, else the newest push run's on main
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      # The commit to release: the one CI tested; by hand, the `sha` given, else the last commit on main that changed the
+      # version (main may have moved on since). Only a commit that changed the version is released: a later commit that
+      # only touched the tool must never take an earlier version's tag (its CI can finish first).
       - name: Which commit
+        id: which
         env:
-          GH_TOKEN: ${{ github.token }}
           RUN_SHA: ${{ github.event.workflow_run.head_sha }}
           ASKED: ${{ inputs.sha }}
         run: |
           SHA="${RUN_SHA:-$ASKED}"
           if [ -z "$SHA" ]; then
-            SHA=$(gh api "repos/${{ github.repository }}/actions/workflows/publish-tool-ci.yml/runs?branch=main&event=push&per_page=1" \
-              -q '.workflow_runs[0].head_sha // empty')
+            SHA=$(git log -1 --first-parent --format=%H -G'"version"' origin/main -- tools/publish/package.json)
           fi
           if [ -z "$SHA" ]; then echo "::error::no commit to release"; exit 1; fi
+          # an unmerged tree is never tagged
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
+          git checkout -q "$SHA"
+          now=$(git show "$SHA:tools/publish/package.json" | jq -r .version)
+          before=$(git show "$SHA^1:tools/publish/package.json" 2>/dev/null | jq -r .version)
           echo "SHA=$SHA" >> "$GITHUB_ENV"
-          echo "releasing from $SHA"
-
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.SHA }}
-          fetch-depth: 0
-
-      # a hand-given sha must be on main: an unmerged tree is never tagged
-      - name: The commit is on main
-        run: git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
+          if [ "$now" = "$before" ]; then
+            echo "::notice::$SHA leaves the version at $now: nothing to release"
+            echo "bumped=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "releasing $now from $SHA (was $before)"
+            echo "bumped=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Read version from tools/publish/package.json
+        if: steps.which.outputs.bumped == 'true'
         id: version
         run: |
           VERSION=$(jq -r '.version' tools/publish/package.json)
@@ -81,6 +91,7 @@ jobs:
 
       # A tag is never moved or reused: an existing one means this version shipped.
       - name: Check if tag exists
+        if: steps.which.outputs.bumped == 'true'
         id: check_tag
         run: |
           if git ls-remote --tags origin "refs/tags/${{ steps.version.outputs.tag }}" | grep -q .; then
@@ -117,7 +128,10 @@ jobs:
           gh api --paginate "repos/${{ github.repository }}/actions/runs/$RUN_ID/jobs" \
             -q '.jobs[] | select(.name | test("macos") | not) | "\(.conclusion)\t\(.name)"' > jobs.tsv
           cat jobs.tsv
-          test -s jobs.tsv || { echo "::error::Publish Tool CI run $RUN_ID has no jobs to check"; exit 1; }
+          # every platform that blocks a merge reported, not only some of them
+          for os in ubuntu-latest windows-latest; do
+            grep -q "$os" jobs.tsv || { echo "::error::Publish Tool CI run $RUN_ID has no $os job: not packing an unchecked tree"; exit 1; }
+          done
           if grep -qv '^success' jobs.tsv; then
             echo "::error::Publish Tool CI run $RUN_ID did not pass on $SHA: not packing a red tree"
             exit 1
