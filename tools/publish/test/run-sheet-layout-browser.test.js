@@ -594,8 +594,14 @@ describe('a redraw owed to a press (#852, redraw.js)', { skip: browserSkip() }, 
       await SP.openRunSheet(page, run);
       const ttl = await page.box('#ttl');
       const [x, y] = [ttl.left + 5, ttl.top + ttl.height / 2];
-      await page.evaluate('window.__rail = document.querySelector("#ttl").firstChild; true');
       const marked = () => page.evaluate('window.__rail.isConnected');
+      // the page quiet first: on a loaded runner its own start-up redraws (a late model, the threads) can still be landing,
+      // and one of those would replace the title under the control for a reason that is not the press (a macOS CI flake)
+      for (let i = 0; i < 25; i++) {
+        await page.evaluate('window.__rail = document.querySelector("#ttl").firstChild; true');
+        await page.sleep(400);
+        if (await marked()) break;
+      }
       // control: a press and release alone redraws nothing, so the release's handlers ask for no update
       await page.mouse('mouseMoved', x, y);
       await page.mouse('mousePressed', x, y, { buttons: 1 });
