@@ -26,16 +26,18 @@ function testFiles(dir = TEST_DIR) {
   return out.map((p) => path.relative(path.dirname(dir), p).split(path.sep).join('/')).sort();
 }
 
-function weightsOf(files, weights) {
+// `noBrowser`: a runner where the browser files skip (Windows), so they count as nothing and the rest split evenly.
+function weightsOf(files, weights, { noBrowser = false } = {}) {
   const known = Object.values(weights).filter((w) => Number.isFinite(w) && w > 0).sort((a, b) => a - b);
   const median = known.length ? known[Math.floor(known.length / 2)] : 30;
-  return files.map((f) => ({ f, w: Number.isFinite(weights[f]) && weights[f] > 0 ? weights[f] : (BROWSER.test(f) ? median : 1) }));
+  return files.map((f) => ({ f,
+    w: BROWSER.test(f) && noBrowser ? 0.01 : Number.isFinite(weights[f]) && weights[f] > 0 ? weights[f] : (BROWSER.test(f) ? median : 1) }));
 }
 
 // The files of shard `k` of `n` (1-based).
-function shard(k, n, files, weights) {
+function shard(k, n, files, weights, opts = {}) {
   const loads = Array.from({ length: n }, () => ({ total: 0, files: [] }));
-  const items = weightsOf(files, weights).sort((a, b) => b.w - a.w || (a.f < b.f ? -1 : 1));
+  const items = weightsOf(files, weights, opts).sort((a, b) => b.w - a.w || (a.f < b.f ? -1 : 1));
   for (const it of items) {
     let least = 0;
     for (let i = 1; i < n; i++) if (loads[i].total < loads[least].total) least = i;
@@ -52,10 +54,11 @@ function readWeights(file = path.join(TEST_DIR, 'shard-weights.json')) {
 if (require.main === module) {
   const m = /^(\d+)\/(\d+)$/.exec(String(process.argv[2] || ''));
   if (!m || Number(m[1]) < 1 || Number(m[1]) > Number(m[2])) {
-    process.stderr.write('usage: node test/shard.js <k>/<n>\n');
+    process.stderr.write('usage: node test/shard.js <k>/<n> [--no-browser]\n');
     process.exit(2);
   }
-  process.stdout.write(`${shard(Number(m[1]), Number(m[2]), testFiles(), readWeights()).join('\n')}\n`);
+  const noBrowser = process.argv.includes('--no-browser');
+  process.stdout.write(`${shard(Number(m[1]), Number(m[2]), testFiles(), readWeights(), { noBrowser }).join('\n')}\n`);
 }
 
 module.exports = { shard, testFiles, readWeights };

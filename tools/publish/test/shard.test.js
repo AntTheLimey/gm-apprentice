@@ -43,6 +43,14 @@ test('the measured split is even: no shard over a fifth above the average', () =
   assert.ok(Math.max(...totals) <= mean * 1.2, JSON.stringify(totals));
 });
 
+test('with --no-browser (Windows) the files still all run, split by count', () => {
+  const files = testFiles();
+  const parts = [1, 2].map((k) => shard(k, 2, files, readWeights(), { noBrowser: true }));
+  assert.deepEqual(parts.flat().sort(), files);
+  const plain = (p) => p.filter((f) => !/-browser\.test\.js$/.test(f)).length;
+  assert.ok(Math.abs(plain(parts[0]) - plain(parts[1])) <= 1, `${plain(parts[0])} vs ${plain(parts[1])}`);
+});
+
 test('no test file name holds whitespace (CI splits the shard list on words)', () => {
   for (const f of testFiles()) assert.ok(!/\s/.test(f), f);
 });
