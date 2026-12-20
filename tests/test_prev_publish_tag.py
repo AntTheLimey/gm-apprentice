@@ -53,9 +53,14 @@ class PrevPublishTagTests(unittest.TestCase):
         self.assertEqual(prev("1.11.40", []), "")
         self.assertEqual(prev("1.11.40", ["publish-v1.11.40"]), "")
 
-    def test_the_workflow_uses_it(self):
+    def test_the_release_job_uses_it(self):
+        # stdlib only (CI installs no YAML parser): the release job is the
+        # workflow's last job, and its notes step runs until the next step
         text = WORKFLOW.read_text(encoding="utf-8")
-        self.assertIn("scripts/prev-publish-tag.sh", text)
+        release = text[text.index("\n  release:\n"):]
+        start = release.index("- name: Write release notes")
+        step = release[start:release.index("\n      - ", start + 1)]
+        self.assertIn("scripts/prev-publish-tag.sh", step)
         self.assertNotIn("--sort=-version:refname | head -1", text)
 
 

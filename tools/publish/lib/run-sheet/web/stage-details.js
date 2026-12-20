@@ -112,8 +112,10 @@
     UI.ok[p] = null;
     // a check that fails is said once ('failed': not offered, not "Looking…"), never asked again in a loop; the next search,
     // or the next scene opened, asks afresh
-    fetch(`/api/showable?path=${encodeURIComponent(p)}`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()).then((j) => { UI.ok[p] = !!(j && j.ok); P.render(); })
-      .catch(() => { UI.ok[p] = 'failed'; P.render(); });
+    // an answer counts only for the model it was asked about: one landing after a model refresh (UI.ok replaced) is dropped
+    const asked = UI.ok;
+    fetch(`/api/showable?path=${encodeURIComponent(p)}`, { signal: AbortSignal.timeout(10000) }).then((r) => r.json()).then((j) => { if (UI.ok !== asked) return; UI.ok[p] = !!(j && j.ok); P.render(); })
+      .catch(() => { if (UI.ok !== asked) return; UI.ok[p] = 'failed'; P.render(); });
     return false;
   }
   // a person is never a backdrop, whatever /api/showable says of them as a person
