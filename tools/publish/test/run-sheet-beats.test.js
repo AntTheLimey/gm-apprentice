@@ -113,6 +113,20 @@ describe('run sheet beats', () => {
     assert.match(b.extra, /\*\*Who:\*\* \[\[Sister Fen\]\], \[\[Ada Moss\]\] and the bell-ringer/);
   });
 
+  it('crew is not a PC: a Blades crew on a Who line is not taken for the party', () => {
+    const dir = copy();
+    const CREW = 'Characters/Crew/The Silk Lanterns.md';
+    fs.mkdirSync(path.join(dir, 'Characters', 'Crew'), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, 'fixtures', 'fitd-vault', CREW), path.join(dir, CREW));
+    const p = path.join(dir, PLAN);
+    fs.writeFileSync(p, readText(p).replace('**Who:** [[Sister Fen]], [[Ada Moss]] and the bell-ringer', '**Who:** [[Sister Fen]], [[The Silk Lanterns]]'));
+    const index = buildIndex(dir);
+    const b = byTitle(readBeats(index.read(PLAN).body, index).beats, 'The Bell Tower');
+    assert.deepStrictEqual(b.who.map((w) => w.name), ['Sister Fen']);
+    // the crew's link is not stripped as the party's: the line stays whole, as written
+    assert.match(b.extra, /\*\*Who:\*\* \[\[Sister Fen\]\], \[\[The Silk Lanterns\]\]/);
+  });
+
   it('a Who line with a connective keeps its line, not a residue', () => {
     const { beats } = read((t) => t.replace('**Who:** [[Sister Fen]], [[Ada Moss]] and the bell-ringer',
       '**Who:** [[Sister Fen]], [[Brother Venn]] or [[Abbot Rime]].'));

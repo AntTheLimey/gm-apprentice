@@ -1754,6 +1754,7 @@ class _Upgrades:
         self.held: dict[tuple[str, str], int] = {}
         self.boxes: dict[tuple[str, str], int] = {}
         self.unread: list[str] = []
+        self.verbatim: list[str] = []   # blockquotes, subheadings and their prose, kept as written
         self.over: list[str] = []
 
     def add(self, key: tuple[str, str], boxes: int, n: int) -> None:
@@ -1765,21 +1766,39 @@ class _Upgrades:
         self.held[key] = max(self.held.get(key, 0), n)
         self.boxes[key] = boxes
 
-    def item(self, text: str) -> None:
+    def match(self, text: str) -> tuple[tuple[str, str], int, int] | None:
+        """(key, boxes, boxes held) for an upgrade this text names; None
+        when it names none. Changes nothing."""
         raw = text.strip()
-        if not raw or re.fullmatch(r"\{.*\}", raw):
-            return
         name, n = raw, None
         if (m := _COUNT_RE.match(raw)) and m.group(1):
             name = m.group(1)
             n = int(m.group(2) or m.group(4) or m.group(6))
         bare = re.sub(r"\s*\([^()]*\)\s*$", "", name).strip()
         for word in (name, bare):
-            if self._known(word, n):
-                return
+            if (hit := self._known(word, n)) is not None:
+                return hit
+        return None
+
+    def line(self, text: str) -> None:
+        """One line of the old prose: split at its commas only when every
+        part names an upgrade; any other line is kept whole, unread."""
+        raw = text.strip()
+        if not raw or re.fullmatch(r"\{.*\}", raw):
+            return
+        parts = _split_items(raw)
+        hits = [self.match(p) for p in parts]
+        if len(parts) > 1 and all(hits):
+            for hit in hits:
+                assert hit is not None
+                self.add(*hit)
+            return
+        if (one := self.match(raw)) is not None:
+            self.add(*one)
+            return
         self.unread.append(raw)
 
-    def _known(self, word: str, n: int | None) -> bool:
+    def _known(self, word: str, n: int | None) -> tuple[tuple[str, str], int, int] | None:
         w = word.strip().casefold()
         kind = None
         for prefix in ("lair", "quality", "training"):
@@ -1791,27 +1810,22 @@ class _Upgrades:
         if kind in (None,):
             for u in self.types:
                 if u["name"].casefold() == w:
-                    self.add(("type", u["name"]), int(u["boxes"]), n or 1)
-                    return True
+                    return ("type", u["name"]), int(u["boxes"]), n or 1
             if w == "mastery":
-                self.add(("mastery", "Mastery"), self.mastery, n or 1)
-                return True
+                return ("mastery", "Mastery"), self.mastery, n or 1
         if kind in (None, "lair"):
             for entry in self.lairs:
                 if entry["name"].casefold() == w:
-                    self.add(("lair", entry["name"]), int(entry["boxes"]), n or 1)
-                    return True
+                    return ("lair", entry["name"]), int(entry["boxes"]), n or 1
         if kind in (None, "quality"):
             for q in self.quality:
                 if q.casefold() == w:
-                    self.add(("quality", q), 1, n or 1)
-                    return True
+                    return ("quality", q), 1, n or 1
         if kind in (None, "training"):
             for t in self.training:
                 if t.casefold() == w:
-                    self.add(("training", t), 1, n or 1)
-                    return True
-        return False
+                    return ("training", t), 1, n or 1
+        return None
 
     def lines(self) -> list[str]:
         out = []
@@ -1823,15 +1837,26 @@ class _Upgrades:
             if key in self.held:
                 n, boxes = self.held[key], self.boxes[key]
                 out.append(f"- {prefix[key[0]]}{key[1]}" + (f" ({n} of {boxes})" if boxes > 1 else ""))
-        return out + [f"- {u}" for u in self.unread]
+        out += [f"- {u}" for u in self.unread]
+        kept = list(self.verbatim)
+        while kept and not kept[-1].strip():
+            kept.pop()
+        return out + ([""] if out and kept else []) + kept
 
 
 def _read_upgrades(up: _Upgrades, lines: list[str]) -> None:
     table: str | None = None
+    under_heading = False
     for ln in lines:
         s = ln.strip()
-        if not s or re.fullmatch(r"\{.*\}", s) or s.startswith(">"):
-            table = None if not s else table
+        if _FITD_HEADING_RE.match(s):
+            under_heading = True        # a subheading: it and its prose stay as written
+        if under_heading or s.startswith(">"):
+            if s or up.verbatim:
+                up.verbatim.append(ln)
+            continue
+        if not s or re.fullmatch(r"\{.*\}", s):
+            table = None
             continue
         if s.startswith("|"):
             if _SEPARATOR_RE.match(s):
@@ -1865,9 +1890,7 @@ def _read_upgrades(up: _Upgrades, lines: list[str]) -> None:
             s = m.group(2).strip()
             if not s:
                 continue
-        s = re.sub(r"^[-*+]\s+(\[[ xX]\]\s+)?", "", s)
-        for part in _split_items(s):
-            up.item(part)
+        up.line(re.sub(r"^[-*+]\s+(\[[ xX]\]\s+)?", "", s))
 
 
 def _crew(note: _Note, changes: list[str], kept: list[str], rel: str,
@@ -1919,7 +1942,7 @@ def _crew(note: _Note, changes: list[str], kept: list[str], rel: str,
         lines = note.sections[n][1]
         for i, ln in enumerate(lines):
             if ln.strip().startswith("|"):
-                if _cells(ln)[:1] == ["NPC"] or (_cells(ln)[:1] and _cells(ln)[0].casefold() == "npc"):
+                if _cells(ln)[:1] and _cells(ln)[0].casefold() == "npc":
                     lines[i] = _set_cell(ln, 0, "Contact")
                     changes.append("rename the Contacts table's NPC column Contact")
                 break
@@ -1957,6 +1980,8 @@ def _crew(note: _Note, changes: list[str], kept: list[str], rel: str,
         for u in up.unread:
             kept.append(f"{rel}\tkept the upgrade line \"{u}\" in Crew Upgrades as written: "
                         f"it names no upgrade of this crew type")
+        for v in (x.strip() for x in up.verbatim if x.strip()):
+            kept.append(f"{rel}\tkept \"{v}\" as written under the Crew Upgrades list")
         for o in up.over:
             kept.append(f"{rel}\tCrew Upgrades: {o} had more boxes marked than the sheet has; "
                         f"all of them are marked")

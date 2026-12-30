@@ -211,7 +211,8 @@ Thief Rigging
 ## Lair & Quality
 
 **Lair Upgrades:**
-Hidden, Secure (1 of 2), a hidden passage under the canal
+Hidden, Secure (1 of 2)
+a hidden passage under the canal
 
 **Quality by Category:**
 
@@ -460,6 +461,45 @@ class CrewTests(unittest.TestCase):
         (line,) = person.lines
         self.assertTrue(line.startswith(f"{CREW}\t"), line)
         self.assertIn("a hidden passage under the canal", line)
+
+    def test_a_blockquote_in_the_old_sections_survives_and_is_reported(self):
+        quoted = OLD_CREW.replace("**Quality by Category:**",
+                                  "> The GM ruled the boat counts as a Carriage.\n\n**Quality by Category:**")
+        v = make_vault(self, {CREW: quoted})
+        _will, (person,) = run(v)
+        self.assertIn("\n> The GM ruled the boat counts as a Carriage.\n", read(v, CREW))
+        self.assertTrue(any("boat counts as a Carriage" in line for line in person.lines), person.lines)
+
+    def test_prose_with_a_comma_is_kept_whole(self):
+        prose = OLD_CREW.replace("**Standard:**\n- Steady (2/3)",
+                                 "**Standard:**\n- Steady (2/3)\nLost the Workshop in the fire, rebuilding.")
+        v = make_vault(self, {CREW: prose})
+        _will, (person,) = run(v)
+        text = read(v, CREW)
+        self.assertIn("- Lost the Workshop in the fire, rebuilding.\n", text)
+        self.assertNotIn("- rebuilding.", text)
+        self.assertNotIn("Lair: Workshop", text)
+        self.assertTrue(any("Lost the Workshop in the fire, rebuilding." in line for line in person.lines))
+
+    def test_a_subheading_and_its_prose_are_kept_as_written(self):
+        sub = OLD_CREW.replace("## Training\n",
+                               "### Notes from session 3\n\nThe vault was emptied, then refilled.\n\n## Training\n")
+        v = make_vault(self, {CREW: sub})
+        _will, (person,) = run(v)
+        text = read(v, CREW)
+        self.assertIn("\n### Notes from session 3\n\nThe vault was emptied, then refilled.\n", text)
+        self.assertNotIn("- ### Notes", text)
+        self.assertNotIn("- The vault was emptied", text)
+        self.assertTrue(any("Notes from session 3" in line for line in person.lines))
+        # The list still comes first, and the known upgrades are all in it.
+        self.assertLess(text.index("- Training: Prowess"), text.index("### Notes from session 3"))
+
+    def test_a_line_of_known_upgrades_is_still_split(self):
+        v = make_vault(self, {CREW: OLD_CREW})
+        run(v)
+        text = read(v, CREW)
+        self.assertIn("- Lair: Hidden\n", text)
+        self.assertIn("- Lair: Secure (1 of 2)\n", text)
 
     def test_a_faction_status_table_already_there_is_kept(self):
         own = OLD_CREW.replace("## Contacts", "## Faction Status\n\n| Faction | Status |\n|---|---|\n| The Red Sashes | +1 |\n\n## Contacts")
