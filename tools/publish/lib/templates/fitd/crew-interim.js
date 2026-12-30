@@ -1,8 +1,11 @@
-const { escapeHtml } = require('../processor');
+// A Blades crew note's sheet until the crew sheet is built (#1064 Task 5 replaces this file): the
+// renderer every Blades PC page used before the scoundrel sheet (fitd/pc.js), kept as it was for
+// crew notes only, so a crew page shows what it showed.
+const { escapeHtml } = require('../../processor');
 const {
   ATTRIBUTE_COLUMNS, aboveSubheadings, cellText, filled, yesNo, hasContent, statItem, subsections, consumeTable,
   stripTemplatePlaceholders, boldField, readAttributes, tiles, sectionReader, consumedTitleMatcher, splitWidened, withRowNotes,
-} = require('./sheet-parse');
+} = require('../sheet-parse');
 
 // `## ` sections the sheet takes over from the accordion list; each is on the
 // sheet in full whenever renderFitDSheet returns HTML (sheet-parse.js).
@@ -212,4 +215,4 @@ function renderFitDSheetFrom(frontmatter, sections) {
   return `<div class="fitd-sheet">${parts.join('\n')}</div>`;
 }
 
-module.exports = { renderFitDSheet, isFitDConsumedTitle };
+module.exports = { renderCrewInterim: renderFitDSheet, isCrewInterimConsumedTitle: isFitDConsumedTitle };

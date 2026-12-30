@@ -36,14 +36,15 @@ describe('build integration — FitD PC', () => {
 
   it('renders the structured sheet', () => {
     assert.ok(out.html.includes('class="fitd-sheet"'));
-    assert.ok(out.html.includes('<dt>Playbook</dt><dd>Cutter</dd>'));
-    assert.strictEqual((out.html.match(/class="fitd-action-row"/g) || []).length, 12);
-    assert.ok(out.html.includes('4 / 9'));
+    assert.ok(out.html.includes('<div class="pbhead"><h2>Cutter</h2>'));
+    assert.strictEqual((out.html.match(/<div class="act">/g) || []).length, 12);
+    assert.ok(out.html.includes('Stress <b>4/9</b>'));
+    assert.ok(out.html.includes('css/fitd-sheet.css') && fs.existsSync(`${out.out}/css/fitd-sheet.css`), 'the sheet\'s stylesheet is linked and written');
   });
   it('does not repeat consumed sections as accordions', () => {
     const titles = accordionTitles(out.html);
-    for (const t of ['Stat Sheet', 'Special Abilities', 'Stash &amp; Coin']) assert.ok(!titles.includes(t), t);
-    assert.ok(titles.includes('Long-Term Projects'));
+    for (const t of ['Stat Sheet', 'Special Abilities', 'Stash &amp; Coin', 'Friends &amp; Rivals', 'Long-Term Projects', 'Equipment', 'Notes']) assert.ok(!titles.includes(t), t);
+    assert.ok(titles.includes('Current Status'));
   });
   it('withholds GM Notes', () => assert.ok(!out.html.includes('GM-SECRET')));
 });

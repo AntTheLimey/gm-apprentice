@@ -530,27 +530,35 @@ its unfilled `Lore ({topic})` row are not content.
 
 ## 11. FitD PC sheet — structure the publish tool reads
 
-`tools/publish/lib/templates/pc-fitd.js` renders Forged in the Dark PC
-pages from the body of the PC file, with the same no-loss rule as §9.
-The shipped template (`skills/shared/templates/pc-fitd.md`) must keep
-this structure; its tests build a PC from the real template.
+`tools/publish/lib/templates/fitd/pc.js` renders a Blades scoundrel's
+page: `fitd/parse.js` reads the body of the PC file into the sheet's
+state, and `js/fitd-sheet.js` draws the sheet (the same module the
+browser redraws with). The playbook's lists (abilities, items, friends)
+come from the tool's data, not the note. The same no-loss rule as §9
+holds: what the sheet cannot place is shown under it, as written. The
+shipped template (`skills/shared/templates/pc-fitd.md`) must keep this
+structure; its tests build a PC from the real template.
 
-| Section | Subsection | What the renderer reads |
+| Section | Subsection | What the sheet reads |
 |---------|-----------|--------------------------|
-| `## Stat Sheet` | (top) | the `**Playbook:**` line, for the identity block |
+| `## Stat Sheet` | (top) | `**Playbook:**`, `**Alias:**` (also the page header's first fact), `**Crew:**` |
 | | `### Action Ratings` | a bold attribute name (`**Insight**`) on its own line over each `Action \| Rating` table; a rating of 0 to 4 becomes dots |
-| | `### Stress & Trauma` | `Attribute \| Value`; `Stress` as `n / max` becomes a track, `Trauma` a list split on commas or semicolons, any other row a tile |
-| | `### Armor Uses` | `Type \| Used` with a yes or no word |
-| | `### Harm`, `### XP`, others | shown as written |
-| `## Background` | — | every filled `**Label:** value` line of up to 80 characters that does not wrap (Heritage, Background, Look, Vice/Purveyor), each shown under its own label in the identity block |
-| `## Special Abilities` | — | shown as written |
-| `## Stash & Coin` | — | `Attribute \| Value`, every row a tile |
+| | `### Stress & Trauma` | `Attribute \| Value`; `Stress` as `n / max`, `Trauma` a list split on commas or semicolons |
+| | `### Harm` | the `Level \| Slot 1 \| Slot 2` table and `**Healing:** n / 4` |
+| | `### Armor Uses` | `Type \| Used` (Armor, Heavy, Special) with a yes or no word |
+| | `### XP` | the four XP lines (see below) |
+| `## Background` | — | Heritage, Background, Look, Vice/Purveyor for the sheet's Who block; `Choice — detail` splits when the choice is on the book's list, otherwise the whole value is the detail. The section stays on the page as before |
+| `## Special Abilities` | — | the lines below; one naming no ability of the playbook is shown under the sheet |
+| `## Friends & Rivals` | — | `NPC \| Relationship` (Friend or Rival); a name not on the playbook's list joins it |
+| `## Long-Term Projects` | — | a clock per row (see below) |
+| `## Stash & Coin` | — | `Coin` (0 to 4) and `Stash` (`n / 40`) |
+| `## Equipment` | — | the `**Load:**` line is not kept (load is chosen each score); anything else is shown under the sheet |
+| `## Notes` | — | the player's notes, as text in the sheet's Notes box |
 
-Consumed sections: Stat Sheet, Special Abilities, Stash & Coin. Friends
-& Rivals, Long-Term Projects and Background stay accordions; Equipment
-stays on its tab. An action table with no attribute name over it, a
-rating outside 0 to 4 and a stress value that is not `n / max` are
-shown as written.
+Consumed sections: all of the above but Background. Current Status and
+Background stay accordions; the page has no Equipment tab (the items
+are on the sheet). A crew note keeps its older sheet until the crew
+sheet is built.
 
 ### The note shapes (1.14.4)
 

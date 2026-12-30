@@ -1,7 +1,7 @@
 const { renderCoCSheet } = require('./coc/index');
 const { renderGURPSSheet } = require('./gurps/index');
 const { renderDnDSheet, isDndConsumedTitle } = require('./dnd/index');
-const { renderFitDSheet, isFitDConsumedTitle } = require('./pc-fitd');
+const { renderFitDSheet, fitdConsumedTitleMatcher } = require('./fitd/pc');
 const { renderPF2eSheet, isPF2eConsumedTitle } = require('./pc-pf2e');
 
 const { systemId } = require('../shared-lists');
@@ -18,17 +18,20 @@ const renderers = {
 
 // For a renderer built on sheet-parse.js: which `## ` section titles its sheet
 // renders in full, so the PC page can drop them from its accordion list. Keyed
-// by renderer, so the renderer table above stays the only list of systems.
+// by renderer, so the renderer table above stays the only list of systems. Each
+// entry is given the note's frontmatter: a Blades crew note's sheet takes other
+// sections than a scoundrel's.
 const consumedTitles = new Map([
-  [renderDnDSheet, isDndConsumedTitle],
-  [renderFitDSheet, isFitDConsumedTitle],
-  [renderPF2eSheet, isPF2eConsumedTitle],
+  [renderDnDSheet, () => isDndConsumedTitle],
+  [renderFitDSheet, fitdConsumedTitleMatcher],
+  [renderPF2eSheet, () => isPF2eConsumedTitle],
 ]);
 
 // (title) => boolean for the system's sheet, or null when the system has no
 // such sheet (CoC and GURPS keep their own lists in pc.js).
-function getConsumedTitleMatcher(system) {
-  return consumedTitles.get(getRenderer(system)) || null;
+function getConsumedTitleMatcher(system, frontmatter) {
+  const forNote = consumedTitles.get(getRenderer(system));
+  return forNote ? forNote(frontmatter || {}) : null;
 }
 
 // Which sheet family a system's renderer belongs to, by renderer so the

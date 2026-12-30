@@ -90,7 +90,7 @@ test('an extra cell on a CoC row is escaped, plain text', () => {
 // party board included), and the cell is on the page once, in "Notes on rows".
 const islands = (h) => (h.match(/<script[^>]*type="application\/json"[^>]*>[\s\S]*?<\/script>/g) || []).join('\n');
 const NOTES_D20 = /<div class="sheet-row-notes">[\s\S]*?<\/div>/;
-const CONSUMED = { 'dnd-5e-2024': require('../lib/templates/dnd/index').isDndConsumedTitle, pf2e: require('../lib/templates/pc-pf2e').isPF2eConsumedTitle, fitd: require('../lib/templates/pc-fitd').isFitDConsumedTitle };
+const CONSUMED = { 'dnd-5e-2024': require('../lib/templates/dnd/index').isDndConsumedTitle, pf2e: require('../lib/templates/pc-pf2e').isPF2eConsumedTitle, fitd: require('../lib/templates/fitd/pc').isFitDConsumedTitle };
 for (const system of ['dnd-5e-2024', 'pf2e', 'fitd']) {
   const consumed = CONSUMED[system];
   const lines = templateBody(SYSTEMS[system]).split('\n');

@@ -33,6 +33,7 @@ const { resolveConfig, loadPublishConfig, assertNoStops, vaultRelPath, scanConfi
 const { clipValue, isDressed, skinsCss, fontFamiliesFor } = require('./skins');
 const { loadManifest } = require('./manifest');
 const { canonicalNfc } = require('./unicode');
+const { systemId } = require('./shared-lists');
 const { real, resolveGmFolder, gmFolderProblem, insideGitWorkTree, gmPage, writeMarker, ROBOTS_TXT } = require('./gm-site');
 const { publishView: sharedPublishView } = require('./published-view');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads, pcOwnThreads, newestFirst } = require('./shared-threads');
@@ -766,6 +767,15 @@ function buildSite(options) {
     ensureDir(dest);
     const tohit = fs.readFileSync(path.join(__dirname, '../css/tohit.css'), 'utf8');
     writeOut(dest, scopeColorScheme(joinTohitCss(fs.readFileSync(src, 'utf8'), tohit)));
+  }
+
+  // A Blades site's scoundrel sheet has its own stylesheet, linked from the PC pages that show the sheet
+  // (templates/pc.js). A sheets-only build writes those pages, so it writes the stylesheet with them.
+  function copyFitdSheetCSS() {
+    if (!(writes === 'all' || writes === 'sheets') || systemId(publishConfig.system) !== 'fitd') return;
+    const dest = path.join(outputDir, 'css/fitd-sheet.css');
+    ensureDir(dest);
+    if (writeOut(dest, scopeColorScheme(fs.readFileSync(path.join(__dirname, '../css/fitd-sheet.css'), 'utf8')))) console.log('  wrote css/fitd-sheet.css');
   }
 
   // The GM site's own files: the band and mark styles, and a robots.txt that asks every crawler to stay out.
@@ -1995,6 +2005,7 @@ function buildSite(options) {
   // would show them unstyled, so they wait for the next full build.
   configureCredit(!gm && publishConfig.credit === true && (writes !== 'sheets' || siteCssHasCredit()));
   copyCSS();
+  copyFitdSheetCSS();
   writeGmFiles();
   copyJS();
   copyGenreCSS();
@@ -2484,7 +2495,7 @@ function buildSite(options) {
     if (publishConfig.link_previews !== 'off') {
       const { cardFor } = require('./previews');
       const { usesCocFolio } = require('./templates/pc');
-      card = cardFor(shownPage, { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
+      card = cardFor(shownPage, { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), bladesSheet: !sheetsOff && systemId(publishConfig.system) === 'fitd', limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
     }
     const { subtitleOf } = require('./search-index');
     // The Connections the page prints, as its own island holds them: the same data, so a tie to a name with no
@@ -2692,7 +2703,7 @@ function buildSite(options) {
     const { buildPreviews, onlyBuiltPages } = require('./previews');
     const { usesCocFolio } = require('./templates/pc');
     // A chapter note folded into its chapter page has no card: players never read the note.
-    const cards = buildPreviews(pages.filter((p) => !isFoldedChapterNote(p)), { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
+    const cards = buildPreviews(pages.filter((p) => !isFoldedChapterNote(p)), { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), bladesSheet: !sheetsOff && systemId(publishConfig.system) === 'fitd', limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
     // A chapter wrap-up folded into its chapter page is that chapter's card: it says Chapter, not Session.
     for (const p of pages) if (isFolded(p) && p.foldedInto.kind === 'chapter' && cards[p.outputPath]) cards[p.outputPath].k = 'Chapter';
     // The cards are read for withheld names in their own right, whatever the pages print (and

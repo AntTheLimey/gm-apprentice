@@ -1,13 +1,14 @@
 const { refTarget } = require('../wikilink');
 const { escapeHtml, relativePath, relativeHref, publishedSource, encodeHref } = require('../processor');
 const { canonicalNfc } = require('../unicode');
-const { headerMeta, headerMetaFields, pcEpithet } = require('../pc-header-meta');
+const { BLADES_DROPPED, headerMeta, headerMetaFields, pcEpithet } = require('../pc-header-meta');
 const { baseShell, cssPath, rootPath, clientScripts, portraitImg, connectionsSection } = require('./base');
 const { generateBreadcrumbs, renderBreadcrumbs } = require('../breadcrumbs');
 const { getInitials } = require('./landing-data');
 const { liveDataScript } = require('./gurps/live-data');
 const { liveScriptHrefs, clientFor } = require('./live-mount');
 const { getConsumedTitleMatcher, getSheetFamily } = require('./pc-registry');
+const { fitdPage } = require('./fitd/pc');
 const { backgroundParts, backgroundRest, splitTitle } = require('../pc-background');
 const { prologueHtml, asBlock } = require('./prologue');
 const { cellText } = require('./sheet-parse');
@@ -15,8 +16,9 @@ const { sheetSourceOf } = require('../sheet-source');
 const { resolveLook, isDressed } = require('../skins');
 const { framedPortrait } = require('../skins/portrait');
 
-function renderMetaSpans(fm, headerFacts) {
-  return headerMeta(fm, headerFacts)
+// `drop`: labels a page leaves out (BLADES_DROPPED on a Blades scoundrel's page).
+function renderMetaSpans(fm, headerFacts, drop = null) {
+  return headerMeta(fm, headerFacts, drop)
     .map(([label, value]) => `<span><span class="label">${escapeHtml(label)}</span> ${escapeHtml(String(value))}</span>`)
     .join('\n    ');
 }
@@ -221,9 +223,11 @@ const ALL_TABS = ['sheet', 'combat', 'spells', 'equipment', 'story', 'journey'];
 
 // The tab ids the inline script answers to. Spells joins only when a system
 // supplies it, so a page without one keeps the list it always had.
-function pageTabs(hasSpells, sheetsOff) {
+// `noEquipment`: the sheet carries the items itself (a Blades scoundrel's), so there is no Equipment tab.
+function pageTabs(hasSpells, sheetsOff, noEquipment = false) {
   return ALL_TABS.filter(t => !(
     (t === 'spells' && !hasSpells)
+    || (t === 'equipment' && noEquipment)
     || (sheetsOff && (t === 'combat' || t === 'equipment' || t === 'spells'))));
 }
 
@@ -385,9 +389,17 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   const crumbs = generateBreadcrumbs(page.outputPath, { page });
   const breadcrumbsHtml = renderBreadcrumbs(crumbs);
 
+  // A Blades scoundrel's page (#1064), as the prototype has it: the alias heads the header, which
+  // leaves age and nationality out; the sheet carries the items, so there is no Equipment tab; the
+  // sheet's own stylesheet, and the page marked a sheet page for it. Not a crew's page.
+  const bladesPage = !sheetsOff && (context || {}).systemSheetHtml && getSheetFamily(publishConfig.system) === 'fitd'
+    ? fitdPage(fm, sections) : null;
+  const aliasSpan = bladesPage && bladesPage.alias
+    ? `<span><span class="label">Alias</span> ${escapeHtml(bladesPage.alias)}</span>\n      ` : '';
+
   // --- Cinematic Hero Banner ---
   const hasPortrait = fm.portrait && imageMap && imageMap[String(fm.portrait).split('/').pop()];
-  const metaSpans = renderMetaSpans(fm, publishConfig.header_facts);
+  const metaSpans = renderMetaSpans(fm, publishConfig.header_facts, bladesPage ? BLADES_DROPPED : null);
 
   let imgUrl = '';
   if (hasPortrait) {
@@ -406,7 +418,7 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   <div class="hero-cinematic-overlay">
     <h1>${escapeHtml(page.displayTitle)}</h1>
     <div class="meta">
-      <span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
+      ${aliasSpan}<span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
       ${metaSpans}
       <span><span class="label">Status</span> ${escapeHtml(fm.status || 'active')}</span>
     </div>
@@ -418,7 +430,7 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   <div class="hero-cinematic-overlay">
     <h1>${escapeHtml(page.displayTitle)}</h1>
     <div class="meta">
-      <span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
+      ${aliasSpan}<span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
       ${metaSpans}
       <span><span class="label">Status</span> ${escapeHtml(fm.status || 'active')}</span>
     </div>
@@ -431,7 +443,7 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   <div class="hero-cinematic-overlay">
     <h1>${escapeHtml(page.displayTitle)}</h1>
     <div class="meta">
-      <span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
+      ${aliasSpan}<span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
       ${metaSpans}
       <span><span class="label">Status</span> ${escapeHtml(fm.status || 'active')}</span>
     </div>
@@ -485,7 +497,7 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   const cocSheet = isCocSystem(publishConfig);
   // D&D, PF2e and FitD: the sheet's own module says which sections it rendered
   // in full, so one matcher decides both what it reads and what leaves this list.
-  const sheetConsumes = getConsumedTitleMatcher(publishConfig.system);
+  const sheetConsumes = getConsumedTitleMatcher(publishConfig.system, fm);
   // The background parts (Background's Backstory, Appearance, Personality, or its older one-line
   // fields, or a CoC investigator's) go to the Story tab, and Background is then no accordion (on the CoC folio,
   // its Record keeps only the rest, coc/layout.js).
@@ -496,7 +508,7 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
     if (s === backgroundSection) return false;
     const lower = s.title.toLowerCase();
     // With sheets off there is no Equipment tab to take these, and the keep-list already chose them.
-    if (!sheetsOff && EQUIPMENT_SECTION_TITLES.has(lower)) return false;
+    if (!sheetsOff && !bladesPage && EQUIPMENT_SECTION_TITLES.has(lower)) return false;
     if (gurpsSheet && systemHtml && GURPS_CONSUMED_TITLES.has(lower) && !GURPS_COMBAT_TITLES.has(lower)) return false;
     if (gurpsSheet && systemCombatHtml && GURPS_COMBAT_TITLES.has(lower)) return false;
     if (cocSheet && (systemHtml || systemRecordHtml) && COC_CONSUMED_TITLES.has(lower)) return false;
@@ -518,7 +530,9 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   const restHtml = backgroundSection ? backgroundRest(backgroundSection, shownLabels, parts) : '';
   const teaser = storyTeaserHtml(parts, typeof fm.hook === 'string' && fm.hook.trim() !== '', { folio: cocFolio });
   const lead = teaser ? `${teaser}\n` : '';
-  const rest = restHtml ? `${restHtml}\n` : '';
+  // With no Equipment tab the frontmatter's equipment list, if any, follows the sheet.
+  const fmEquipment = bladesPage ? frontmatterEquipmentHtml(fm) : '';
+  const rest = `${restHtml ? `${restHtml}\n` : ''}${fmEquipment ? `${fmEquipment}\n` : ''}`;
 
   const accordions = sheetSections.map(s => `
 <div class="accordion" id="${s.id}">
@@ -597,9 +611,9 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
     ? `\n<div class="tab-panel" id="tab-spells">\n${systemSpellsHtml}\n</div>` : '';
 
   // --- Equipment Tab (none without a sheet) ---
-  const equipmentTabButton = sheetsOff ? ''
+  const equipmentTabButton = sheetsOff || bladesPage ? ''
     : `\n  <button class="pc-tab" data-tab="equipment" onclick="switchTab('equipment')">Equipment</button>`;
-  const equipmentPanel = sheetsOff ? ''
+  const equipmentPanel = sheetsOff || bladesPage ? ''
     : `\n<div class="tab-panel" id="tab-equipment">\n${equipmentContent}\n</div>`;
 
   // --- Assemble ---
@@ -675,7 +689,7 @@ ${storyContent}
 <div class="tab-panel" id="tab-journey">
 ${journeyContent}
 </div>
-${tabScript(pageTabs(systemSpellsHtml, sheetsOff))}`;
+${tabScript(pageTabs(systemSpellsHtml, sheetsOff, !!bladesPage))}`;
 
   return baseShell({
     pageType: page.frontmatter.type,
@@ -690,6 +704,10 @@ ${tabScript(pageTabs(systemSpellsHtml, sheetsOff))}`;
     genrePreset: publishConfig._genrePreset,
     overridesCss: publishConfig._overridesCss,
     ...dressed,
+    ...(bladesPage ? {
+      extraCss: [...(dressed.extraCss || []), cssPath(page.outputPath).replace('style.css', 'fitd-sheet.css')],
+      bodyAttrs: ' class="bs-page"',
+    } : {}),
     breadcrumbsHtml,
     scripts: [
       ...clientScripts(page.outputPath),

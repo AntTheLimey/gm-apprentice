@@ -10,6 +10,8 @@ const own = (obj, key) => (typeof key === 'string' && Object.prototype.hasOwnPro
 const playbook = id => own(PLAYBOOKS, id);
 const crewType = id => own(CREWS, id);
 const common = () => COMMON;
+// Every list, in the shape the browser gets as window.BLADES.
+const blades = () => ({ playbooks: PLAYBOOKS, crews: CREWS, common: COMMON });
 
 // kind 'pc' looks in a playbook's abilities, 'crew' in a crew type's.
 function abilityByName(kind, sourceId, name) {
@@ -40,8 +42,8 @@ function turfSquare(crewTypeId, n) {
 // The text a Blades site serves as js/fitd-data.js. "<" is escaped so the
 // data can never close a script tag it is inlined in.
 function browserScript() {
-  const json = JSON.stringify({ playbooks: PLAYBOOKS, crews: CREWS, common: COMMON }).replace(/</g, '\\u003c');
+  const json = JSON.stringify(blades()).replace(/</g, '\\u003c');
   return `window.BLADES=${json};`;
 }
 
-module.exports = { playbook, crewType, common, abilityByName, turfNumber, turfSquare, browserScript };
+module.exports = { playbook, crewType, common, blades, abilityByName, turfNumber, turfSquare, browserScript };
