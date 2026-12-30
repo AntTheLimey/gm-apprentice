@@ -130,6 +130,13 @@ for attribution "reasonable to the medium or means", so the notice
 travels with the directory. (The gitignored `personal/` working
 copies are excluded from the repo, so no install carries them.)
 
+The publish tool's `tools/publish/lib/templates/fitd/data/*.json` holds
+the seven playbooks' special abilities and the six crew types' abilities,
+upgrades, lair and claims, from the SRD (CC-BY 3.0) under the notice above.
+Blades sites receive it as `js/fitd-data.js`. `scripts/check_fitd_data.py`
+checks it against local copies of the book and the Foundry system; neither
+is in the repo.
+
 The publish tool's FitD sheet tests
 (`tools/publish/test/helpers/pc-template.js`) fill the PC template
 with an original scoundrel that uses a playbook name, a special
