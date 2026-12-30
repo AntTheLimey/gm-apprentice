@@ -9,6 +9,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ---
 
+## [1.15.0] - 2026-12-30
+
+### Removed
+
+- The update takes vaults stamped 1.14.0 or later; an older vault is told to update with 1.14.3 first. The 1.13 and 1.14.0 update steps are gone with it.
+
 ## [1.14.3] - 2026-12-17
 
 ### Added
