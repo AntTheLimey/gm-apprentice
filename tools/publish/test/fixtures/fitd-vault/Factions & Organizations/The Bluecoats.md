@@ -1,7 +1,7 @@
 ---
 name: "The Bluecoats"
 type: faction
-canon_status: CANON
+canon_status: AUTHORITATIVE
 source: ""
 createdSession: ""
 asOfSession: ""

@@ -1,6 +1,6 @@
 ---
 type: pc
-canon_status: CANON
+canon_status: AUTHORITATIVE
 aliases: []
 tags: []
 source_document: ""

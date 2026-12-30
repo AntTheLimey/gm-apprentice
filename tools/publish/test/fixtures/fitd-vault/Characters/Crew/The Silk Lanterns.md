@@ -1,7 +1,7 @@
 ---
 type: pc
 sheet_kind: crew
-canon_status: CANON
+canon_status: AUTHORITATIVE
 aliases: [the Lanterns]
 tags: []
 source_document: ""
@@ -21,7 +21,7 @@ relationships:
     type: enemy_of
     tone: hostile
     strength: 6
-    bidirectional: false
+    bidirectional: true
     description: "Refused to pay their lantern-trade tax"
 lastUpdated: "2026-12-20"
 asOfSession: "Session 2"
@@ -59,7 +59,7 @@ createdSession: "Session 1"
 
 | Claim | Where |
 |-------|-------|
-| Turf 1 | right of the lair: the canal-side warehouses |
+| Turf 2 | right of the lair: the canal-side warehouses |
 | Lookouts | the old bell tower over Lantern Row |
 
 ## Cohorts
