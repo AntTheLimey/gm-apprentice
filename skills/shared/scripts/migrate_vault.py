@@ -32,7 +32,7 @@ from vaultlib import (WRAP_UP_TYPES, fence_step, StateUnreadable, campaign_overv
                       SettingsUnavailable, settings_add, settings_unset, settings_written,
                       vault_files, vault_layout,
                       wrapup_filename)
-from vaultlib import (ARCHIVE_DIR, agent_files,
+from vaultlib import (ARCHIVE_DIR, agent_files, is_crew, is_unchecked_source,
                       alias_split, link_aliases, link_lines)
 
 SHARED = Path(__file__).resolve().parent.parent
@@ -1081,6 +1081,534 @@ def find_prep_checklist(vault: Path) -> list[Item]:
                     f"in {rel}" for rel in found], apply)]
 
 
+# --- Blades sheets: scoundrel and crew notes in the live sheets' shapes ---------
+
+# 1.15.0 (#1064): the Blades scoundrel and crew sheets read a note's body, and
+# the templates now write the shapes they read (docs/file-format-standards.md
+# §11). A note made from an older template is brought to them here, keeping
+# everything the GM wrote: a project row or upgrade line that cannot be read
+# is kept as written and reported (a notice), never dropped.
+#
+# A scoundrel (`type: pc` with a `**Playbook:**` line) gains `**Healing:** 0 /
+# 4` under its Harm table and the three attribute XP lines at 0 / 6 under its
+# XP; a Long-Term Projects row reads as size and filled (`/8` is size 8, `3/8`
+# with no Progress is 8 and 3).
+#
+# A crew (a `**Crew Type:**` line: the marker for this step only, afterwards
+# `sheet_kind: crew` is) is marked `sheet_kind: crew`; `## Turf Claims` becomes
+# `## Claims` (`| Claim | Where |`, cells kept); the Contacts table's `NPC`
+# column becomes `Contact`; the upgrade prose, the Quality and Training tables
+# and the Stat Sheet's Vaults row fold into one `## Crew Upgrades` list
+# (`- Name`, `- Name (n of m)`, `- Lair: …`, `- Quality: …`, `- Training: …`)
+# read against the crew data the publish tool ships; a `**Crew XP:** 0 / 8`
+# line and an empty `## Faction Status` table are added when missing. Prison
+# Claims is left alone.
+FITD_SHEETS_RELEASE = "1.15.0"
+_FITD_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
+_FITD_LABEL_RE = re.compile(r"^\s*\*\*([^*]+?):\*\*\s*(.*)$")
+_CREW_TYPE_RE = re.compile(r"^\s*\*\*Crew Type:\*\*\s*(.*?)\s*$", re.IGNORECASE)
+_PLAYBOOK_RE = re.compile(r"^\s*\*\*Playbook:\*\*", re.IGNORECASE)
+_SEPARATOR_RE = re.compile(r"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")
+_COUNT_RE = re.compile(r"^(.*?)\s*(?:\(\s*(\d+)\s*(?:of|/)\s*(\d+)\s*\)|(\d+)\s*/\s*(\d+)|[x×]\s*(\d+))\s*$",
+                       re.IGNORECASE)
+_YES = {"yes", "y", "true", "x", "✓", "✔", "1", "trained"}
+_NO = {"", "no", "n", "false", "0", "-", "—", "–"}
+_UPGRADE_LABELS = {"type-specific", "standard", "lair upgrades", "quality by category",
+                   "quality", "training", "upgrades", "lair"}
+PROJECT_SIZE_RE = re.compile(r"^/\s*(\d+)$")
+
+
+def _fitd_data() -> tuple[dict, dict] | None:
+    """The crew types and common lists the publish tool ships
+    (tools/publish/lib/templates/fitd/data/), the one source; None when this
+    install has no tool beside it."""
+    import vaultlib
+    tool = vaultlib.PUBLISH_TOOL
+    if tool is None:
+        return None
+    folder = tool.resolve().parent.parent / "lib" / "templates" / "fitd" / "data"
+    try:
+        crews = json.loads((folder / "crews.json").read_text(encoding="utf-8"))
+        common = json.loads((folder / "common.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return crews, common
+
+
+def _fitd_headings(lines: list[str], start: int = 0) -> list[tuple[int, int, str]]:
+    """(index, level, title) of each heading from `start` on, outside fences."""
+    out = []
+    fence: str | None = None
+    for i in range(start, len(lines)):
+        fence, is_fence_line = fence_step(lines[i], fence)
+        if is_fence_line or fence is not None:
+            continue
+        m = _FITD_HEADING_RE.match(lines[i])
+        if m:
+            out.append((i, len(m.group(1)), m.group(2).strip()))
+    return out
+
+
+class _Note:
+    """A note cut into its top part and its `##` sections, each a
+    [title, lines] pair whose lines start with the heading line."""
+
+    def __init__(self, text: str):
+        lines = text.split("\n")
+        close, _err = frontmatter_span(lines)
+        heads = [h for h in _fitd_headings(lines, max(close + 1, 0)) if h[1] <= 2]
+        first = heads[0][0] if heads else len(lines)
+        self.top = lines[:first]
+        self.sections: list[list] = []
+        for n, (i, level, title) in enumerate(heads):
+            end = heads[n + 1][0] if n + 1 < len(heads) else len(lines)
+            self.sections.append([title if level == 2 else None, lines[i:end]])
+        self.close = close
+
+    def text(self) -> str:
+        return "\n".join(self.top + [ln for _t, sec in self.sections for ln in sec])
+
+    def find(self, title: str) -> int | None:
+        want = title.casefold()
+        return next((n for n, (t, _s) in enumerate(self.sections)
+                     if t is not None and t.casefold() == want), None)
+
+    def body(self, n: int) -> list[str]:
+        return self.sections[n][1][1:]
+
+    def insert(self, before: tuple[str, ...], lines: list[str]) -> None:
+        """Add a section before the first of `before` there is, else last."""
+        at = next((n for t in before if (n := self.find(t)) is not None), None)
+        if at is None:
+            last = self.sections[-1][1] if self.sections else self.top
+            if not last or last[-1] != "":
+                last.append("")         # a blank line before the new heading
+            self.sections.append([lines[0][3:], lines])
+        else:
+            self.sections.insert(at, [lines[0][3:], lines])
+
+
+def _cells(line: str) -> list[str]:
+    parts = line.strip().split("|")
+    if parts and parts[0] == "":
+        parts = parts[1:]
+    if parts and parts[-1] == "":
+        parts = parts[:-1]
+    return [p.strip() for p in parts]
+
+
+def _set_cell(line: str, k: int, value: str) -> str:
+    """`line` with its k-th cell's words replaced, the cell's own padding kept."""
+    parts = line.split("|")
+    off = 1 if parts[0].strip() == "" else 0
+    m = re.match(r"^(\s*)(.*?)(\s*)$", parts[k + off])
+    assert m is not None
+    parts[k + off] = (f"{m.group(1)}{value}{m.group(3)}" if m.group(2)
+                      else f" {value} ")
+    return "|".join(parts)
+
+
+def _content_end(lines: list[str], start: int, end: int) -> int:
+    """The last line in lines[start:end] that is not blank."""
+    j = end - 1
+    while j > start and not lines[j].strip():
+        j -= 1
+    return j
+
+
+def _subsection(lines: list[str], title: str) -> tuple[int, int] | None:
+    heads = _fitd_headings(lines)
+    for n, (i, level, t) in enumerate(heads):
+        if level == 3 and t.casefold() == title.casefold():
+            end = next((j for j, lv, _t in heads[n + 1:] if lv <= 3), len(lines))
+            return i, end
+    return None
+
+
+def _has_label(lines: list[str], label: str) -> bool:
+    want = label.casefold()
+    return any((m := _FITD_LABEL_RE.match(ln)) and m.group(1).strip().casefold() == want
+               for ln in lines)
+
+
+def _add_after(lines: list[str], span: tuple[int, int], new: list[str]) -> None:
+    at = _content_end(lines, *span) + 1
+    block: list[str] = []
+    for ln in new:
+        block += ["", ln]
+    lines[at:at] = block
+
+
+def _scoundrel(note: _Note, changes: list[str], kept: list[str], rel: str) -> None:
+    n = note.find("Stat Sheet")
+    if n is not None:
+        lines = note.sections[n][1]
+        harm = _subsection(lines, "Harm")
+        if harm and not _has_label(lines, "Healing"):
+            _add_after(lines, harm, ["**Healing:** 0 / 4"])
+            changes.append("add a Healing clock (0 / 4) under Harm")
+        xp = _subsection(lines, "XP")
+        missing = [a for a in ("Insight", "Prowess", "Resolve") if not _has_label(lines, f"{a} XP")]
+        if xp and missing:
+            _add_after(lines, xp, [f"**{a} XP:** 0 / 6" for a in missing])
+            changes.append(f"add {', '.join(missing)} XP (0 / 6) under XP")
+    n = note.find("Long-Term Projects")
+    if n is None:
+        return
+    lines = note.sections[n][1]
+    clock = progress = None
+    fixed = 0
+    for i, ln in enumerate(lines):
+        if not ln.strip().startswith("|"):
+            clock = progress = None         # the table ended
+            continue
+        cells = _cells(ln)
+        low = [c.casefold() for c in cells]
+        if "clock" in low:
+            clock, progress = low.index("clock"), (low.index("progress") if "progress" in low else None)
+            continue
+        if clock is None or _SEPARATOR_RE.match(ln) or clock >= len(cells):
+            continue
+        size_cell = cells[clock]
+        fill = cells[progress] if progress is not None and progress < len(cells) else ""
+        if not size_cell and not any(cells):
+            continue
+        size: str | None = None
+        filled: str | None = None
+        if (m := PROJECT_SIZE_RE.match(size_cell)):
+            size = m.group(1)
+        elif re.fullmatch(r"\d+", size_cell):
+            size = size_cell
+        elif (m := re.fullmatch(r"(\d+)\s*/\s*(\d+)", size_cell)):
+            size, filled = m.group(2), m.group(1)
+            if fill and fill != filled:
+                size = None
+        if size is None or int(size) <= 0 or not (fill == "" or fill.isdigit()):
+            kept.append(f"{rel}\tkept the Long-Term Projects row \"{ln.strip()}\" as written: "
+                        f"its clock \"{size_cell}\" is not a size such as 8, with the segments "
+                        f"filled under Progress; the sheet shows it as text")
+            continue
+        new = ln if size_cell == size else _set_cell(ln, clock, size)
+        if filled is not None and not fill and progress is not None:
+            new = _set_cell(new, progress, filled)
+        if new != ln:
+            lines[i] = new
+            fixed += 1
+    if fixed:
+        changes.append(f"read {fixed} Long-Term Projects row(s) as size and filled")
+
+
+def _split_items(text: str) -> list[str]:
+    """Comma- or semicolon-separated items, never cut inside brackets."""
+    out, depth, cur = [], 0, ""
+    for ch in text:
+        depth += {"(": 1, ")": -1}.get(ch, 0)
+        if ch in ",;" and depth <= 0:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    out.append(cur)
+    return [s.strip() for s in out if s.strip()]
+
+
+class _Upgrades:
+    """The crew's upgrades, read from its old sections into the one list."""
+
+    def __init__(self, crew_type: dict | None, crews: dict, common: dict):
+        self.types = crew_type["upgrades"] if crew_type else []
+        lairs: dict[str, dict] = {}
+        for t in ([crew_type] if crew_type else list(crews.values())):
+            for entry in t["lair"]:
+                lairs.setdefault(entry["name"].casefold(), entry)
+        self.lairs = list(lairs.values())
+        self.quality = list(common["quality"])
+        self.training = list(common["training"])
+        self.mastery = int(common["mastery"]["boxes"])
+        self.held: dict[tuple[str, str], int] = {}
+        self.boxes: dict[tuple[str, str], int] = {}
+        self.unread: list[str] = []
+        self.over: list[str] = []
+
+    def add(self, key: tuple[str, str], boxes: int, n: int) -> None:
+        if n <= 0:
+            return
+        if n > boxes:
+            self.over.append(f"{key[1]} ({n} of {boxes})")
+            n = boxes
+        self.held[key] = max(self.held.get(key, 0), n)
+        self.boxes[key] = boxes
+
+    def item(self, text: str) -> None:
+        raw = text.strip()
+        if not raw or re.fullmatch(r"\{.*\}", raw):
+            return
+        name, n = raw, None
+        if (m := _COUNT_RE.match(raw)) and m.group(1):
+            name = m.group(1)
+            n = int(m.group(2) or m.group(4) or m.group(6))
+        bare = re.sub(r"\s*\([^()]*\)\s*$", "", name).strip()
+        for word in (name, bare):
+            if self._known(word, n):
+                return
+        self.unread.append(raw)
+
+    def _known(self, word: str, n: int | None) -> bool:
+        w = word.strip().casefold()
+        kind = None
+        for prefix in ("lair", "quality", "training"):
+            if w.startswith(prefix + ":"):
+                kind, w = prefix, w[len(prefix) + 1:].strip()
+        for suffix in ("quality", "training"):
+            if kind is None and w.endswith(" " + suffix):
+                kind, w = suffix, w[: -len(suffix) - 1].strip()
+        if kind in (None,):
+            for u in self.types:
+                if u["name"].casefold() == w:
+                    self.add(("type", u["name"]), int(u["boxes"]), n or 1)
+                    return True
+            if w == "mastery":
+                self.add(("mastery", "Mastery"), self.mastery, n or 1)
+                return True
+        if kind in (None, "lair"):
+            for entry in self.lairs:
+                if entry["name"].casefold() == w:
+                    self.add(("lair", entry["name"]), int(entry["boxes"]), n or 1)
+                    return True
+        if kind in (None, "quality"):
+            for q in self.quality:
+                if q.casefold() == w:
+                    self.add(("quality", q), 1, n or 1)
+                    return True
+        if kind in (None, "training"):
+            for t in self.training:
+                if t.casefold() == w:
+                    self.add(("training", t), 1, n or 1)
+                    return True
+        return False
+
+    def lines(self) -> list[str]:
+        out = []
+        order = ([("type", u["name"]) for u in self.types] + [("lair", e["name"]) for e in self.lairs]
+                 + [("quality", q) for q in self.quality] + [("training", t) for t in self.training]
+                 + [("mastery", "Mastery")])
+        prefix = {"type": "", "mastery": "", "lair": "Lair: ", "quality": "Quality: ", "training": "Training: "}
+        for key in order:
+            if key in self.held:
+                n, boxes = self.held[key], self.boxes[key]
+                out.append(f"- {prefix[key[0]]}{key[1]}" + (f" ({n} of {boxes})" if boxes > 1 else ""))
+        return out + [f"- {u}" for u in self.unread]
+
+
+def _read_upgrades(up: _Upgrades, lines: list[str]) -> None:
+    table: str | None = None
+    for ln in lines:
+        s = ln.strip()
+        if not s or re.fullmatch(r"\{.*\}", s) or s.startswith(">"):
+            table = None if not s else table
+            continue
+        if s.startswith("|"):
+            if _SEPARATOR_RE.match(s):
+                continue
+            cells = _cells(s)
+            head = [c.casefold() for c in cells]
+            if len(head) >= 2 and head[1] in ("quality", "trained"):
+                table = head[1]
+                continue
+            if table is None or len(cells) < 2:
+                if any(cells):
+                    up.unread.append(" | ".join(cells))
+                continue
+            name, value = cells[0], cells[1].strip()
+            kind = "quality" if table == "quality" else "training"
+            names = up.quality if kind == "quality" else up.training
+            canon = next((x for x in names if x.casefold() == name.casefold()), None)
+            v = value.casefold()
+            if canon and kind == "quality" and re.fullmatch(r"\d+", v):
+                up.add(("quality", canon), 1, int(v))
+            elif canon and kind == "training" and v in _YES:
+                up.add(("training", canon), 1, 1)
+            elif canon and kind == "training" and v in _NO:
+                pass
+            elif value or name:
+                up.unread.append(f"{name} {kind}: {value}".strip())
+            continue
+        table = None
+        m = _FITD_LABEL_RE.match(s)
+        if m and m.group(1).strip().casefold() in _UPGRADE_LABELS:
+            s = m.group(2).strip()
+            if not s:
+                continue
+        s = re.sub(r"^[-*+]\s+(\[[ xX]\]\s+)?", "", s)
+        for part in _split_items(s):
+            up.item(part)
+
+
+def _crew(note: _Note, changes: list[str], kept: list[str], rel: str,
+          data: tuple[dict, dict] | None, fm: dict) -> bool:
+    """Bring a crew note to the new shape; False when the crew data could not
+    be read and the upgrades needed it (nothing is then changed)."""
+    if not is_crew(fm):
+        top = note.top
+        at = next((i for i in range(1, max(note.close, 1))
+                   if re.match(r"^sheet_kind\s*:", top[i])), None)
+        if at is not None:
+            top[at] = "sheet_kind: crew"
+        else:
+            at = next((i for i in range(1, max(note.close, 1)) if re.match(r"^type\s*:", top[i])), 0)
+            top.insert(at + 1, "sheet_kind: crew")
+        changes.append("mark it a crew (sheet_kind: crew)")
+    vaults = 0
+    vault_text = None
+    n = note.find("Stat Sheet")
+    if n is not None:
+        lines = note.sections[n][1]
+        for i, ln in enumerate(lines):
+            if ln.strip().startswith("|") and _cells(ln)[:1] and _cells(ln)[0].casefold() == "vaults":
+                value = (_cells(ln) + [""])[1]
+                if re.fullmatch(r"\d+", value):
+                    vaults = int(value)
+                elif value:
+                    vault_text = value
+                del lines[i]
+                changes.append("move the Stat Sheet's Vaults row into Crew Upgrades")
+                break
+        if not _has_label(lines, "Crew XP"):
+            _add_after(lines, (0, len(lines)), ["**Crew XP:** 0 / 8"])
+            changes.append("add Crew XP (0 / 8)")
+    n = note.find("Turf Claims")
+    if n is not None:
+        lines = note.sections[n][1]
+        lines[0] = re.sub(r"Turf Claims", "Claims", lines[0], count=1, flags=re.IGNORECASE)
+        note.sections[n][0] = "Claims"
+        for i, ln in enumerate(lines):
+            if ln.strip().startswith("|"):
+                cells = [c.casefold() for c in _cells(ln)]
+                if len(cells) >= 2 and cells[1] == "benefit":
+                    lines[i] = _set_cell(ln, 1, "Where")
+                break
+        changes.append("rename Turf Claims to Claims (Claim | Where)")
+    n = note.find("Contacts")
+    if n is not None:
+        lines = note.sections[n][1]
+        for i, ln in enumerate(lines):
+            if ln.strip().startswith("|"):
+                if _cells(ln)[:1] == ["NPC"] or (_cells(ln)[:1] and _cells(ln)[0].casefold() == "npc"):
+                    lines[i] = _set_cell(ln, 0, "Contact")
+                    changes.append("rename the Contacts table's NPC column Contact")
+                break
+    up_n, lq_n, tr_n = note.find("Crew Upgrades"), note.find("Lair & Quality"), note.find("Training")
+    up_body = note.body(up_n) if up_n is not None else []
+    old = (lq_n is not None or tr_n is not None or vaults > 0 or vault_text is not None
+           or any((m := _FITD_LABEL_RE.match(ln)) and m.group(1).strip().casefold() in _UPGRADE_LABELS
+                  for ln in up_body))
+    if old:
+        if data is None:
+            return False
+        crews, common = data
+        found = [m for ln in note.top + [x for _t, sec in note.sections for x in sec]
+                 if (m := _CREW_TYPE_RE.match(ln))]
+        word = found[0].group(1).strip().casefold() if found else ""
+        crew_type = next((c for k, c in crews.items()
+                          if word in (k.casefold(), c["name"].casefold())), None)
+        up = _Upgrades(crew_type, crews, common)
+        for k in (up_n, lq_n, tr_n):
+            if k is not None:
+                _read_upgrades(up, note.body(k))
+        if vaults:
+            up.add(("lair", "Vault"), 2, vaults)
+        if vault_text is not None:
+            up.unread.append(f"Vaults: {vault_text}")
+        listed = ["## Crew Upgrades", ""] + up.lines() + ([""] if up.lines() else [])
+        firsts = [k for k in (up_n, lq_n, tr_n) if k is not None]
+        if firsts:
+            note.sections[min(firsts)] = ["Crew Upgrades", listed]
+            for k in sorted((k for k in firsts if k != min(firsts)), reverse=True):
+                del note.sections[k]
+        else:
+            note.insert(("Faction Status", "Contacts", "Prison Claims", "Notes", "GM Notes"), listed)
+        changes.append("fold the crew's upgrades, quality, training and vaults into one Crew Upgrades list")
+        for u in up.unread:
+            kept.append(f"{rel}\tkept the upgrade line \"{u}\" in Crew Upgrades as written: "
+                        f"it names no upgrade of this crew type")
+        for o in up.over:
+            kept.append(f"{rel}\tCrew Upgrades: {o} had more boxes marked than the sheet has; "
+                        f"all of them are marked")
+    if note.find("Faction Status") is None:
+        note.insert(("Contacts", "Prison Claims", "Notes", "GM Notes"),
+                    ["## Faction Status", "", "| Faction | Status |", "|---------|--------|", "| | |", ""])
+        changes.append("add an empty Faction Status table")
+    return True
+
+
+def _fitd_shape(rel: str, text: str, data: tuple[dict, dict] | None
+                ) -> tuple[str | None, list[str], list[str], bool]:
+    """(new text or None, what changes, what is kept as written, data was
+    missing) for one note."""
+    fm = extract_frontmatter(text) or {}
+    eol = "\r\n" if "\r\n" in text else "\n"
+    note = _Note(text.replace("\r\n", "\n"))
+    body = [ln for _t, sec in note.sections for ln in sec]
+    changes: list[str] = []
+    kept: list[str] = []
+    if is_crew(fm) or any(_CREW_TYPE_RE.match(ln) for ln in body):
+        if not _crew(note, changes, kept, rel, data, fm):
+            return None, [], [], True
+    elif any(_PLAYBOOK_RE.match(ln) for ln in body):
+        _scoundrel(note, changes, kept, rel)
+    else:
+        return None, [], [], False
+    new = note.text().replace("\n", eol)
+    return (new if new != text else None), changes, kept, False
+
+
+def _fitd_notes(vault: Path) -> list[tuple[str, str]]:
+    return [(rel, text) for rel, text in vault_files(vault, newline="")
+            if entity_type(extract_frontmatter(text) or {}) == "pc"
+            and not rel.endswith("_Story.md") and not is_unchecked_source(rel)
+            and not Path(rel).name.startswith("_Template_")]
+
+
+def find_fitd_sheets(vault: Path) -> list[Item]:
+    """1.15.0: Blades scoundrel and crew notes take the shapes the live
+    sheets read (see above). One Will-do item for every note that changes; a
+    notice for what is kept as written."""
+    data = _fitd_data()
+    found: list[str] = []
+    lines: list[str] = []
+    kept: list[str] = []
+    for rel, text in _fitd_notes(vault):
+        new, changes, keep, missing = _fitd_shape(rel, text, data)
+        kept += keep
+        if missing:
+            kept.append(f"{rel}\tthe Blades crew data the publish tool ships could not be read, "
+                        f"so this crew's upgrades were not folded into one list: run the update "
+                        f"again where the publish tool is installed")
+        if new is not None:
+            found.append(rel)
+            lines += [f"{change} in {rel}" for change in changes]
+    items: list[Item] = []
+    if found:
+        def apply(_value: str | None) -> list[str]:
+            done = []
+            for rel in found:
+                path = vault / rel
+                try:
+                    text = _read(path)
+                except StepFailed:
+                    continue        # gone or changed since it was found
+                new, changes, _keep, _missing = _fitd_shape(rel, text, _fitd_data())
+                if new is None:
+                    continue
+                write_text_atomic(path, new)
+                done += [f"{change} in {rel}" for change in changes]
+            return done
+        items.append(Item("fitd-sheets", WILL, lines, apply))
+    if kept:
+        items.append(Item("fitd-sheets-kept", PERSON, kept, notice=True))
+    return items
+
+
 VAULT_CHECKS: list[Check] = [
     Check("skeleton", None, 3, "the vault skeleton", find_skeleton,
           kind="bookkeeping",
@@ -1122,4 +1650,8 @@ VAULT_CHECKS: list[Check] = [
           "the Wrap-Up checklist's name", find_prep_checklist,
           kind="bookkeeping",
           plain=("Renamed the Keeper Checklist heading in your Wrap-Up notes to Prep Checklist (the list is the GM's own forward tasks, on every system). The items, ticks and strikes under it were not touched.")),
+    Check("fitd-sheets", FITD_SHEETS_RELEASE, 3,
+          "Blades scoundrel and crew sheets", find_fitd_sheets,
+          kind="bookkeeping",
+          plain=("Brought Blades in the Dark character and crew notes to the shapes the live sheets read: each scoundrel gained a healing clock and Insight, Prowess and Resolve XP lines at zero, and its Long-Term Projects read as clock size and segments filled; each crew was marked as a crew (sheet_kind: crew), Turf Claims became Claims, its upgrades, quality, training and vaults became one Crew Upgrades list, and it gained Crew XP and an empty Faction Status table. Anything that could not be read was kept as written and listed.")),
 ]

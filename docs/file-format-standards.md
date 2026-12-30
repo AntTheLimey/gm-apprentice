@@ -552,6 +552,36 @@ stays on its tab. An action table with no attribute name over it, a
 rating outside 0 to 4 and a stress value that is not `n / max` are
 shown as written.
 
+### The note shapes (1.15.0)
+
+The templates write these shapes, and the `fitd-sheets` update step
+brings an older note to them, keeping what it cannot read as written
+and reporting it.
+
+**A scoundrel** (`skills/shared/templates/pc-fitd.md`):
+
+| Where | Shape |
+|-------|-------|
+| `### Harm` | the Harm table, then `**Healing:** n / 4` (the healing clock) |
+| `### XP` | `**Playbook XP:** n / 8`, then `**Insight XP:**`, `**Prowess XP:**`, `**Resolve XP:**`, each `n / 6` |
+| `## Special Abilities` | one `**Name:** text` line each; a Veteran pick from another playbook is `**Name** (Veteran, Playbook): text`; a filled Veteran circle is its own `**Veteran:** …` line, kept as on paper |
+| `## Long-Term Projects` | `Project \| Clock \| Progress`: Clock is the clock's size (`8`), Progress the segments filled; a row whose Clock is not a size shows as text |
+
+**A crew** (`skills/shared/templates/crew-fitd.md`) is a `type: pc` note
+with `sheet_kind: crew` in its frontmatter (absent: a character). That
+field alone marks it (`lib/crew.js` `isCrew`, `vaultlib.is_crew`): no
+list of PCs counts it, and its page still renders.
+
+| Where | Shape |
+|-------|-------|
+| `## Stat Sheet` | `**Crew Type:**`, the `Attribute \| Value` table (Tier, Hold, Rep, Heat, Wanted Level, Coin; no Vaults row: the Vault is a lair upgrade), `**Crew XP:** n / 8` |
+| `## Special Abilities` | as a scoundrel's; a Veteran pick is `**Name** (Veteran, Crew type): text` |
+| `## Claims` | `Claim \| Where`; a held turf square is `Turf n`, the turf squares numbered in reading order with the lair skipped |
+| `## Crew Upgrades` | one list: `- Name`, or `- Name (n of m)` for one with several boxes; `- Lair: Secure (1 of 2)`, `- Quality: Tools`, `- Training: Insight`, `- Mastery (n of 4)` |
+| `## Faction Status` | `Faction \| Status`, a status from -3 to +3 |
+| `## Contacts` | `Contact \| Relationship`; `Favourite` marks the crew's favourite contact (the ▶ on the sheet) |
+| `## Prison Claims` | optional, as written |
+
 ---
 
 ## 12. GURPS PC sheet — the weapon tables the to-hit calculator reads

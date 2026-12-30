@@ -63,7 +63,7 @@ PROSE: list[tuple[str, str, frozenset[str] | set[str]]] = [
     ("shared/entity-schema.md",
      r"(?s)\*\*PC:\*\*.{0,200}?`status`\s\((alive[a-z/]+)\)", sr.PC_STATUS),
     ("publish-site/references/schema-reference.md",
-     r"(?s)Template fields: `player_name`.{0,200}?`status`\s\((alive[a-z/]+)\)",
+     r"(?s)generated:fields-pc .{0,300}?`status`\s\((alive[a-z/]+)\)",
      sr.PC_STATUS),
     ("shared/templates/npc.md", r"^status: alive +# (.+)$", sr.NPC_STATUS),
     ("publish-site/references/schema-reference.md",

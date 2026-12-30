@@ -15,6 +15,10 @@ also read, under `ttrpg-expert/`:
 `systems/gurps-4e/character-generation.md` (point-buy),
 `systems/fitd/factions.md` (tier, hold, clocks).
 
+A Blades crew is a `type: pc` note with `sheet_kind: crew`
+(`templates/crew-fitd.md`): it has a sheet page, but no list of PCs
+(party, roster, run sheet, live sheets) counts it.
+
 ## Universal Fields
 
 On **every** entity type:
@@ -295,25 +299,27 @@ true name: behind the run sheet's Unmask; never published),
 `unseen_as` (what players call this one before they learn the name ("a
 brother"); the run sheet's players' screen only)
 
-**PC:** `player_name`, `occupation`, `age`, `gender`, `nationality`,
-`status` (alive/dead/missing/retired/unknown), `key_traits`,
-`portrait`, `display_meta` (optional array: ordered field names for
-the site meta row; when omitted, the setting
-`player_site.sheets.header_facts` decides), `voice` (how this PC is
-told and how they speak, a few sentences; the GM approves it; never
-published), `sheet_source` (optional string: where the sheet is kept
-when not in this file, e.g. `"D&D Beyond"` or `"paper, with the
-player"`; not shown by default; see `shared/pc-body-structure.md`),
-`hook` (optional string, any system: one line under the name and on
-cards; blank means the backstory's first sentence), `dndbeyond`
-(optional string, D&D only: a D&D Beyond character link or id; `gma
-dnd-ddb` syncs the note from it), `gravity` (optional number, GURPS
-only: local gravity in G, e.g. `1.2`; the sheet and party board work
-encumbrance out by B350 and show the value, the sheet opens with the
-DX penalty and jump and throw notice, and the to-hit calculator
-applies the penalty; absent means 1G), `home_gravity` (optional
-number, GURPS only: the gravity the PC was raised in, in G; sets the
-DX penalty for gravity (B350); absent means 1G)
+**PC:** `sheet_kind` (crew: a Blades crew sheet, not a character (a PC
+note has none); no list of PCs counts it), `player_name`,
+`occupation`, `age`, `gender`, `nationality`, `status`
+(alive/dead/missing/retired/unknown), `key_traits`, `portrait`,
+`display_meta` (optional array: ordered field names for the site meta
+row; when omitted, the setting `player_site.sheets.header_facts`
+decides), `voice` (how this PC is told and how they speak, a few
+sentences; the GM approves it; never published), `sheet_source`
+(optional string: where the sheet is kept when not in this file, e.g.
+`"D&D Beyond"` or `"paper, with the player"`; not shown by default;
+see `shared/pc-body-structure.md`), `hook` (optional string, any
+system: one line under the name and on cards; blank means the
+backstory's first sentence), `dndbeyond` (optional string, D&D only: a
+D&D Beyond character link or id; `gma dnd-ddb` syncs the note from
+it), `gravity` (optional number, GURPS only: local gravity in G, e.g.
+`1.2`; the sheet and party board work encumbrance out by B350 and show
+the value, the sheet opens with the DX penalty and jump and throw
+notice, and the to-hit calculator applies the penalty; absent means
+1G), `home_gravity` (optional number, GURPS only: the gravity the PC
+was raised in, in G; sets the DX penalty for gravity (B350); absent
+means 1G)
 
 **Character Story:** `character` (wiki-link to the PC), plus universal
 fields only. Body is append-only session sections; see the Story

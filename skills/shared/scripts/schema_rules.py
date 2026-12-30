@@ -148,7 +148,8 @@ CHECKED_VALUES: dict[str, dict[str, frozenset[str]]] = {
               "made_at": frozenset(SCENE_MADE_AT)},
     "chapter": {"status": frozenset(CHAPTER_STATUS)},
     "npc": {"status": frozenset(NPC_STATUS)},
-    "pc": {"status": PC_STATUS},
+    # sheet_kind: crew marks a Blades crew sheet (absent: a character)
+    "pc": {"status": PC_STATUS, "sheet_kind": frozenset({"crew"})},
     "adventure-brief": {"scope": frozenset(ADVENTURE_BRIEF_SCOPE),
                         "continuation_type": frozenset(ADVENTURE_BRIEF_CONTINUATION)},
     "campaign_overview": {"status": frozenset(CAMPAIGN_OVERVIEW_STATUS),

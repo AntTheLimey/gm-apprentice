@@ -20,6 +20,7 @@ REPO = Path(__file__).resolve().parent.parent
 # (registry, name, the fields of the registered check that are pinned)
 REGISTERED = [
     (mv.VAULT_CHECKS, "prep-checklist", {"release": "1.14.1", "band": 3}),
+    (mv.VAULT_CHECKS, "fitd-sheets", {"release": "1.15.0", "band": 3}),
 ]
 
 
