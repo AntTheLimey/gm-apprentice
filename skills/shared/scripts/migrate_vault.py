@@ -9,6 +9,7 @@ import hashlib
 import json
 import posixpath
 import re
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
@@ -17,23 +18,28 @@ import relink
 import threads as th
 import update_record
 from migrate_core import (CHOICE, PERSON, WILL, Check, Item, StepFailed,
-                          plugin_tool, write_text_atomic)
+                          edit_frontmatter, plugin_tool, write_text_atomic)
 from schema_rules import system_id as _system_id
 from schema_rules import TEMPLATE_NAMES, nameless
 from template_compare import compare, summary
-from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES,
+from vault_check import (PLAY_RECORD_TYPES, WRAP_TYPES, ToolAnswer, ask_publish_tool,
+                         publish_list_sets,
                          unparseable_files, wrapup_filename_findings)
-from vaultlib import (WRAP_UP_TYPES, fence_step, StateUnreadable, campaign_overview,
-                      delete_key, opens_a_block, entity_type, extract_frontmatter, out_of_play,
-                      frontmatter_span, name_fill, NOT_UTF8, UNEDITABLE,
+from vaultlib import (WRAP_UP_TYPES, find_section_lines, fence_step, StateUnreadable, campaign_overview,
+                      delete_key, effectively_empty, opens_a_block, entity_type, extract_frontmatter, is_active_pc, out_of_play,
+                      set_key, frontmatter_span, name_fill, NOT_UTF8, UNEDITABLE,
                       hidden_sections,
                       parse_version, plugin_version,
                       read_held, read_stamp, settings,
                       SettingsUnavailable, settings_add, settings_unset, settings_written,
                       vault_files, vault_layout,
                       wrapup_filename)
-from vaultlib import (ARCHIVE_DIR, agent_files, is_crew, is_unchecked_source,
-                      alias_split, link_aliases, link_lines)
+from maplib import (FILE_NAME_BAD_RE, GM_SUFFIX_RE, VaultNote, documents_folder,
+                    gm_base, is_map, link_for, overlay_on, resolve_note_link,
+                    vault_notes)
+from vaultlib import (ARCHIVE_DIR, LINK_RE, agent_files, is_crew, is_unchecked_source,
+                      alias_split, link_aliases, link_lines, normalize,
+                      yaml_scalar)
 
 SHARED = Path(__file__).resolve().parent.parent
 TEMPLATES = SHARED / "templates"
@@ -997,6 +1003,91 @@ def find_run_sheet_one_section_retired(vault: Path) -> list[Item]:
                  apply)]
 
 
+# --- GURPS PC sheets: the Points Summary's Unspent row -------------------------
+
+# 1.13.1 (#1013): wrap-up writes End of night's character-point award to the
+# Points Summary's Unspent row (`sheet set <PC> cp=+N`), and the GURPS PC
+# template now carries it. A sheet made from an older template has none, so
+# the award would have no row to land on: it gets `| Unspent | 0 |` under the
+# summary's table. A sheet with an Unspent row in any spelling is left alone.
+UNSPENT_ROW_RELEASE = "1.13.1"
+_TABLE_ROW_RE = re.compile(r"^\s*\|")
+
+
+def _first_cell(line: str) -> str:
+    return re.sub(r"[*_`]", "", line.strip().lstrip("|").split("|", 1)[0]).strip()
+
+
+def _with_unspent_row(text: str) -> str | None:
+    """`text` with an Unspent row after the first table under its Points
+    Summary heading, found as the site's `sheet set` writer finds it
+    (`awardRow` in tools/publish/lib/sheet-set.js): tables inside code
+    fences do not count, and an Unspent row is one whose first cell says
+    so. None when it has no such table, or when any table outside a fence
+    already has an Unspent row (under any heading: the sheet keeps its
+    unspent points somewhere, and a second row would disagree)."""
+    lines = text.split("\n")
+    fence: str | None = None
+    live: list[int] = []            # the lines outside code fences
+    for i, ln in enumerate(lines):
+        fence, is_fence_line = fence_step(ln, fence)
+        if not is_fence_line and fence is None:
+            live.append(i)
+    rows = [i for i in live if _TABLE_ROW_RE.match(lines[i])]
+    if any(re.search(r"unspent", _first_cell(lines[i]), re.IGNORECASE) for i in rows):
+        return None
+    found = find_section_lines(lines, ["Points Summary"], first=True)
+    if not isinstance(found, tuple):
+        found = find_section_lines(lines, ["Points"], first=True)
+    if not isinstance(found, tuple):
+        return None
+    start, end = found
+    inside = [i for i in rows if start < i < end]
+    if not inside:
+        return None
+    first = inside[0]
+    block = [first]
+    for i in inside[1:]:
+        if i != block[-1] + 1:
+            break
+        block.append(i)
+    if len(block) < 2:              # a header with nothing under it
+        return None
+    last = block[-1]
+    cells = max(2, lines[first].strip().strip("|").count("|") + 1)
+    cr = "\r" if lines[last].endswith("\r") else ""
+    lines.insert(last + 1, "| Unspent |" + " |" * (cells - 2) + " 0 |" + cr)
+    return "\n".join(lines)
+
+
+def find_gurps_unspent_row(vault: Path) -> list[Item]:
+    """1.13.1: each PC sheet (any status) with a Points Summary table and no
+    Unspent row gets `| Unspent | 0 |` as the table's last row."""
+    found = [rel for rel, text in vault_files(vault, newline="")
+             if is_active_pc(rel, extract_frontmatter(text) or {}, frozenset())
+             and _with_unspent_row(text) is not None]
+    if not found:
+        return []
+
+    def apply(_value: str | None) -> list[str]:
+        done = []
+        for rel in found:
+            path = vault / rel
+            try:
+                new = _with_unspent_row(_read(path))
+            except StepFailed:
+                continue        # gone or changed since it was found
+            if new is None:
+                continue
+            write_text_atomic(path, new)
+            done.append(f"added an Unspent row to the Points Summary in {rel}")
+        return done
+
+    return [Item("gurps-unspent-row", WILL,
+                 [f"add an Unspent row to the Points Summary in {rel}"
+                  for rel in found], apply)]
+
+
 PREP_CHECKLIST_RELEASE = "1.14.1"
 PREP_CHECKLIST_LISTS = ("player_site.hide.sections",)   # one list serves both sites
 # Every heading the old readers took for the checklist: its words first, with any emphasis around or between them
@@ -1081,9 +1172,344 @@ def find_prep_checklist(vault: Path) -> list[Item]:
                     f"in {rel}" for rel in found], apply)]
 
 
+# --- maps: GM/player halves, map_of, and the place root -------------------------
+
+# 1.14.0: a map note is `type: document` with `doc_type: map`. A GM map names
+# the player map it overlays in `player_version`; `keeper_overlay` says its
+# picture is a see-through layer; `map_of` names the place a map shows. Three
+# steps bring an older vault to that shape, each filling only blanks and
+# writing one frontmatter line per field (the rest of the note is untouched).
+MAPS_RELEASE = "1.14.0"
+def _maps(vault: Path) -> tuple[list[VaultNote], dict[str, str | None]]:
+    """The map notes, and for each GM-named one (by path) its partner's
+    path when exactly one other map is named X, else None."""
+    maps = [n for n in vault_notes(vault) if is_map(n)]
+    partner: dict[str, str | None] = {}
+    for note in maps:
+        base = gm_base(note)
+        if base is None:
+            continue
+        # a Keeper map itself (an overlay, or one with its own player map)
+        # is never a player map
+        found = [m.rel for m in maps if m.rel != note.rel
+                 and gm_base(m) is None
+                 and not overlay_on(m.fm.get("keeper_overlay"))
+                 and effectively_empty(m.fm.get("player_version"))
+                 and (normalize(m.stem) == normalize(base)
+                      or normalize(m.name) == normalize(base))]
+        partner[note.rel] = found[0] if len(found) == 1 else None
+    return maps, partner
+
+
+def _set_lines(vault: Path, wanted: dict[str, list[tuple[str, str]]]
+               ) -> list[str]:
+    done = []
+    for rel, fields in wanted.items():
+        said: list[str] = []
+
+        def change(fm: list[str], eol: str) -> None:
+            for key, value in fields:
+                set_key(fm, key, value, eol)
+                said.append(f"{key}: {value}")
+        edit_frontmatter(vault / rel, change)
+        done.append(f"set {', '.join(said)} in {rel}")
+    return done
+
+
+def _plan_map_player_version(vault: Path) -> dict[str, list[tuple[str, str]]]:
+    maps, partner = _maps(vault)
+    byrel = {m.rel: m for m in maps}
+    notes = vault_notes(vault)
+    plan: dict[str, list[tuple[str, str]]] = {}
+    for note in maps:
+        fields: list[tuple[str, str]] = []
+        has_pv = not effectively_empty(note.fm.get("player_version"))
+        pair = partner.get(note.rel)
+        if pair and not has_pv:
+            fields.append(("player_version", link_for(byrel[pair], notes)))
+            has_pv = True
+        gm_half = has_pv or note.rel in partner
+        if gm_half and effectively_empty(note.fm.get("keeper_overlay")):
+            fields.append(("keeper_overlay", "false"))
+        if fields:
+            plan[note.rel] = fields
+    return plan
+
+
+def find_map_player_version(vault: Path) -> list[Item]:
+    """1.14.0: a map named `X (GM)` with no `player_version`, when exactly
+    one map `X` exists, gets `player_version: "[[X]]"`. Every GM half (one
+    with a `player_version`, or a `(GM)` map with no partner, which stays
+    GM-only) that has no `keeper_overlay` gets `keeper_overlay: false`."""
+    plan = _plan_map_player_version(vault)
+    if not plan:
+        return []
+    return [Item("map-player-version", WILL,
+                 [f"set {', '.join(f'{k}: {v}' for k, v in f)} in {rel}"
+                  for rel, f in plan.items()],
+                 lambda _v: _set_lines(vault, _plan_map_player_version(vault)))]
+
+
+def _plan_map_of(vault: Path) -> dict[str, list[tuple[str, str]]]:
+    maps, partner = _maps(vault)
+    notes = vault_notes(vault)
+    places = [n for n in notes if entity_type(n.fm) == "location"]
+    plan: dict[str, list[tuple[str, str]]] = {}
+    for note in maps:
+        if not effectively_empty(note.fm.get("map_of")):
+            continue
+        if (not effectively_empty(note.fm.get("player_version"))
+                or partner.get(note.rel)):
+            continue        # a GM half never gets map_of
+        # a link counts when it opens this map alone, read as the vault
+        # reads it (a folder in the link is kept; an ambiguous one is none)
+        linking = [p for p in places if any(
+            resolve_note_link(m.group(1), notes) == [note]
+            for m in LINK_RE.finditer(p.text))]
+        if not linking:
+            base = normalize(GM_SUFFIX_RE.sub("", note.name))
+            linking = [p for p in places if base in p.names()]
+        if len(linking) == 1:
+            plan[note.rel] = [("map_of", link_for(linking[0], notes))]
+    return plan
+
+
+def find_map_of(vault: Path) -> list[Item]:
+    """1.14.0: a player map (or a GM-only one) with a blank `map_of` gets the
+    place that shows it: the one Location note that links or embeds the map,
+    else the one Location whose name or alias is the map's name (without a
+    trailing ` (GM)`). Two or more candidates, or none, leave it blank for
+    campaign-qa; a GM half is never given one."""
+    plan = _plan_map_of(vault)
+    if not plan:
+        return []
+    return [Item("map-of", WILL,
+                 [f"set {k}: {v} in {rel}"
+                  for rel, f in plan.items() for k, v in f],
+                 lambda _v: _set_lines(vault, _plan_map_of(vault)))]
+
+
+def find_location_root(vault: Path) -> list[Item]:
+    """1.14.0: every `type: location` note with no `parent_location` gets
+    `parent_location: "[[<Campaign Overview>]]"`, so places hang from the
+    Overview. A parent that is set (even to a missing note) is kept. A vault
+    with no Campaign Overview cannot be rooted: a Needs-a-person row."""
+    notes = vault_notes(vault)
+    bare = [n for n in notes if entity_type(n.fm) == "location"
+            and effectively_empty(n.fm.get("parent_location"))]
+    if not bare:
+        return []
+    top = campaign_overview((n.rel, n.fm) for n in notes)
+    if top is None:
+        return [Item("location-root", PERSON,
+                     [f"{bare[0].rel}\t{len(bare)} place note(s) have no "
+                      f"parent_location and the vault has no Campaign "
+                      f"Overview note to root them at: make one (type: "
+                      f"campaign_overview), then run the update again"],
+                     # past the stamp the release gate would never look again
+                     holds_stamp=True)]
+    link = link_for(next(n for n in notes if n.rel == top), notes)
+
+    def apply(_value: str | None) -> list[str]:
+        again = [n.rel for n in vault_notes(vault)
+                 if entity_type(n.fm) == "location"
+                 and effectively_empty(n.fm.get("parent_location"))]
+        return _set_lines(vault, {rel: [("parent_location", link)]
+                                  for rel in again})
+    return [Item("location-root", WILL,
+                 [f"set parent_location: {link} in {n.rel}" for n in bare],
+                 apply)]
+
+
+# --- the run sheet's map setting, turned into a map note ------------------------
+
+# 1.14.0: Map mode opens the map Document whose `map_of` is the Campaign
+# Overview, so `vault.run_sheet.map` (a players' and a GM's HTML file) is
+# retired. Its files become a note pair in the vault's Documents folder, the
+# notes pointing at the files where they are (never copied), and the setting
+# is taken out. A vault with a publish list gets the player half added to it
+# (the setting meant "players see this"); the GM half never.
+RUN_SHEET_MAP = "vault.run_sheet.map"
+RUN_SHEET_MAP_KEYS = ("players", "gm", "label")
+
+
+def _written_text(vault: Path, key: str) -> tuple[bool, str | None]:
+    """Whether the file writes the key, and its text (None when blank)."""
+    value, origin = settings_written(vault, f"{RUN_SHEET_MAP}.{key}")
+    if origin != "file":
+        return False, None
+    if not isinstance(value, str) or not value.strip():
+        return True, None
+    return True, value.strip()
+
+
+def find_run_sheet_map_setting(vault: Path) -> list[Item]:
+    """1.14.0: `vault.run_sheet.map` written in the vault's settings becomes
+    a player map note `<label>.md` (`portrait` the `players` file, `map_of`
+    the Campaign Overview) and, when `gm` names another file, `<label>
+    (GM).md` (`player_version`, `keeper_overlay: false`, `portrait`, `map_of`)
+    in the folder the vault files Documents in; the setting is then removed
+    once every write (the publish list too) went through. No Campaign
+    Overview, or a note already named so: a Needs-a-person row, nothing
+    written."""
+    name = "run-sheet-map-to-note"
+    try:
+        read = {k: _written_text(vault, k) for k in RUN_SHEET_MAP_KEYS}
+    except SettingsUnavailable as e:
+        return [Item(name, PERSON,
+                     [f"(vault)\tcould not read {RUN_SHEET_MAP}, so the old "
+                      f"run sheet map was not looked at: {e}"],
+                     # a stamp now would skip this conversion for good
+                     holds_stamp=True)]
+    present = [k for k in RUN_SHEET_MAP_KEYS if read[k][0]]
+    if not present:
+        return []
+    written = {k: read[k][1] for k in RUN_SHEET_MAP_KEYS}
+    players, gm = written["players"], written["gm"]
+    label = FILE_NAME_BAD_RE.sub(" ", written["label"] or "Map").strip() \
+        or "Map"
+    if gm == players:
+        gm = None
+
+    def vault_path(path: str | None) -> str | None:
+        # the setting named a path from the vault's root; a map note's bare
+        # file name is looked up in the pictures folder, so a root file is
+        # written `./name`
+        if path is None or "/" in path.replace("\\", "/"):
+            return path
+        return f"./{path}"
+    players, gm = vault_path(players), vault_path(gm)
+    halves = [(f"{label}.md", players)] if players else []
+    if players and gm:
+        halves.append((f"{label} (GM).md", gm))
+
+    def unset(done: list[str] | None = None) -> str:
+        try:
+            settings_unset(vault, [f"{RUN_SHEET_MAP}.{k}" for k in present])
+        except SettingsUnavailable as e:
+            made = "; ".join(done or []) or "nothing was changed"
+            raise StepFailed(f"{made}; but {RUN_SHEET_MAP} could not be "
+                             f"removed ({e}): run the update again") from e
+        return f"removed {RUN_SHEET_MAP} (the campaign map is a note now)"
+
+    if not halves:      # a GM file with no players' file never showed
+        return [Item(name, WILL, [f"remove {RUN_SHEET_MAP} (it named no "
+                                  f"players' map, so it showed nothing)"],
+                     lambda _v: [unset()])]
+    if players and gm:
+        # map pages are looked up by file name: two files named alike open
+        # neither, so the setting stays until one is renamed
+        names = [unicodedata.normalize("NFC", p.replace("\\", "/")
+                                       .rsplit("/", 1)[-1])
+                 for p in (players, gm)]
+        if names[0] == names[1]:
+            return [Item(name, PERSON,
+                         [f"(vault)\t{RUN_SHEET_MAP} names two map pages "
+                          f"with one file name, {names[0]} ({players} and "
+                          f"{gm}): rename one of the files, change the "
+                          f"setting to match, then run the update again"],
+                         holds_stamp=True)]
+    notes = vault_notes(vault)
+    top = campaign_overview((n.rel, n.fm) for n in notes)
+    if top is None:
+        return [Item(name, PERSON,
+                     [f"(vault)\t{RUN_SHEET_MAP} names a map, but the vault "
+                      f"has no Campaign Overview note to hang it from: make "
+                      f"one (type: campaign_overview), then run the update "
+                      f"again"], holds_stamp=True)]
+    overview_note = next(n for n in notes if n.rel == top)
+    overview = link_for(overview_note, notes)
+
+    def ours(n: VaultNote, path: str) -> bool:
+        # a note an earlier run of this update wrote: its map_of names the
+        # Overview and its portrait is the setting's file (a run that stopped
+        # before the setting went, so the re-run finishes rather than asks)
+        m = LINK_RE.search(str(n.fm.get("map_of") or ""))
+        return (m is not None and resolve_note_link(m.group(1), notes) == [overview_note]
+                and str(n.fm.get("portrait") or "").strip() == path)
+
+    taken = {n.stem.casefold(): n for n in notes}
+    have: dict[str, str] = {}   # file -> rel of a note an earlier run made
+    for file, path in halves:
+        stem = file.removesuffix(".md")
+        hit = taken.get(stem.casefold())
+        if hit is None:
+            continue
+        if hit.stem == stem and ours(hit, path):
+            have[file] = hit.rel
+            continue
+        return [Item(name, PERSON,
+                     [f"{hit.rel}\t{RUN_SHEET_MAP} names "
+                      f"a map called \"{stem}\", but a note has that "
+                      f"name already: rename one of them, then run the "
+                      f"update again"], holds_stamp=True)]
+    folder = documents_folder(notes)
+    rels = [have.get(file) or f"{folder}{file}" for file, _p in halves]
+    lines = [f"create {rel} (portrait: {path})"
+             for rel, (file, path) in zip(rels, halves) if file not in have]
+    lines.append(f"remove {RUN_SHEET_MAP} (the campaign map is a note now)")
+
+    def apply(_value: str | None) -> list[str]:
+        player_rel = rels[0]
+        stem = halves[0][0].removesuffix(".md")
+        wanted: dict[str, list[tuple[str, str]]] = {
+            player_rel: [("name", yaml_scalar(stem)),
+                         ("map_of", overview),
+                         ("portrait", yaml_scalar(halves[0][1]))]}
+        if len(halves) == 2:
+            wanted[rels[1]] = [
+                ("name", yaml_scalar(f"{stem} (GM)")),
+                ("player_version", yaml_scalar(f"[[{stem}]]")),
+                ("keeper_overlay", "false"),
+                ("map_of", overview),
+                ("portrait", yaml_scalar(halves[1][1]))]
+        done: list[str] = []
+        # an earlier run's notes are kept as they are
+        wanted = {rel: f for rel, f in wanted.items()
+                  if rel not in have.values()}
+        # each note is written whole in one go, so a failed write leaves
+        # no half-made note for the next run to stumble on
+        for rel, fields in wanted.items():
+            target = vault / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            write_text_atomic(
+                target, "---\ntype: document\ndoc_type: map\n"
+                # the players' half was already shown to them; the GM's
+                # half is kept off a player site as every new map note is
+                + ("canon_status: AUTHORITATIVE\n" if rel == player_rel
+                   else "canon_status: DRAFT\n")
+                + "".join(f"{k}: {val}\n" for k, val in fields)
+                + "---\n\n")
+            done.append(f"created {rel} ("
+                        + ", ".join(f"{k}: {val}" for k, val in fields) + ")")
+        listed, list_answer = publish_list_sets(vault)
+        if listed is None and list_answer.why:
+            made = "; ".join(done) or "the map notes were already there"
+            raise StepFailed(
+                f"{made}; but the publish list could not be read "
+                f"({list_answer.why}), so {RUN_SHEET_MAP} was kept: run the "
+                f"update again")
+        if listed is not None and player_rel not in listed.get(
+                "publishing", set()):
+            answer: ToolAnswer = ask_publish_tool(
+                vault, ["manifest", "apply", "--publish", player_rel],
+                site_optional=True)
+            if answer.data is None or answer.why:
+                # the setting stays, so the next run tries the list again
+                made = "; ".join(done) or "the map notes were already there"
+                raise StepFailed(
+                    f"{made}; but {player_rel} could not be put on the "
+                    f"publish list ({answer.why or 'no answer'}), so "
+                    f"{RUN_SHEET_MAP} was kept: run the update again")
+            done.append(f"put {player_rel} on the publish list")
+        done.append(unset(done))
+        return done
+    return [Item(name, WILL, lines, apply)]
+
+
 # --- Blades sheets: scoundrel and crew notes in the live sheets' shapes ---------
 
-# 1.15.0 (#1064): the Blades scoundrel and crew sheets read a note's body, and
+# 1.14.4 (#1064): the Blades scoundrel and crew sheets read a note's body, and
 # the templates now write the shapes they read (docs/file-format-standards.md
 # §11). A note made from an older template is brought to them here, keeping
 # everything the GM wrote: a project row or upgrade line that cannot be read
@@ -1103,7 +1529,7 @@ def find_prep_checklist(vault: Path) -> list[Item]:
 # read against the crew data the publish tool ships; a `**Crew XP:** 0 / 8`
 # line and an empty `## Faction Status` table are added when missing. Prison
 # Claims is left alone.
-FITD_SHEETS_RELEASE = "1.15.0"
+FITD_SHEETS_RELEASE = "1.14.4"
 _FITD_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 _FITD_LABEL_RE = re.compile(r"^\s*\*\*([^*]+?):\*\*\s*(.*)$")
 _CREW_TYPE_RE = re.compile(r"^\s*\*\*Crew Type:\*\*\s*(.*?)\s*$", re.IGNORECASE)
@@ -1570,7 +1996,7 @@ def _fitd_notes(vault: Path) -> list[tuple[str, str]]:
 
 
 def find_fitd_sheets(vault: Path) -> list[Item]:
-    """1.15.0: Blades scoundrel and crew notes take the shapes the live
+    """1.14.4: Blades scoundrel and crew notes take the shapes the live
     sheets read (see above). One Will-do item for every note that changes; a
     notice for what is kept as written."""
     data = _fitd_data()
@@ -1646,10 +2072,29 @@ VAULT_CHECKS: list[Check] = [
           "the run sheet's retired one-section setting",
           find_run_sheet_one_section_retired, kind="bookkeeping",
           plain=("Removed the run sheet's one-section setting (vault.run_sheet.one_section): the run sheet is one page now, so nothing reads it.")),
+    Check("gurps-unspent-row", UNSPENT_ROW_RELEASE, 3,
+          "a GURPS sheet's Unspent points row", find_gurps_unspent_row,
+          kind="bookkeeping",
+          plain=("Added an Unspent row (0) to the Points Summary of GURPS character sheets that had none, so the character points a night awards have a row to land on. Nothing else in the sheets changed.")),
     Check("prep-checklist", PREP_CHECKLIST_RELEASE, 3,
           "the Wrap-Up checklist's name", find_prep_checklist,
           kind="bookkeeping",
           plain=("Renamed the Keeper Checklist heading in your Wrap-Up notes to Prep Checklist (the list is the GM's own forward tasks, on every system). The items, ticks and strikes under it were not touched.")),
+    Check("map-player-version", MAPS_RELEASE, 3, "GM maps and their player maps",
+          find_map_player_version, kind="bookkeeping",
+          plain=("Linked each GM map (named like \"Hold (GM)\") to the player map of the same name, and marked GM maps as full pictures rather than overlays (keeper_overlay: false). A GM map with no matching player map stays GM-only. Nothing else in the notes changed.")),
+    Check("map-of", MAPS_RELEASE, 3, "which place a map shows",
+          find_map_of, kind="bookkeeping",
+          plain=("Filled in map_of on maps whose place was clear: the one place note that links the map, or the one place with the map's name. A map with more than one candidate, or none, was left blank for campaign-qa to raise. A GM map paired with a player map was not given one (it follows its player map); a GM-only map could be given its own place.")),
+    Check("location-root", MAPS_RELEASE, 3, "places with no parent",
+          find_location_root, kind="bookkeeping",
+          plain=("Set parent_location on place notes that had none to your Campaign Overview, so every place hangs from the top of the tree. Places that already had a parent were left alone.")),
+    # A map note only opens in a publish tool that has the new Map mode:
+    # band 4, asks_site.
+    Check("run-sheet-map-to-note", MAPS_RELEASE, 4,
+          "the run sheet's old map setting", find_run_sheet_map_setting,
+          asks_site=True, kind="bookkeeping",
+          plain=("Turned the run sheet's old map setting (vault.run_sheet.map) into a map note in the folder your Documents live in, plus a GM version when the setting had a separate GM file. The notes point at the map files where they already are; none was copied. On a vault with a publish list the players' map note was added to it. The setting was removed.")),
     Check("fitd-sheets", FITD_SHEETS_RELEASE, 3,
           "Blades scoundrel and crew sheets", find_fitd_sheets,
           kind="bookkeeping",

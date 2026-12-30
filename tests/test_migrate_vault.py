@@ -932,5 +932,730 @@ class SmallCheckTests(unittest.TestCase):
         self.assertNotIn("run the migration", item.lines[0])
 
 
+# --- maps: GM/player halves, map_of, the place root (1.14.0) ---------------------
+
+def note(vault, rel, fm, body="\n"):
+    path = vault / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(f"---\n{fm}---\n{body}".encode("utf-8"))
+    return path
+
+
+def read(vault, rel):
+    return (vault / rel).read_bytes().decode("utf-8")
+
+
+def map_note(vault, rel, extra="", body="\n"):
+    return note(vault, rel, f"type: document\ndoc_type: map\n{extra}", body)
+
+
+class MapsRunMixin:
+    """Runs `migrate.py` for real, as a vault on 1.13.7 under a 1.14.0 plugin."""
+
+    def run_migrate(self, vault, command):
+        import contextlib
+        import io
+        import migrate
+        out = io.StringIO()
+        with mock.patch.object(migrate, "plugin_version",
+                               return_value=("1.14.0", "test")), \
+                contextlib.redirect_stdout(out), \
+                contextlib.redirect_stderr(io.StringIO()):
+            migrate.main([str(vault), command])
+        return out.getvalue()
+
+    def plan_then_apply(self, vault, check_id, rel):
+        """The dry run names the item and touches nothing; apply then changes
+        `rel`. Returns the file before apply."""
+        before = read(vault, rel)
+        self.assertIn(check_id, self.run_migrate(vault, "plan"))
+        self.assertEqual(read(vault, rel), before)
+        self.run_migrate(vault, "apply")
+        return before
+
+
+def maps_vault(case):
+    vault = make_vault(case)
+    write_config(vault, '---\ngm_apprentice_version: "1.13.7"\n'
+                        'publish:\n  system: coc-7e\n---\n')
+    return vault
+
+
+class MapPlayerVersionTests(MapsRunMixin, unittest.TestCase):
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS
+                     if c.name == "map-player-version")
+        self.assertEqual((check.release, check.band, check.kind),
+                         ("1.14.0", 3, "bookkeeping"))
+        self.assertTrue(check.plain)
+
+    def test_gm_name_pair_gets_player_version(self):
+        v = maps_vault(self)
+        map_note(v, "Maps/Hold.md", "")
+        map_note(v, "Maps/Hold (GM).md", "")
+        before = self.plan_then_apply(v, "map-player-version",
+                                      "Maps/Hold (GM).md")
+        after = read(v, "Maps/Hold (GM).md")
+        self.assertIn('player_version: "[[Hold]]"\n', after)
+        self.assertIn("keeper_overlay: false\n", after)
+        self.assertEqual(after.splitlines()[:3], before.splitlines()[:3])
+        self.assertEqual(read(v, "Maps/Hold.md"),
+                         "---\ntype: document\ndoc_type: map\n---\n\n")
+
+    def test_blank_template_fields_are_filled_in_place(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md", "")
+        map_note(v, "Hold (GM).md", 'player_version: ""\nkeeper_overlay: false\n')
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertEqual(read(v, "Hold (GM).md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         'player_version: "[[Hold]]"\nkeeper_overlay: false\n'
+                         "---\n\n")
+
+    def test_gm_name_two_partners_untouched(self):
+        v = maps_vault(self)
+        map_note(v, "A/Hold.md")
+        map_note(v, "B/Hold.md")
+        map_note(v, "Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        after = read(v, "Hold (GM).md")
+        self.assertNotIn("player_version", after)
+        self.assertIn("keeper_overlay: false\n", after)
+
+    def test_player_version_link_names_the_folder_when_the_stem_is_shared(self):
+        """PR A review 2: a map Hold beside a non-map note Hold elsewhere:
+        a bare [[Hold]] would be ambiguous, so the link keeps its folder."""
+        v = maps_vault(self)
+        map_note(v, "A/Hold.md")
+        note(v, "B/Hold.md", "type: location\n")
+        map_note(v, "Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertIn('player_version: "[[A/Hold]]"\n', read(v, "Hold (GM).md"))
+
+    def test_player_version_link_is_the_full_path_when_the_stem_is_shared(self):
+        """The publisher and run sheet look a link up by file name or full
+        path only, so a shared stem gets the whole path, not a tail."""
+        v = maps_vault(self)
+        map_note(v, "Maps/Harbor/Hold.md")
+        note(v, "People/Hold.md", "type: npc\n")
+        map_note(v, "Maps/Harbor/Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertIn('player_version: "[[Maps/Harbor/Hold]]"\n',
+                      read(v, "Maps/Harbor/Hold (GM).md"))
+
+    def test_keeper_overlay_map_is_no_player_map(self):
+        """A map that is itself a Keeper map (an overlay, or one with its
+        own player_version) is never written as a GM map's player map."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md", "keeper_overlay: true\n")
+        map_note(v, "Hold (GM).md")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertNotIn("player_version", read(v, "Hold (GM).md"))
+        map_note(v, "Crypt.md", 'player_version: "[[Elsewhere]]"\n')
+        map_note(v, "Crypt (GM).md")
+        mv.find_map_player_version(v)[0].apply(None)
+        self.assertNotIn("player_version", read(v, "Crypt (GM).md"))
+
+    def test_gm_only_map_gets_overlay_false_only(self):
+        v = maps_vault(self)
+        map_note(v, "Crypt (GM).md")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertEqual(read(v, "Crypt (GM).md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         "keeper_overlay: false\n---\n\n")
+
+    def test_existing_player_version_kept(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md", 'player_version: "[[Other]]"\n')
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        after = read(v, "Hold (GM).md")
+        self.assertIn('player_version: "[[Other]]"', after)
+        self.assertEqual(after.count("player_version"), 1)
+        self.assertIn("keeper_overlay: false", after)
+
+    def test_blank_keeper_overlay_is_stamped_false(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md",
+                 'player_version: "[[Hold]]"\nkeeper_overlay:\n')
+        map_note(v, "Crypt (GM).md", 'keeper_overlay: ""\n')
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertIn("keeper_overlay: false\n", read(v, "Hold (GM).md"))
+        self.assertEqual(read(v, "Hold (GM).md").count("keeper_overlay"), 1)
+        self.assertEqual(read(v, "Crypt (GM).md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         "keeper_overlay: false\n---\n\n")
+        self.assertEqual(mv.find_map_player_version(v), [])
+
+    def test_gm_half_with_overlay_set_is_left(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md",
+                 'player_version: "[[Hold]]"\nkeeper_overlay: true\n')
+        self.assertEqual(mv.find_map_player_version(v), [])
+
+    def test_crlf_kept(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        (v / "Hold (GM).md").write_bytes(
+            b"---\r\ntype: document\r\ndoc_type: map\r\n---\r\nbody\r\n")
+        (item,) = mv.find_map_player_version(v)
+        item.apply(None)
+        self.assertEqual(
+            (v / "Hold (GM).md").read_bytes(),
+            b'---\r\ntype: document\r\ndoc_type: map\r\n'
+            b'player_version: "[[Hold]]"\r\nkeeper_overlay: false\r\n'
+            b'---\r\nbody\r\n')
+
+    def test_rerun_is_noop(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md")
+        map_note(v, "Crypt (GM).md")
+        mv.find_map_player_version(v)[0].apply(None)
+        self.assertEqual(mv.find_map_player_version(v), [])
+
+    def test_non_map_documents_are_left(self):
+        v = maps_vault(self)
+        note(v, "Letter (GM).md", "type: document\ndoc_type: letter\n")
+        self.assertEqual(mv.find_map_player_version(v), [])
+
+
+class MapOfTests(MapsRunMixin, unittest.TestCase):
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS if c.name == "map-of")
+        self.assertEqual((check.release, check.band, check.kind),
+                         ("1.14.0", 3, "bookkeeping"))
+        self.assertTrue(check.plain)
+
+    def test_map_of_from_location_link(self):
+        v = maps_vault(self)
+        map_note(v, "Maps/Hold.md")
+        note(v, "Places/The Ship.md", "type: location\nname: The Ship\n",
+             "\nMap note: [[Hold]]\n")
+        self.plan_then_apply(v, "map-of", "Maps/Hold.md")
+        self.assertIn('map_of: "[[The Ship]]"\n', read(v, "Maps/Hold.md"))
+
+    def test_map_of_follows_a_folder_link_to_its_own_map_only(self):
+        """PR A review 2: [[A/Harbour]] opens A/Harbour.md alone; the other
+        Harbour map is no map of that place."""
+        v = maps_vault(self)
+        map_note(v, "A/Harbour.md")
+        map_note(v, "B/Harbour.md")
+        note(v, "Places/Quay.md", "type: location\n", "\nMap: [[A/Harbour]]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertIn('map_of: "[[Quay]]"', read(v, "A/Harbour.md"))
+        self.assertNotIn("map_of", read(v, "B/Harbour.md"))
+
+    def test_map_of_link_names_the_folder_when_the_place_stem_is_shared(self):
+        v = maps_vault(self)
+        map_note(v, "Maps/Hold.md")
+        note(v, "North/Ship.md", "type: location\n", "\n![[Hold]]\n")
+        note(v, "South/Ship.md", "type: location\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertIn('map_of: "[[North/Ship]]"\n', read(v, "Maps/Hold.md"))
+
+    def test_map_of_escapes_a_quote_in_the_place_name(self):
+        """PR A review 3: a file name with a double quote stays valid YAML."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md", "map_of:   # the place it shows\n")
+        note(v, 'The "Gate".md', "type: location\n", "\n![[Hold]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        text = read(v, "Hold.md")
+        self.assertIn('map_of: "[[The \\"Gate\\"]]"  # the place it shows\n', text)
+        self.assertEqual(extract_frontmatter(text)["map_of"], '[[The "Gate"]]')
+
+    def test_map_of_keeps_the_template_comment_on_a_quoted_blank(self):
+        """The shipped template writes `map_of: ""  # ...`: the comment stays."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md", 'map_of: ""           # the place it shows\n')
+        note(v, "Ship.md", "type: location\n", "\n![[Hold]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertIn('map_of: "[[Ship]]"  # the place it shows\n',
+                      read(v, "Hold.md"))
+
+    def test_map_of_from_embed(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "Ship.md", "type: location\n", "\n![[Hold]]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertIn('map_of: "[[Ship]]"', read(v, "Hold.md"))
+
+    def test_map_of_from_exact_name(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md", 'map_of: ""\n')
+        note(v, "Places/Hold.md", "type: location\n")
+        # an alias of another place does not count
+        note(v, "Places/Other.md", "type: location\naliases: [Elsewhere]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertEqual(read(v, "Hold.md"),
+                         "---\ntype: document\ndoc_type: map\n"
+                         # the place shares the map's stem: the link keeps its folder
+                         'map_of: "[[Places/Hold]]"\n---\n\n')
+
+    def test_map_of_from_alias_and_gm_suffix(self):
+        v = maps_vault(self)
+        map_note(v, "Keep Plan (GM).md")
+        note(v, "Places/Castle.md", "type: location\naliases: [Keep Plan]\n")
+        (item,) = mv.find_map_of(v)
+        item.apply(None)
+        self.assertIn('map_of: "[[Castle]]"', read(v, "Keep Plan (GM).md"))
+
+    def test_map_of_ambiguous_left_blank(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "A.md", "type: location\n", "\n[[Hold]]\n")
+        note(v, "B.md", "type: location\n", "\n[[Hold]]\n")
+        self.assertEqual(mv.find_map_of(v), [])
+
+    def test_map_of_none_left_blank(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "A.md", "type: location\n", "\nnothing here\n")
+        self.assertEqual(mv.find_map_of(v), [])
+
+    def test_map_of_never_on_gm_half(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md", 'player_version: "[[Hold]]"\n')
+        note(v, "Hold Keep.md", "type: location\naliases: [Hold]\n")
+        note(v, "Ship.md", "type: location\n", "\n[[Hold (GM)]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertNotIn("map_of", read(v, "Hold (GM).md"))
+        self.assertIn('map_of: "[[Hold Keep]]"', read(v, "Hold.md"))
+
+    def test_unpaired_gm_name_not_given_map_of_before_pairing_runs(self):
+        """The plan is made before map-player-version has written, so a GM
+        half with a partner is already a GM half."""
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        map_note(v, "Hold (GM).md")
+        note(v, "Hold Keep.md", "type: location\naliases: [Hold]\n")
+        plan = mv.find_map_of(v)[0].lines
+        self.assertEqual(plan, ['set map_of: "[[Hold Keep]]" in Hold.md'])
+
+    def test_existing_map_of_kept(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md", 'map_of: "[[Elsewhere]]"\n')
+        note(v, "Hold Keep.md", "type: location\n", "\n[[Hold]]\n")
+        self.assertEqual(mv.find_map_of(v), [])
+
+    def test_rerun_is_noop(self):
+        v = maps_vault(self)
+        map_note(v, "Hold.md")
+        note(v, "Ship.md", "type: location\n", "\n[[Hold]]\n")
+        mv.find_map_of(v)[0].apply(None)
+        self.assertEqual(mv.find_map_of(v), [])
+
+
+class LocationRootTests(MapsRunMixin, unittest.TestCase):
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS if c.name == "location-root")
+        self.assertEqual((check.release, check.band, check.kind),
+                         ("1.14.0", 3, "bookkeeping"))
+        self.assertTrue(check.plain)
+
+    def vault_with_overview(self):
+        v = maps_vault(self)
+        note(v, "Campaign Overview.md", "type: campaign_overview\n")
+        return v
+
+    def test_location_root_set(self):
+        v = self.vault_with_overview()
+        note(v, "Places/Port.md", "type: location\nparent_location: \"\"\n")
+        note(v, "Places/Quay.md", "type: location\nname: Quay\n")
+        self.plan_then_apply(v, "location-root", "Places/Port.md")
+        self.assertEqual(read(v, "Places/Port.md"),
+                         "---\ntype: location\n"
+                         'parent_location: "[[Campaign Overview]]"\n---\n\n')
+        self.assertEqual(read(v, "Places/Quay.md"),
+                         "---\ntype: location\nname: Quay\n"
+                         'parent_location: "[[Campaign Overview]]"\n---\n\n')
+
+    def test_location_with_parent_untouched(self):
+        v = self.vault_with_overview()
+        note(v, "Port.md", 'type: location\nparent_location: "[[Coast]]"\n')
+        note(v, "Lost.md", 'type: location\nparent_location: "[[Nowhere]]"\n')
+        self.assertEqual(mv.find_location_root(v), [])
+
+    def test_overview_never_gets_a_parent(self):
+        v = self.vault_with_overview()
+        note(v, "Port.md", "type: location\n")
+        mv.find_location_root(v)[0].apply(None)
+        self.assertNotIn("parent_location", read(v, "Campaign Overview.md"))
+
+    def test_location_root_no_overview_needs_person(self):
+        v = maps_vault(self)
+        note(v, "Port.md", "type: location\n")
+        note(v, "Quay.md", "type: location\n")
+        (item,) = mv.find_location_root(v)
+        self.assertEqual((item.id, item.group), ("location-root", PERSON))
+        self.assertIsNone(item.apply)
+        self.assertEqual(read(v, "Port.md"), "---\ntype: location\n---\n\n")
+        self.assertIn("2 place", item.lines[0])
+
+    def test_no_overview_holds_the_stamp(self):
+        """PR A review 4: the release gate would never look again past the
+        stamp, so the person row holds it until there is an Overview."""
+        from vaultlib import read_stamp
+        v = maps_vault(self)
+        note(v, "Port.md", "type: location\n")
+        (item,) = mv.find_location_root(v)
+        self.assertTrue(item.holds_stamp)
+        self.run_migrate(v, "apply")
+        self.assertEqual(read_stamp(v), "1.13.7")
+        note(v, "Campaign Overview.md", "type: campaign_overview\n")
+        self.run_migrate(v, "apply")
+        self.assertEqual(read_stamp(v), "1.14.0")
+        self.assertIn('parent_location: "[[Campaign Overview]]"', read(v, "Port.md"))
+
+    def test_overview_picked_as_vaultlib_picks_it(self):
+        v = maps_vault(self)
+        note(v, "Zeta/Overview.md", "type: campaign_overview\n")
+        note(v, "Alpha/Main Overview.md", "type: campaign_overview\n")
+        note(v, "Archive/Old Overview.md", "type: campaign_overview\n")
+        note(v, "Port.md", "type: location\n")
+        mv.find_location_root(v)[0].apply(None)
+        self.assertIn('"[[Main Overview]]"', read(v, "Port.md"))
+
+    def test_rerun_is_noop(self):
+        v = self.vault_with_overview()
+        note(v, "Port.md", "type: location\n")
+        mv.find_location_root(v)[0].apply(None)
+        self.assertEqual(mv.find_location_root(v), [])
+
+
+@NEEDS_NODE
+class RunSheetMapSettingTests(MapsRunMixin, unittest.TestCase):
+    """`run-sheet-map-to-note`: the old `vault.run_sheet.map` setting becomes
+    a campaign map note (pair) in Documents."""
+
+    def map_vault(self, lines, overview=True, site=False):
+        vault = Path(tempfile.mkdtemp(prefix="mig-rsmap-")) / "Vault"
+        self.addCleanup(shutil.rmtree, vault.parent, ignore_errors=True)
+        (vault / "_meta").mkdir(parents=True)
+        (vault / "_meta" / "vault-config.yaml").write_text(
+            "version: 1\nvault:\n  system: coc-7e\n  run_sheet:\n"
+            "    row_damage_box: true\n    map:\n"
+            + "".join(f"      {line}\n" for line in lines), encoding="utf-8")
+        if overview:
+            note(vault, "Campaign Overview.md", "type: campaign_overview\n")
+        if site:
+            folder = vault.parent / "site"
+            folder.mkdir()
+            (folder / "vault.config.json").write_text("{}", encoding="utf-8")
+            with (vault / "_meta" / "vault-config.yaml").open("a") as f:
+                f.write(f"player_site:\n  publish: true\n  folder: {folder}\n")
+        return vault
+
+    def written(self, vault, key):
+        from vaultlib import settings_written
+        return settings_written(vault, f"vault.run_sheet.map.{key}")
+
+    def test_declared_for_1_14_0(self):
+        check = next(c for c in mv.VAULT_CHECKS
+                     if c.name == "run-sheet-map-to-note")
+        self.assertEqual((check.release, check.band, check.kind,
+                          check.asks_site),
+                         ("1.14.0", 4, "bookkeeping", True))
+        self.assertTrue(check.plain)
+
+    def test_setting_becomes_two_notes_and_is_removed(self):
+        v = self.map_vault(["players: _meta/tooling/x/p.html",
+                            "gm: _meta/tooling/x/g.html",
+                            "label: Star Map"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual((item.id, item.group), ("run-sheet-map-to-note", WILL))
+        item.apply(None)
+        self.assertEqual(read(v, "Documents/Star Map.md"),
+                         '---\ntype: document\ndoc_type: map\n'
+                         'canon_status: AUTHORITATIVE\n'
+                         'name: "Star Map"\nmap_of: "[[Campaign Overview]]"\n'
+                         'portrait: "_meta/tooling/x/p.html"\n---\n\n')
+        self.assertEqual(read(v, "Documents/Star Map (GM).md"),
+                         '---\ntype: document\ndoc_type: map\n'
+                         'canon_status: DRAFT\n'
+                         'name: "Star Map (GM)"\n'
+                         'player_version: "[[Star Map]]"\n'
+                         'keeper_overlay: false\n'
+                         'map_of: "[[Campaign Overview]]"\n'
+                         'portrait: "_meta/tooling/x/g.html"\n---\n\n')
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+        self.assertEqual(self.written(v, "label"), (None, "default"))
+        self.assertIn("row_damage_box",
+                      (v / "_meta" / "vault-config.yaml").read_text("utf-8"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_a_few_mistyped_documents_elsewhere_do_not_pick_the_folder(self):
+        # Seen on a real copy: three notes typed `document` in a lore folder
+        # outvoted a Documents folder whose notes are typed prop/reference.
+        v = self.map_vault(["players: maps/p.html", "label: Sky Chart"])
+        for i in range(3):
+            note(v, f"Lore/Odd {i}.md", "type: document\n")
+        note(v, "Documents/Letter.md", "type: prop\n")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertTrue((v / "Documents/Sky Chart.md").exists())
+        self.assertFalse((v / "Lore/Sky Chart.md").exists())
+
+    def test_maps_already_filed_pick_the_folder(self):
+        v = self.map_vault(["players: maps/p.html", "label: Sky Chart"])
+        note(v, "Documents/Maps/Old Map.md",
+             "type: document\ndoc_type: map\n")
+        note(v, "Documents/Letter.md", "type: document\n")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertTrue((v / "Documents/Maps/Sky Chart.md").exists())
+
+    def test_players_only_makes_one_note_named_map(self):
+        v = self.map_vault(["players: maps/p.html"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertEqual(sorted(p.name for p in (v / "Documents").iterdir()),
+                         ["Map.md"])
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+
+    def test_gm_path_same_as_players_makes_one_note(self):
+        v = self.map_vault(["players: maps/p.html", "gm: maps/p.html"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertEqual(sorted(p.name for p in (v / "Documents").iterdir()),
+                         ["Map.md"])
+        self.assertNotIn("player_version", read(v, "Documents/Map.md"))
+
+    def test_name_clash_needs_a_person(self):
+        v = self.map_vault(["players: maps/p.html", "label: Star Map"])
+        note(v, "Elsewhere/Star Map.md", "type: document\n")
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual((item.id, item.group), ("run-sheet-map-to-note", PERSON))
+        self.assertIsNone(item.apply)
+        self.assertTrue(item.holds_stamp)
+        self.assertFalse((v / "Documents" / "Star Map.md").exists())
+        self.assertEqual(self.written(v, "players")[1], "file")
+
+    def test_no_overview_needs_a_person_and_holds_the_stamp(self):
+        v = self.map_vault(["players: maps/p.html"], overview=False)
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(item.group, PERSON)
+        self.assertTrue(item.holds_stamp)
+        self.assertFalse((v / "Documents").exists())
+        self.assertEqual(self.written(v, "players")[1], "file")
+
+    def test_unreadable_setting_holds_the_stamp(self):
+        from vaultlib import SettingsUnavailable
+        v = self.map_vault(["players: maps/p.html"])
+        with mock.patch.object(mv, "settings_written",
+                               side_effect=SettingsUnavailable("timed out")):
+            (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(item.group, PERSON)
+        self.assertTrue(item.holds_stamp)
+
+    def test_a_root_file_is_written_as_a_vault_path(self):
+        # the old setting read a bare name from the vault's root; a map
+        # note's bare name is looked up in the pictures folder
+        v = self.map_vault(["players: world.html", "gm: world-gm.html"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertIn('portrait: "./world.html"', read(v, "Documents/Map.md"))
+        self.assertIn('portrait: "./world-gm.html"',
+                      read(v, "Documents/Map (GM).md"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_notes_carry_canon_status(self):
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertIn("canon_status: AUTHORITATIVE\n", read(v, "Documents/Map.md"))
+        self.assertIn("canon_status: DRAFT\n", read(v, "Documents/Map (GM).md"))
+
+    def test_halves_sharing_a_file_name_need_a_person(self):
+        # the map-page lookup is by file name: two files named alike open
+        # neither, so the setting stays until the GM renames one
+        v = self.map_vault(["players: player/world.html",
+                            "gm: keeper/world.html"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(item.group, PERSON)
+        self.assertTrue(item.holds_stamp)
+        self.assertIn("world.html", item.lines[0])
+        self.assertFalse((v / "Documents").exists())
+        self.assertEqual(self.written(v, "players")[1], "file")
+
+    def test_no_setting_no_items(self):
+        v = self.map_vault(["players: maps/p.html"])
+        (v / "_meta" / "vault-config.yaml").write_text(
+            "version: 1\nvault:\n  system: coc-7e\n", encoding="utf-8")
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_label_is_made_safe_for_a_file_name(self):
+        v = self.map_vault(["players: maps/p.html", "label: 'A/B: Map'"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertTrue((v / "Documents" / "A B  Map.md").is_file())
+
+    def test_publish_list_gets_the_player_half_only(self):
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html"],
+                           site=True)
+        (v / "_meta" / "publish-list.yaml").write_text(
+            "publishing: []\nexcluded: []\nneeds_decision: []\n",
+            encoding="utf-8")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        listing = read(v, "_meta/publish-list.yaml")
+        self.assertIn("Documents/Map.md", listing)
+        self.assertNotIn("Map (GM)", listing)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_publish_list_with_no_site_gets_the_player_half(self):
+        # The real publish tool, no site: the list is still written.
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html"])
+        (v / "_meta" / "publish-list.yaml").write_text(
+            "publishing: []\nexcluded: []\nneeds_decision: []\n",
+            encoding="utf-8")
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        listing = read(v, "_meta/publish-list.yaml")
+        self.assertIn("Documents/Map.md", listing)
+        self.assertNotIn("Map (GM)", listing)
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_no_publish_list_writes_none(self):
+        v = self.map_vault(["players: maps/p.html"])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertFalse((v / "_meta" / "publish-list.yaml").exists())
+
+    def test_unset_failure_tells_the_truth_and_a_rerun_finishes(self):
+        from vaultlib import SettingsUnavailable
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html",
+                            "label: Star Map"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "settings_unset",
+                               side_effect=SettingsUnavailable("locked")):
+            with self.assertRaises(mv.StepFailed) as caught:
+                item.apply(None)
+        self.assertNotIn("nothing was changed", str(caught.exception))
+        self.assertIn("run the update again", str(caught.exception))
+        self.assertTrue((v / "Documents" / "Star Map.md").is_file())
+        before = read(v, "Documents/Star Map.md")
+        # the re-run knows its own notes: no rename asked, only the setting goes
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+        self.assertFalse(again.holds_stamp)
+        again.apply(None)
+        self.assertEqual(read(v, "Documents/Star Map.md"), before)
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_a_rerun_keeps_its_notes_when_the_folder_choice_moves(self):
+        # The notes an earlier run made are found by name wherever they sit:
+        # a rerun after the folder rule would pick another folder (more maps
+        # filed elsewhere since) writes no second copy and rewrites nothing.
+        from vaultlib import SettingsUnavailable
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html",
+                            "label: Star Map"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "settings_unset",
+                               side_effect=SettingsUnavailable("locked")):
+            with self.assertRaises(mv.StepFailed):
+                item.apply(None)
+        for i in range(3):
+            note(v, f"Atlas/Map {i}.md", "type: document\ndoc_type: Map\n")
+        snap = {p: p.read_bytes() for p in v.rglob("*.md")}
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+        self.assertFalse(any(line.startswith("create") for line in again.lines))
+        again.apply(None)
+        self.assertEqual({p: p.read_bytes() for p in v.rglob("*.md")}, snap)
+        self.assertFalse((v / "Atlas" / "Star Map.md").exists())
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_a_same_named_note_of_another_map_still_needs_a_person(self):
+        v = self.map_vault(["players: maps/p.html", "label: Star Map"])
+        note(v, "Documents/Star Map.md", "type: document\ndoc_type: map\n"
+             "map_of: \"[[Campaign Overview]]\"\nportrait: other.html\n")
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(item.group, PERSON)
+
+    def test_failed_publish_list_keeps_the_setting(self):
+        v = self.map_vault(["players: maps/p.html"], site=True)
+        (v / "_meta" / "publish-list.yaml").write_text(
+            "publishing: []\nexcluded: []\nneeds_decision: []\n",
+            encoding="utf-8")
+        real = mv.ask_publish_tool
+        seen = []
+
+        def failing(vault, args, **kw):
+            if args[:2] == ["manifest", "apply"]:
+                seen.append(kw)
+                return mv.ToolAnswer(why="tool broke")
+            return real(vault, args, **kw)
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "ask_publish_tool", side_effect=failing):
+            with self.assertRaises(mv.StepFailed) as caught:
+                item.apply(None)
+        self.assertEqual(seen, [{"site_optional": True}])
+        self.assertIn("run the update again", str(caught.exception))
+        self.assertEqual(self.written(v, "players")[1], "file")
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+        again.apply(None)
+        self.assertIn("Documents/Map.md", read(v, "_meta/publish-list.yaml"))
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+
+    def test_blank_written_keys_are_removed_too(self):
+        v = self.map_vault(["players: maps/p.html", 'gm: ""'])
+        mv.find_run_sheet_map_setting(v)[0].apply(None)
+        self.assertEqual(self.written(v, "gm"), (None, "default"))
+        self.assertEqual(mv.find_run_sheet_map_setting(v), [])
+
+    def test_all_blank_setting_is_removed(self):
+        v = self.map_vault(['players: ""', 'label: ""'])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        item.apply(None)
+        self.assertEqual(self.written(v, "players"), (None, "default"))
+        self.assertEqual(self.written(v, "label"), (None, "default"))
+
+    def test_unreadable_publish_list_keeps_the_setting(self):
+        v = self.map_vault(["players: maps/p.html"], site=True)
+        (item,) = mv.find_run_sheet_map_setting(v)
+        with mock.patch.object(mv, "publish_list_sets",
+                               return_value=(None, mv.ToolAnswer(why="timed out"))):
+            with self.assertRaises(mv.StepFailed) as caught:
+                item.apply(None)
+        self.assertIn("run the update again", str(caught.exception))
+        self.assertEqual(self.written(v, "players")[1], "file")
+
+    def test_a_failed_note_write_leaves_no_skeleton(self):
+        v = self.map_vault(["players: maps/p.html", "gm: maps/g.html"])
+        (item,) = mv.find_run_sheet_map_setting(v)
+        real = mv.write_text_atomic
+        calls = []
+
+        def second_fails(path, text, *a, **kw):
+            calls.append(path)
+            if len(calls) == 2:
+                raise OSError("disk full")
+            return real(path, text, *a, **kw)
+        with mock.patch.object(mv, "write_text_atomic", side_effect=second_fails):
+            with self.assertRaises(OSError):
+                item.apply(None)
+        self.assertIn("portrait:", read(v, "Documents/Map.md"))
+        self.assertFalse((v / "Documents" / "Map (GM).md").exists())
+        (again,) = mv.find_run_sheet_map_setting(v)
+        self.assertEqual(again.group, WILL)
+
+    def test_notes_go_where_the_vault_files_its_documents(self):
+        v = self.map_vault(["players: maps/p.html"])
+        note(v, "Papers/Letter.md", "type: document\n")
+        note(v, "Papers/Deed.md", "type: document\n")
+        (item,) = mv.find_run_sheet_map_setting(v)
+        self.assertTrue(any("Papers/Map.md" in line for line in item.lines))
+        item.apply(None)
+        self.assertTrue((v / "Papers" / "Map.md").is_file())
+        self.assertFalse((v / "Documents").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
