@@ -1,3 +1,4 @@
+const { isCrew } = require('../crew');
 const { canonicalNfc, graphemes } = require('../unicode');
 const { escapeHtml, publishedSource } = require('../processor');
 const { wikilinkRe, parseWikilink } = require('../wikilink');
@@ -144,7 +145,7 @@ function getInitials(name) {
 
 function getPCs(pages) {
   return pages
-    .filter(p => p.frontmatter.type === 'pc')
+    .filter(p => p.frontmatter.type === 'pc' && !isCrew(p.frontmatter))
     .sort((a, b) => (a.title || '').localeCompare(b.title || ''));
 }
 

@@ -59,6 +59,16 @@ test('flush warns for a KV slug with no matching vault sheet', async () => {
   assert.equal(r.writes['/vault/NPCs/Gatekeeper.md'], undefined); // NPCs untouched
 });
 
+test('crew is not a PC: a live PC record never lands in a Blades crew note of the same name', async () => {
+  const { parseNote } = require('../lib/frontmatter');
+  const crew = parseNote(require('node:fs').readFileSync(require('node:path').join(__dirname, 'fixtures', 'fitd-vault', 'Characters', 'Crew', 'The Silk Lanterns.md'), 'utf8')).data;
+  const scan = () => pages().concat([{ sourcePath: '/vault/Crew/ghost.md', title: 'ghost', displayTitle: 'Ghost', frontmatter: crew }]);
+  const r = run({ scan });
+  assert.equal(await r.promise, 0);
+  assert.equal(r.writes['/vault/Crew/ghost.md'], undefined);
+  assert.ok(r.lines.some((l) => /ghost/.test(l) && /no matching vault sheet/.test(l)), r.lines.join('\n'));
+});
+
 test('flush skips, and says why, a PC whose system has no live sheet', async () => {
   const pf2Pages = () => [{ sourcePath: '/vault/PCs/Jane_Ashford.md', title: 'Jane_Ashford',
     displayTitle: 'Jane Ashford', frontmatter: { type: 'pc', system: 'pf2e' } }];

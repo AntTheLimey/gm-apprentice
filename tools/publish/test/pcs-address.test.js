@@ -30,7 +30,7 @@ function run(folderMap, notes, settings = {}) {
     build({ configPath, site: 'player' });
     build({ configPath, site: 'player', inMemory: true, onNoteFaults: (f) => { faults = f; } });
   } finally { console.log = real; console.warn = warn; }
-  return { warnings: warnings.filter((w) => /party page/.test(w)), rows: faults.filter((f) => f.code === 'PCS_ADDRESS') };
+  return { warnings: warnings.filter((w) => /party page/.test(w)), rows: faults.filter((f) => f.code === 'PCS_ADDRESS'), all: warnings };
 }
 
 test('PCs at characters/pcs: no warning and no row', () => {
@@ -57,6 +57,21 @@ test('a PCs folder sent elsewhere by a parent folder\'s entry: the fix adds an e
   assert.equal(rows.length, 1);
   assert.equal(rows[0].path, 'Characters/PCs');
   assert.equal(rows[0].fix, 'add "Characters/PCs": "characters/pcs" to player_site.folder_map (now "Characters" sends it to folk/PCs)');
+});
+
+test('crew is not a PC: a Blades crew at its own address is not missing from the party page', () => {
+  const crew = fs.readFileSync(path.join(__dirname, 'fixtures', 'fitd-vault', 'Characters', 'Crew', 'The Silk Lanterns.md'), 'utf8');
+  const { warnings, rows } = run({ PCs: 'characters/pcs', Crew: 'characters/crew' },
+    { 'PCs/Ada.md': pc('Ada'), 'Crew/The Silk Lanterns.md': crew });
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(rows, []);
+});
+
+test('crew is not a PC: a crew named like a PC shares no live key with it (a crew has its own record)', () => {
+  const crew = fs.readFileSync(path.join(__dirname, 'fixtures', 'fitd-vault', 'Characters', 'Crew', 'The Silk Lanterns.md'), 'utf8');
+  const { all } = run({ PCs: 'characters/pcs', Crew: 'characters/crew' },
+    { 'PCs/Ada.md': pc('Ada'), 'Crew/Ada.md': crew });
+  assert.deepEqual(all.filter((w) => /live key/.test(w)), []);
 });
 
 test('a PC out of play kept at another address is left alone', () => {

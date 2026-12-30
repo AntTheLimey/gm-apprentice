@@ -10,6 +10,7 @@
 // "No row" is told from "already so" by asking the writer once more with values that
 // would change any cell it can write: if none of them changes anything, the sheet has no
 // cell for that key. Every side effect is behind an injectable dep, as in flush-cli.
+const { isCrew } = require('./crew');
 const fs = require('fs');
 const path = require('path');
 const matter = require('gray-matter');
@@ -364,7 +365,7 @@ function findNote(deps) {
     ? { config: rawConfig, publishConfig: deps.publishConfig }
     : resolveConfig(rawConfig, vaultPath);
   const scan = deps.scan || function () { return scanVault(Object.assign({}, config, { vaultPath })); };
-  const pcs = scan().filter(p => p.frontmatter && p.frontmatter.type === 'pc');
+  const pcs = scan().filter(p => p.frontmatter && p.frontmatter.type === 'pc' && !isCrew(p.frontmatter));
   const page = findPc(pcs, deps.pc);
   if (!page) {
     throw new SheetSetError(`No PC named "${deps.pc}". PCs: ${pcs.map(displayNameOf).join(', ') || '(none in this vault)'}`);
@@ -387,7 +388,7 @@ async function runSheetSet(deps) {
     const found = findNote(deps);
     const raw = stdin !== undefined ? stdin : readFile(found.sourcePath);
     const frontmatter = found.page ? found.page.frontmatter : matter(raw).data;
-    if (!frontmatter || frontmatter.type !== 'pc') throw new SheetSetError(`${deps.file || found.title} is not a PC note (type: pc)`);
+    if (!frontmatter || frontmatter.type !== 'pc' || isCrew(frontmatter)) throw new SheetSetError(`${deps.file || found.title} is not a PC note (type: pc)`);
     const name = found.page ? found.title
       : String(frontmatter.name || '').trim() || found.title;
     const sys = writerFor(frontmatter, found.campaignSystem, raw);

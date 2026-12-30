@@ -153,6 +153,14 @@ test('--dry-run prints the same lines and writes nothing', async () => {
   assert.equal(r.text, BRANNOC);
 });
 
+test('crew is not a PC: sheet set refuses a Blades crew and does not list it', async () => {
+  const crewText = require('node:fs').readFileSync(require('node:path').join(__dirname, 'fixtures', 'fitd-vault', 'Characters', 'Crew', 'The Silk Lanterns.md'), 'utf8');
+  const r = await run(crewText, ['coin=4'], { name: 'The Silk Lanterns' });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /No PC named "The Silk Lanterns"\. PCs: \(none in this vault\)/);
+  assert.deepEqual(r.writes, []);
+});
+
 test('a PC not in the vault is refused, naming the PCs there', async () => {
   const r = await run(BRANNOC, ['hp=41'], { deps: { pc: 'Nobody' } });
   assert.equal(r.code, 1);

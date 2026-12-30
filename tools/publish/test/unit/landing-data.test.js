@@ -394,6 +394,16 @@ describe('getPCs', () => {
     assert.strictEqual(result[1].title, 'Zara');
   });
 
+  it('crew is not a PC: a Blades crew sheet is not on the team', () => {
+    const { parseNote } = require('../../lib/frontmatter');
+    const crew = parseNote(require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'fixtures', 'fitd-vault', 'Characters', 'Crew', 'The Silk Lanterns.md'), 'utf8')).data;
+    const pages = [
+      { title: 'The Silk Lanterns', frontmatter: crew },
+      { title: 'Nyra Vale', frontmatter: { type: 'pc', status: 'alive' } },
+    ];
+    assert.deepStrictEqual(getPCs(pages).map((p) => p.title), ['Nyra Vale']);
+  });
+
   it('returns empty array when no PCs exist', () => {
     const pages = [{ title: 'NPC', frontmatter: { type: 'npc' } }];
     assert.deepStrictEqual(getPCs(pages), []);

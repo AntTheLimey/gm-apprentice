@@ -778,6 +778,29 @@ class VaultQueryTests(unittest.TestCase):
         self.assertEqual(rels, ["Characters/Katherine Winslow.md",
                                 "Characters/Mara Voss.md"])
 
+    def test_crew_is_not_a_pc(self):
+        """A Blades crew note is `type: pc` with `sheet_kind: crew`: it has a
+        sheet, but it is no one at the table."""
+        crew = (ROOT / "tools/publish/test/fixtures/fitd-vault/Characters/Crew/"
+                "The Silk Lanterns.md").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as d:
+            vault = self.build(d)
+            write(vault, "Characters/Crew/The Silk Lanterns.md", crew)
+            rels = [rel for rel, _fm in vl.active_pcs(vault)]
+            names = vl.active_pc_names(vault)
+        self.assertEqual(rels, ["Characters/Katherine Winslow.md",
+                                "Characters/Mara Voss.md"])
+        self.assertNotIn("The Silk Lanterns", names)
+
+    def test_is_crew_only_for_sheet_kind_crew(self):
+        self.assertTrue(vl.is_crew({"type": "pc", "sheet_kind": "crew"}))
+        self.assertTrue(vl.is_crew({"type": "pc", "sheet_kind": " Crew "}))
+        for fm in ({"type": "pc"}, {"type": "pc", "sheet_kind": ""},
+                   {"type": "pc", "sheet_kind": "character"},
+                   {"type": "pc", "sheet_kind": ["crew"]}, {}):
+            with self.subTest(fm=fm):
+                self.assertFalse(vl.is_crew(fm))
+
     def test_active_pc_names(self):
         with tempfile.TemporaryDirectory() as d:
             names = vl.active_pc_names(self.build(d))

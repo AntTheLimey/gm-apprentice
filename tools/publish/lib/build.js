@@ -1,3 +1,4 @@
+const { isCrew } = require('./crew');
 const { scopeColorScheme, headScript, storageKey } = require('./color-mode');
 const { configureColorMode, configureLinkPreviews, configureConnections, configureCredit, configureExtraStylesheets, configureThemeHooks, EXTRA_CSS_DIR } = require('./templates/base');
 const { hasSheetStructure } = require('./templates/sheet-parse');
@@ -1498,7 +1499,7 @@ function buildSite(options) {
     const byKey = new Map();
     for (const page of pages) {
       const fm = page.sourceFrontmatter || page.frontmatter;
-      if (!fm || fm.type !== 'pc') continue;
+      if (!fm || fm.type !== 'pc' || isCrew(fm)) continue;   // a crew's live record is its own (crew:…)
       const key = pcLiveKey(fm, page.title);
       byKey.set(key, (byKey.get(key) || []).concat(vaultRelPathOf(page)));
     }
@@ -2307,7 +2308,8 @@ function buildSite(options) {
         }
         // Out-of-play PCs (retired, dead, missing…) keep their sheet page but stay
         // off the party page's Party Status board (#265).
-        if ((systemOut.liveData || systemOut.boardOnly) && !outOfPlay(page)) {
+        // A Blades crew is no one at the table: its sheet page stays, but it is not on the board.
+        if ((systemOut.liveData || systemOut.boardOnly) && !outOfPlay(page) && !isCrew(sourceFm)) {
           // Root-relative output path of the PC portrait, for the party-board
           // thumbnail. Resolved the same way portraitImg does (imageMap keyed
           // by bare basename → the scanner's relPath under images/).
@@ -2393,7 +2395,7 @@ function buildSite(options) {
   function partyThreads(dirPages) {
     const inPlay = dirPages
       .filter((p) => String((p.frontmatter || {}).type).trim().toLowerCase() === 'pc'
-        && !outOfPlay(p))
+        && !isCrew(p.sourceFrontmatter || p.frontmatter) && !outOfPlay(p))
       .sort((a, b) => String(a.displayTitle).localeCompare(String(b.displayTitle)));
     const names = (target, page) => {
       const found = resolveSiteLink(`[[${target}]]`, { linkMap, pages });
@@ -2765,7 +2767,7 @@ function buildSite(options) {
   if (!onlySheets) {
     const away = new Map();
     for (const p of pages) {
-      if (!isPcPage(p) || outOfPlay(p)) continue;
+      if (!isPcPage(p) || outOfPlay(p) || isCrew(p.sourceFrontmatter || p.frontmatter)) continue;
       if (p.outputPath.startsWith(`${PARTY_DIR}/`)) continue;
       const folder = path.posix.dirname(vaultRelPathOf(p));
       if (!away.has(folder)) away.set(folder, []);

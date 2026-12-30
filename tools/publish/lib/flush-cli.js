@@ -4,6 +4,7 @@
 // .md so the build-time fallback seed stays fresh past KV's 30-day TTL. Edits
 // vault source only — no rebuild/deploy. Every side effect is behind an
 // injectable dep so the runner is unit-testable without wrangler or real disk.
+const { isCrew } = require('./crew');
 const fs = require('fs');
 const path = require('path');
 const { scanVault, slugify, pcLiveKey } = require('./scanner');
@@ -143,7 +144,7 @@ async function runFlush(deps) {
   const scan = deps.scan || function () { return scanVault(Object.assign({}, config, { vaultPath: vaultPath })); };
   const bySlug = Object.create(null);
   for (const p of scan()) {
-    if (p.frontmatter && p.frontmatter.type === 'pc') bySlug[pcLiveKey(p.frontmatter, p.title)] = p;
+    if (p.frontmatter && p.frontmatter.type === 'pc' && !isCrew(p.frontmatter)) bySlug[pcLiveKey(p.frontmatter, p.title)] = p;
   }
 
   // Which saved record was last written into each PC's note, kept in the vault's bookkeeping file
