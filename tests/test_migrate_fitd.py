@@ -409,14 +409,17 @@ class ScoundrelTests(unittest.TestCase):
         run(v)
         self.assertEqual(read(v, PC), NEW_PC.replace("\n", "\r\n"))
 
-    def test_the_fixture_scoundrels_change_only_their_old_project_row(self):
+    def test_the_fixture_scoundrels_need_nothing_and_nyras_odd_row_is_reported(self):
         notes = {f"Characters/PCs/{n}.md": (FIXTURE / "Characters" / "PCs" / f"{n}.md").read_text(encoding="utf-8")
                  for n in ("Marta Greaves", "Nyra Vale", "Tobin Fell")}
         v = make_vault(self, notes)
-        run(v)
+        will, (person,) = run(v)
+        self.assertEqual(will, [])
         for rel, before in notes.items():
-            want = re.sub(r"\| /(\d+) \|", r"| \1 |", before)
-            self.assertEqual(read(v, rel), want, rel)
+            self.assertEqual(read(v, rel), before, rel)
+        (line,) = person.lines
+        self.assertTrue(line.startswith("Characters/PCs/Nyra Vale.md\t"), line)
+        self.assertIn("ongoing", line)
 
 
 class CrewTests(unittest.TestCase):

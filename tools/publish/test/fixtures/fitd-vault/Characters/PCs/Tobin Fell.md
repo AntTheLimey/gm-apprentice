@@ -120,7 +120,7 @@ createdSession: ""
 
 | Project | Clock | Progress |
 |---------|-------|----------|
-| Bind the Bellweather ghost | /6 | 2 |
+| Bind the Bellweather ghost | 6 | 2 |
 
 ## Stash & Coin
 

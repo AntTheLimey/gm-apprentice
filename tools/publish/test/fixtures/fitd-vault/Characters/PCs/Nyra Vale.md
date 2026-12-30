@@ -122,7 +122,7 @@ createdSession: ""
 
 | Project | Clock | Progress |
 |---------|-------|----------|
-| Map the bell tower's hidden stair | /8 | 3 |
+| Map the bell tower's hidden stair | 8 | 3 |
 | Learn the Old Tongue | ongoing | |
 
 ## Stash & Coin

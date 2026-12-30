@@ -124,7 +124,7 @@ createdSession: ""
 
 | Project | Clock | Progress |
 |---------|-------|----------|
-| | /8 | |
+| | 8 | |
 
 ## Stash & Coin
 
