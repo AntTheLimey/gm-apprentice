@@ -552,7 +552,7 @@ stays on its tab. An action table with no attribute name over it, a
 rating outside 0 to 4 and a stress value that is not `n / max` are
 shown as written.
 
-### The note shapes (1.15.0)
+### The note shapes (1.14.4)
 
 The templates write these shapes, and the `fitd-sheets` update step
 brings an older note to them, keeping what it cannot read as written

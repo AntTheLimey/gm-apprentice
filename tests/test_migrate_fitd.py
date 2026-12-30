@@ -1,4 +1,4 @@
-"""Update step `fitd-sheets` (1.15.0, #1064): Blades scoundrel and crew notes
+"""Update step `fitd-sheets` (1.14.4, #1064): Blades scoundrel and crew notes
 made from the older templates take the shapes the live sheets read. A PC
 gains its healing clock and attribute XP lines, and its Long-Term Projects
 read as size and filled; a crew is marked `sheet_kind: crew`, its claims,
@@ -353,10 +353,10 @@ def run(vault):
 
 
 class DeclaredTests(unittest.TestCase):
-    def test_the_check_is_declared_for_1_15_0(self):
+    def test_the_check_is_declared_for_1_14_4(self):
         (check,) = [c for c in mv.VAULT_CHECKS if c.name == "fitd-sheets"]
         self.assertEqual((check.release, check.band, check.kind),
-                         ("1.15.0", 3, "bookkeeping"))
+                         ("1.14.4", 3, "bookkeeping"))
         self.assertTrue(check.plain)
 
 
