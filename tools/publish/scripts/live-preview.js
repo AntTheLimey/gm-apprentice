@@ -62,10 +62,12 @@ function readBody(req) {
 const loadHandlers = async () => ({
   loadout: await import('../templates-scaffold/functions/api/loadout.js'),
   list: await import('../templates-scaffold/functions/api/loadout-list.js'),
+  crew: await import('../templates-scaffold/functions/api/crew.js'),
 });
 
-// `handlers` is a seam for tests; the real handlers are the default.
-async function createPreview({ configPath, handlers = loadHandlers }) {
+// `handlers` is a seam for tests; the real handlers are the default. `code`: a session code to open, as the
+// inbox would, so the Blades crew sheet (which needs one) can be changed in the preview.
+async function createPreview({ configPath, handlers = loadHandlers, code = null }) {
   const no = refusal(configPath);
   if (no) throw new Error(no);
   const resolved = path.resolve(configPath);
@@ -86,9 +88,10 @@ async function createPreview({ configPath, handlers = loadHandlers }) {
   };
   const kv = memoryKv();
   const env = { INBOX: kv };
-  let loadout, list;
+  if (code) await kv.put('config:code', String(code).trim().toUpperCase());
+  let loadout, list, crew;
   try {
-    ({ loadout, list } = await handlers());
+    ({ loadout, list, crew } = await handlers());
   } catch (e) {
     fs.rmSync(outputDir, { recursive: true, force: true });   // nothing else owns it yet
     throw e;
@@ -115,6 +118,8 @@ async function createPreview({ configPath, handlers = loadHandlers }) {
       if (url.pathname === '/api/loadout' && req.method === 'GET') return send(res, await loadout.onRequestGet({ request, env }));
       if (url.pathname === '/api/loadout' && req.method === 'PUT') return send(res, await loadout.onRequestPut({ request, env }));
       if (url.pathname === '/api/loadout-list' && req.method === 'GET') return send(res, await list.onRequestGet({ request, env }));
+      if (crew && url.pathname === '/api/crew' && req.method === 'GET') return send(res, await crew.onRequestGet({ request, env }));
+      if (crew && url.pathname === '/api/crew' && req.method === 'PUT') return send(res, await crew.onRequestPut({ request, env }));
       if ((url.pathname === '/__store' || url.pathname === '/__flush') && !tokenOk(req.headers['x-preview-token'])) return forbid();
       if (url.pathname === '/__store') {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -151,7 +156,7 @@ if (require.main === module) {
   const arg = name => { const i = process.argv.indexOf(name); return i === -1 ? null : process.argv[i + 1]; };
   const configPath = arg('--config') || './vault.config.json';
   const port = Number(arg('--port') || 8788);
-  createPreview({ configPath }).then(({ server, token }) => {
+  createPreview({ configPath, code: arg('--code') }).then(({ server, token }) => {
     for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => server.close(() => process.exit(0)));
     server.listen(port, '127.0.0.1', () => {
       console.log('Live preview at http://127.0.0.1:' + port + '/  (store in memory; nothing leaves this machine)');

@@ -31,7 +31,15 @@ describe('build integration: a Blades crew with gm-only fences in its sheet sect
   after(() => fs.rmSync(out.root, { recursive: true, force: true }));
 
   it('shows the crew sheet and the player text, never the fenced text', () => {
-    assert.ok(out.html.includes('<div class="bs v3 locked">'));
+    // live stats off: the sheet is saved in the browser, with no code bar (#1064 R12)
+    assert.ok(out.html.includes('<div class="bs v3">'));
+    assert.ok(!out.html.includes('codebar'));
+    // the live sheet's island carries the seed, so the fence check below covers it too
+    const island = JSON.parse(out.html.match(/<script type="application\/json" id="fitd-crew-data">([\s\S]*?)<\/script>/)[1]);
+    assert.equal(island.live, false);
+    assert.equal(island.key, 'crew:test:test-hero');
+    assert.equal(island.type, 'shadows');
+    assert.ok(island.seed.notes.includes('canal-house burglary.'));
     assert.ok(out.html.includes('<span>Name</span><span>Test Hero</span>'));
     assert.ok(out.html.includes('canal-house burglary.</textarea>'), 'the notes outside the fence are on the sheet');
     assert.ok(out.html.includes('the old bell tower over Lantern Row'), 'the claims\' Where column follows the sheet');

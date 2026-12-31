@@ -2,12 +2,12 @@
 // The Blades in the Dark crew sheet on a crew page (#1064 Task 5): the note read into the crew state
 // (crew-parse.js), drawn by the same module the browser redraws with (js/fitd-crew-sheet.js), so the
 // static page is the prototype's crew sheet showing the note, read-only until tonight's code.
-const crypto = require('node:crypto');
 const { splitWidened, withRowNotes } = require('../sheet-parse');
 const { blades } = require('./data');
 const { readCrew, isCrewConsumedTitle } = require('./crew-parse');
 const { leftHtml } = require('./parse');
 const { renderCrew, crewState } = require('../../../js/fitd-crew-sheet.js');
+const { crewSeed, seedHash, crewLiveData, crewIsland } = require('./crew-live-data');
 
 // One read of a note per page, as fitd/pc.js does for a scoundrel: the sheet and the page header share it.
 const reads = new WeakMap();
@@ -26,9 +26,11 @@ function readOnce(frontmatter, allSections, title) {
 function renderCrewSheet(frontmatter, allSections, meta) {
   const read = readOnce(frontmatter, allSections, (meta && meta.title) || '');
   if (!read.sheet) return null;
-  const html = renderCrew(crewState(read.model), blades(), { type: read.type });
+  // A site with no live backend saves the crew in the browser: no code bar (nothing to unlock).
+  const html = renderCrew(crewState(read.model), blades(), { type: read.type, preview: !!meta && meta.live === false });
   const left = read.left.length ? `<div class="fitd-left">\n${leftHtml(read.left)}\n</div>` : '';
-  return withRowNotes(`<div class="fitd-sheet">${html}${left}</div>`, read.notes);
+  const live = crewLiveData(read.model, read.type, meta);
+  return withRowNotes(`<div class="fitd-sheet">${html}${left}</div>`, read.notes) + (live ? '\n' + crewIsland(live) : '');
 }
 
 // What a crew page shows around the sheet (templates/pc.js): the crew type's name. Null without a sheet.
@@ -37,20 +39,5 @@ function crewPage(frontmatter, sections, title) {
   const read = readOnce(frontmatter, sections, title || '');
   return read.sheet ? { crewType: blades().crews[read.type].name } : null;
 }
-
-// The live part of the crew state: everything the sheet changes at the table, so not the name (the
-// note's title) and not what only one phone's view holds (tab, selected claim, an open Veteran picker).
-const NOT_SEEDED = ['name', 'tab', 'sel', 'vetOpen', 'vetSrc'];
-function crewSeed(model) {
-  const seed = JSON.parse(JSON.stringify(model));
-  for (const k of NOT_SEEDED) delete seed[k];
-  return seed;
-}
-
-// sha-256 hex of the seed as canonical JSON (keys sorted at every level), so key order never matters.
-const canonical = (v) => (Array.isArray(v) ? `[${v.map(canonical).join(',')}]`
-  : v && typeof v === 'object' ? `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`
-    : JSON.stringify(v));
-const seedHash = (seed) => crypto.createHash('sha256').update(canonical(seed)).digest('hex');
 
 module.exports = { renderCrewSheet, crewPage, crewSeed, seedHash, isCrewConsumedTitle };

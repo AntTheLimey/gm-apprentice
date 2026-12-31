@@ -23,4 +23,12 @@ function liveScriptHrefs(rootHref, system) {
   return [rootHref + 'js/live-state.js', rootHref + 'js/' + c.script];
 }
 
-module.exports = { clientFor, liveScriptHrefs };
+// A Blades crew page's sheet scripts (#1064), in load order: the Blades data (window.BLADES), the shared sheet parts,
+// the crew sheet's markup, then its live client. Loaded with live stats on or off: with no backend the crew sheet
+// is saved in the browser.
+const CREW_SCRIPTS = ['fitd-data.js', 'fitd-sheet.js', 'fitd-crew-sheet.js', 'fitd-crew.js'];
+function crewScriptHrefs(rootHref) {
+  return CREW_SCRIPTS.map((f) => rootHref + 'js/' + f);
+}
+
+module.exports = { clientFor, liveScriptHrefs, crewScriptHrefs, CREW_SCRIPTS };

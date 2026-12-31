@@ -6,7 +6,7 @@ const { baseShell, cssPath, rootPath, clientScripts, portraitImg, connectionsSec
 const { generateBreadcrumbs, renderBreadcrumbs } = require('../breadcrumbs');
 const { getInitials } = require('./landing-data');
 const { liveDataScript } = require('./gurps/live-data');
-const { liveScriptHrefs, clientFor } = require('./live-mount');
+const { liveScriptHrefs, clientFor, crewScriptHrefs } = require('./live-mount');
 const { getConsumedTitleMatcher, getSheetFamily } = require('./pc-registry');
 const { fitdPage } = require('./fitd/pc');
 const { backgroundParts, backgroundRest, splitTitle } = require('../pc-background');
@@ -732,6 +732,7 @@ ${tabScript(pageTabs(systemSpellsHtml, sheetsOff, !!bladesPage))}`;
       ...clientScripts(page.outputPath),
       ...(showInbox ? [rootPath(page.outputPath) + 'js/change-request.js'] : []),
       ...(liveOn ? liveScriptHrefs(rootPath(page.outputPath), publishConfig.system) : []),
+      ...(crewPage ? crewScriptHrefs(rootPath(page.outputPath)) : []),
       ...(tohitOn ? [rootPath(page.outputPath) + 'js/gurps-tohit.js'] : []),
     ],
   });

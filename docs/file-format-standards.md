@@ -570,6 +570,13 @@ row is also shown under the sheet. A cohort's Quality is not read (the
 crew's tier sets it). A note naming no crew type the tool knows has no
 sheet.
 
+The players change the crew sheet at the table (`js/fitd-crew.js`): with
+live stats on, every phone shares one record (`/api/crew`, KV key
+`crew:<campaign>:<crew page slug>`), changed only with tonight's session
+code; with live stats off, the sheet is saved in each browser. The page
+carries the note's crew state as the record's seed (`#fitd-crew-data`),
+so a hand edit of the note replaces the shared record on the next visit.
+
 ### The note shapes (1.14.4)
 
 The templates write these shapes, and the `fitd-sheets` update step

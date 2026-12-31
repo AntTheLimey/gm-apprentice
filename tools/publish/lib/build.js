@@ -34,6 +34,7 @@ const { clipValue, isDressed, skinsCss, fontFamiliesFor } = require('./skins');
 const { loadManifest } = require('./manifest');
 const { canonicalNfc } = require('./unicode');
 const { systemId } = require('./shared-lists');
+const { CREW_SCRIPTS } = require('./templates/live-mount');
 const { real, resolveGmFolder, gmFolderProblem, insideGitWorkTree, gmPage, writeMarker, ROBOTS_TXT } = require('./gm-site');
 const { publishView: sharedPublishView } = require('./published-view');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads, pcOwnThreads, newestFirst } = require('./shared-threads');
@@ -776,6 +777,17 @@ function buildSite(options) {
     const dest = path.join(outputDir, 'css/fitd-sheet.css');
     ensureDir(dest);
     if (writeOut(dest, scopeColorScheme(fs.readFileSync(path.join(__dirname, '../css/fitd-sheet.css'), 'utf8')))) console.log('  wrote css/fitd-sheet.css');
+  }
+
+  // A Blades site's sheet scripts read the Blades data from js/fitd-data.js (window.BLADES), written from the one
+  // data source (lib/templates/fitd/data). A sheets-only build writes the sheet pages, so it writes their scripts too
+  // (a full build copies every script in js/).
+  function writeFitdScripts() {
+    if (!(writes === 'all' || writes === 'sheets') || systemId(publishConfig.system) !== 'fitd') return;
+    const dest = path.join(outputDir, 'js', 'fitd-data.js');
+    ensureDir(dest);
+    if (writeOut(dest, require('./templates/fitd/data').browserScript())) console.log('  wrote js/fitd-data.js');
+    if (writes === 'sheets') for (const f of CREW_SCRIPTS) if (f !== 'fitd-data.js') copyOneJS(f);
   }
 
   // The GM site's own files: the band and mark styles, and a robots.txt that asks every crawler to stay out.
@@ -2006,6 +2018,7 @@ function buildSite(options) {
   configureCredit(!gm && publishConfig.credit === true && (writes !== 'sheets' || siteCssHasCredit()));
   copyCSS();
   copyFitdSheetCSS();
+  writeFitdScripts();
   writeGmFiles();
   copyJS();
   copyGenreCSS();
