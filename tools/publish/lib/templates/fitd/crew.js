@@ -8,6 +8,7 @@ const { readCrew, isCrewConsumedTitle } = require('./crew-parse');
 const { leftHtml } = require('./parse');
 const { renderCrew, crewState } = require('../../../js/fitd-crew-sheet.js');
 const { crewSeed, seedHash, crewLiveData, crewIsland } = require('./crew-live-data');
+const { crewInfo } = require('./live-data');
 
 // One read of a note per page, as fitd/pc.js does for a scoundrel: the sheet and the page header share it.
 const reads = new WeakMap();
@@ -40,4 +41,12 @@ function crewPage(frontmatter, sections, title) {
   return read.sheet ? { crewType: blades().crews[read.type].name } : null;
 }
 
-module.exports = { renderCrewSheet, crewPage, crewSeed, seedHash, isCrewConsumedTitle };
+// The crew as its scoundrels' pages know it (fitd/live-data.js crewInfo), from the same read the crew page makes,
+// so the key and note hash are the crew page's own. Null without a sheet or without a campaign. `meta` is the crew
+// page's (the build's: its title, campaign id and live key).
+function crewInfoOf(frontmatter, allSections, meta) {
+  const read = readOnce(frontmatter, allSections, (meta && meta.title) || '');
+  return read.sheet ? crewInfo(read.model, read.type, meta) : null;
+}
+
+module.exports = { renderCrewSheet, crewPage, crewInfoOf, crewSeed, seedHash, isCrewConsumedTitle };

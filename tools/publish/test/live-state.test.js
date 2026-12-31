@@ -87,3 +87,20 @@ test('hydrate is skipped once a local save has happened', async () => {
   await tick(); await tick();
   assert.equal(got, 'untouched');
 });
+
+test('fetch: false keeps the state in this browser only: save writes localStorage, nothing is sent or read (no backend)', async () => {
+  const s = fakeStorage({ 'loadout:device': 'dX' });
+  const real = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = () => { calls++; return Promise.resolve({ json: () => Promise.resolve({ state: { hp: 9 } }) }); };
+  try {
+    const store = ls.createStore({ campaignId: 'c', pcSlug: 'p', storage: s, fetch: false });
+    store.save({ hp: 3 });
+    let got = null;
+    store.hydrate((st) => { got = st; });
+    await tick(); await tick();
+    assert.deepEqual(JSON.parse(s.getItem(store.key)), { hp: 3 });
+    assert.equal(calls, 0);
+    assert.equal(got, null);
+  } finally { globalThis.fetch = real; }
+});

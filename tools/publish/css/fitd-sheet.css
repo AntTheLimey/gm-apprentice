@@ -69,6 +69,8 @@
 .bs .clock { width: 58px; height: 58px; flex: none; }
 .bs .seg { fill: color-mix(in srgb, var(--line) 40%, transparent); stroke: var(--bg-card); stroke-width: 3; cursor: pointer; }
 .bs .seg.on { fill: var(--dot); }
+/* Vigorous: a healing segment filled for good, which a tap cannot clear */
+.bs .seg.fixed { cursor: default; }
 .bs .proj { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
 
 /* Notes from the sheet: it says, the player decides */

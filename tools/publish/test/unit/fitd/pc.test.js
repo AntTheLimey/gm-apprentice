@@ -52,7 +52,7 @@ describe('the scoundrel sheet, Marta Greaves', () => {
 
   it('harm with the healing clock', () => {
     const b = block(html, 'harm');
-    assert.ok(b.includes('<input class="w" data-h="3-0" value="" aria-label="Harm level 3">'));
+    assert.ok(b.includes('<input class="w" data-h="3-0" value="" maxlength="200" aria-label="Harm level 3">'));
     assert.strictEqual(count(b, /<path class="seg" data-k="healing"/g), 4);
     assert.ok(b.includes('Healing 0/4'));
   });
@@ -129,7 +129,7 @@ describe('the scoundrel sheet, Marta Greaves', () => {
 
   it('who: alias, crew, look, heritage, background, vice', () => {
     const b = block(html, 'who');
-    assert.ok(b.includes('data-f="alias" aria-label="Alias" placeholder="">Hob</textarea>'));
+    assert.ok(b.includes('data-f="alias" maxlength="200" aria-label="Alias" placeholder="">Hob</textarea>'));
     assert.ok(b.includes('<span>Crew</span><span>The Silk Lanterns</span>'));
     assert.ok(b.includes('>Broad, close-cropped grey hair, a coat with the regimental buttons cut off.</textarea>'));
     assert.ok(b.includes('class="on" data-k="heritage" data-v="Skovlan" aria-pressed="true"'));
@@ -147,7 +147,7 @@ describe('the scoundrel sheet, Marta Greaves', () => {
   });
 
   it('notes, empty when the note holds only the template line', () => {
-    assert.ok(block(html, 'notes').includes('<textarea class="lined" data-f="notes" aria-label="Notes"></textarea>'));
+    assert.ok(block(html, 'notes').includes('<textarea class="lined" data-f="notes" maxlength="20000" aria-label="Notes"></textarea>'));
   });
 
   it('nothing under the sheet: the note is all read', () => {
@@ -168,7 +168,7 @@ describe('the other fixture scoundrels', () => {
     const html = sheetOf('PCs/Tobin Fell');
     assert.ok(html.includes('<b class="warn">2: Spirit-burned hand</b>'));
     const b = block(html, 'harm');
-    assert.ok(b.includes('value="Spirit-burned hand" aria-label="Harm level 2, first"'));
+    assert.ok(b.includes('value="Spirit-burned hand" maxlength="200" aria-label="Harm level 2, first"'));
     assert.strictEqual(count(b, /<path class="seg on" data-k="healing"/g), 2);
   });
 });

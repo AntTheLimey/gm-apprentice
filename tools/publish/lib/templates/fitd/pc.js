@@ -7,7 +7,8 @@ const { isCrew } = require('../../crew');
 const { blades } = require('./data');
 const { readPc, leftHtml, isFitDConsumedTitle } = require('./parse');
 const { renderCrewSheet, crewPage, isCrewConsumedTitle } = require('./crew');
-const { renderPc, pcState, noCrewEffects } = require('../../../js/fitd-sheet.js');
+const { pcLiveData, pcIsland, crewFor } = require('./live-data');
+const { renderPc, pcState, effectsFor } = require('../../../js/fitd-sheet.js');
 
 // One read of a note per page: the build hands the renderer and the page template the same sections array, so the
 // page's header (fitdPage) reuses the sheet's read. Held only as long as the array is.
@@ -23,14 +24,19 @@ function readOnce(frontmatter, allSections) {
 
 // The sheet's HTML, or null when the note has nothing a sheet is made from. What the sheet cannot
 // place follows it as written; a cell beyond a table's header is listed in "Notes on rows".
-// `meta` is the build's (a crew's sheet takes its name from meta.title).
+// `meta` is the build's (a crew's sheet takes its name from meta.title; meta.fitdCrews: the campaign's crews,
+// crew.js crewInfoOf). A scoundrel's sheet draws what its crew and its own abilities change (effectsFor), and is
+// followed by the live sheet's island when the build gave a campaign and live key.
 function renderFitDSheet(frontmatter, allSections, meta) {
   if (isCrew(frontmatter)) return renderCrewSheet(frontmatter, allSections, meta);
   const read = readOnce(frontmatter, allSections);
   if (!read.sheet) return null;
-  const html = renderPc(pcState(read.model), blades(), { effects: noCrewEffects(read.crew), playbookName: read.playbookName });
+  const B = blades(), state = pcState(read.model);
+  const crew = meta ? crewFor(meta.fitdCrews, read.crew) : null;
+  const html = renderPc(state, B, { effects: effectsFor(B, state, crew, read.crew), playbookName: read.playbookName });
   const left = read.left.length ? `<div class="fitd-left">\n${leftHtml(read.left)}\n</div>` : '';
-  return withRowNotes(`<div class="fitd-sheet">${html}${left}</div>`, read.notes);
+  const live = pcLiveData(read, meta, crew);
+  return withRowNotes(`<div class="fitd-sheet">${html}${left}</div>`, read.notes) + (live ? '\n' + pcIsland(live) : '');
 }
 
 // The sections a note's sheet takes over, for pc.js: the scoundrel sheet's, or the crew sheet's.

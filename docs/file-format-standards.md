@@ -577,6 +577,16 @@ code; with live stats off, the sheet is saved in each browser. The page
 carries the note's crew state as the record's seed (`#fitd-crew-data`),
 so a hand edit of the note replaces the shared record on the next visit.
 
+A player changes their own scoundrel sheet at the table (`js/fitd-live.js`),
+advances included. It saves through the PC store every system's live sheet
+uses (`/api/loadout`, then the browser, then the note; with live stats off,
+the browser only). The note's state rides in `#fitd-live-data`. The sheet
+also reads its crew's record, never writing it: the crew's full Mastery
+opens the fourth dot and a full stress or trauma upgrade adds a box. A
+scoundrel's own Mule (loads 5/7/8), Survivor (a stress box) and Vigorous
+(a healing segment filled for good) count too, taken directly or through
+Veteran. Load and the items in use are tonight's only.
+
 ### The note shapes (1.14.4)
 
 The templates write these shapes, and the `fitd-sheets` update step

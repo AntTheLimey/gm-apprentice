@@ -6,7 +6,7 @@ const { baseShell, cssPath, rootPath, clientScripts, portraitImg, connectionsSec
 const { generateBreadcrumbs, renderBreadcrumbs } = require('../breadcrumbs');
 const { getInitials } = require('./landing-data');
 const { liveDataScript } = require('./gurps/live-data');
-const { liveScriptHrefs, clientFor, crewScriptHrefs } = require('./live-mount');
+const { liveScriptHrefs, clientFor, crewScriptHrefs, pcScriptHrefs } = require('./live-mount');
 const { getConsumedTitleMatcher, getSheetFamily } = require('./pc-registry');
 const { fitdPage } = require('./fitd/pc');
 const { backgroundParts, backgroundRest, splitTitle } = require('../pc-background');
@@ -404,6 +404,9 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
 
   // A crew's page heads with its crew type alone, as the prototype has it.
   const crewPage = !!(bladesPage && bladesPage.crewType);
+  // A scoundrel's page loads its live sheet with live stats on or off (with no backend it saves in the browser),
+  // in place of the system's live scripts.
+  const scoundrelPage = !!bladesPage && !crewPage;
   const metaHtml = crewPage
     ? `<span><span class="label">Crew</span> ${escapeHtml(bladesPage.crewType)}</span>`
     : `${aliasSpan}<span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
@@ -731,8 +734,9 @@ ${tabScript(pageTabs(systemSpellsHtml, sheetsOff, !!bladesPage))}`;
     scripts: [
       ...clientScripts(page.outputPath),
       ...(showInbox ? [rootPath(page.outputPath) + 'js/change-request.js'] : []),
-      ...(liveOn ? liveScriptHrefs(rootPath(page.outputPath), publishConfig.system) : []),
+      ...(liveOn && !scoundrelPage ? liveScriptHrefs(rootPath(page.outputPath), publishConfig.system) : []),
       ...(crewPage ? crewScriptHrefs(rootPath(page.outputPath)) : []),
+      ...(scoundrelPage ? pcScriptHrefs(rootPath(page.outputPath)) : []),
       ...(tohitOn ? [rootPath(page.outputPath) + 'js/gurps-tohit.js'] : []),
     ],
   });

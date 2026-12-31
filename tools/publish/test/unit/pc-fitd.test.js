@@ -118,7 +118,7 @@ describe('renderFitDSheet from the real template body', () => {
 
   it('shows harm, armor uses and XP', () => {
     const html = render(cutterBody());
-    assert.ok(html.includes('<input data-h="2-0" value="Cracked ribs" aria-label="Harm level 2, first">'));
+    assert.ok(html.includes('<input data-h="2-0" value="Cracked ribs" maxlength="200" aria-label="Harm level 2, first">'));
     // Used in the note; locked until carried tonight, as on the prototype
     assert.match(vitals(html), /class="abox on lock" data-k="armor-heavy"/);
     assert.match(vitals(html), /class="abox lock" data-k="armor-armor"/);

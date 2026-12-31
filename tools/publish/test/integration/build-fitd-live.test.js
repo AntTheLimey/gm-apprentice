@@ -75,7 +75,7 @@ const islandOf = (html) => JSON.parse(html.match(/<script type="application\/jso
 const tapOf = (cur, i) => (i === cur - 1 ? i : i + 1);
 
 describe('a sheets-only build of a Blades site', () => {
-  it('writes the crew page\'s scripts and the Blades data with the sheet pages', () => {
+  it('writes the crew and scoundrel pages\' scripts and the Blades data with the sheet pages', () => {
     const s = site(true);
     try {
       const js = path.join(s.docs, 'js');
@@ -83,7 +83,7 @@ describe('a sheets-only build of a Blades site', () => {
       const log = console.log; const warn = console.warn;
       console.log = () => {}; console.warn = () => {};
       try { build({ configPath: path.join(s.work, 'config.json'), assumeKv: true, only: 'sheets' }); } finally { console.log = log; console.warn = warn; }
-      for (const f of ['fitd-data.js', 'fitd-sheet.js', 'fitd-crew-sheet.js', 'fitd-crew.js']) assert.ok(fs.existsSync(path.join(js, f)), f);
+      for (const f of ['fitd-data.js', 'fitd-sheet.js', 'fitd-crew-sheet.js', 'fitd-client.js', 'fitd-crew.js', 'live-state.js', 'fitd-live.js']) assert.ok(fs.existsSync(path.join(js, f)), f);
     } finally { fs.rmSync(s.work, { recursive: true, force: true }); }
   });
 });
@@ -431,6 +431,197 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
         await page.waitFor(`document.querySelector(".vitals b").textContent === "${tapOf(3, 5)}/9"`, 3000);
         await page.reload();
         await page.waitFor(`document.querySelector(".vitals b").textContent === "${tapOf(3, 5)}/9"`, 5000);
+        assert.equal(local.requests.length, 0);
+      });
+    } finally { local.server.close(); }
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ the scoundrel sheet
+// The scoundrel sheet, live (#1064 Task 8): the player taps everything on their own sheet and it saves through the PC
+// store (/api/loadout, answered here by the site's own function over the same store in memory); the crew's Mastery
+// and upgrades come from the crew record, read on the crew sheet's 20 s rhythm. With no live backend the sheet saves
+// in this browser.
+async function servePc(docs) {
+  const api = await serve(docs);
+  const loadoutFn = await import('../../templates-scaffold/functions/api/loadout.js');
+  const crewHandler = api.server.listeners('request')[0];
+  api.server.removeAllListeners('request');
+  api.server.on('request', async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname !== '/api/loadout') return crewHandler(req, res);
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const raw = Buffer.concat(chunks);
+    const request = new Request(url, { method: req.method, headers: { 'content-type': 'application/json' }, body: raw.length ? raw : undefined });
+    const env = { INBOX: api.kv };
+    const response = req.method === 'PUT' ? await loadoutFn.onRequestPut({ request, env }) : await loadoutFn.onRequestGet({ request, env });
+    api.requests.push({ method: req.method, path: '/api/loadout', url: url.search, body: raw.length ? JSON.parse(raw) : null, status: response.status });
+    res.writeHead(response.status, { 'content-type': 'application/json' });
+    res.end(Buffer.from(await response.arrayBuffer()));
+  });
+  api.loadoutPuts = () => api.requests.filter((q) => q.path === '/api/loadout' && q.method === 'PUT');
+  return api;
+}
+const PC = (slug) => `/characters/pcs/${slug}.html`;
+const pcIslandOf = (html) => JSON.parse(html.match(/<script type="application\/json" id="fitd-live-data">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<'));
+
+describe('the Blades scoundrel sheet, live in a browser', { skip: browserSkip() }, () => {
+  let on, off, api;
+  before(async () => {
+    on = site(true); off = site(false);
+    api = await servePc(on.docs);
+  });
+  after(() => {
+    if (api) api.server.close();
+    for (const s of [on, off]) if (s) fs.rmSync(s.work, { recursive: true, force: true, maxRetries: 3 });
+  });
+  const reset = async () => { api.store.clear(); api.requests.length = 0; await api.kv.put('config:code', CODE); };
+  const press = async (page, sel) => {
+    await page.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ behavior: 'instant', block: 'center' })`);
+    const r = await page.click(sel);
+    assert.ok(r.inView && r.hit, `click ${sel}: ${JSON.stringify(r)}`);
+  };
+  const openPc = async (page, slug, base = api.base) => {
+    await page.goto(base + PC(slug));
+    await page.waitFor('!!window.BladesLive && !!document.querySelector(".fitd-sheet > .bs") && document.documentElement.classList.contains("fitd-live-active")', 10000);
+  };
+  const lastBlob = () => { const p = api.loadoutPuts(); return p.length ? p[p.length - 1].body.state : null; };
+  const waitBlob = async (test, what) => {
+    const t0 = Date.now();
+    while (!(lastBlob() && test(lastBlob()))) {
+      if (Date.now() - t0 > 8000) throw new Error(`waited for a saved ${what}; last ${JSON.stringify(lastBlob())}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+
+  it('the build: a scoundrel page carries its island and loads the store, the data, the sheet, the shared client and the live sheet, once each, in order', () => {
+    for (const s of [on, off]) {
+      const html = fs.readFileSync(path.join(s.docs, PC('marta-greaves')), 'utf8');
+      const island = pcIslandOf(html);
+      assert.equal(island.live, s === on);
+      assert.equal(island.crew.key, 'crew:silkshore-debts:the-silk-lanterns');
+      const at = (f) => html.indexOf(`js/${f}"`);
+      const order = ['live-state.js', 'fitd-data.js', 'fitd-sheet.js', 'fitd-client.js', 'fitd-live.js'];
+      for (let i = 1; i < order.length; i++) assert.ok(at(order[i - 1]) > 0 && at(order[i - 1]) < at(order[i]), order[i]);
+      for (const f of order) assert.equal(html.split(`js/${f}"`).length, 2, `${f} once`);
+    }
+  });
+
+  it('stress to the top shows the trauma prompt and forces nothing; a trauma then clears stress, with undo; KV holds it', async () => {
+    await reset();
+    await withPage({ width: 1300, height: 900 }, async (page) => {
+      await openPc(page, 'marta-greaves');
+      assert.equal(await page.evaluate('document.querySelector(".v-stress b").textContent'), '2/9');
+      await press(page, '.bs [data-k="stress"][data-i="8"]');
+      await page.waitFor('document.querySelector(".v-stress b").textContent === "9/9"', 3000);
+      assert.match(await page.evaluate('document.querySelector(".v-pick").textContent'), /Stress is full\. Pick a trauma and stress clears, or carry on and sort it later\./);
+      assert.equal(await page.evaluate('document.querySelectorAll(".tnames button").length'), 8);
+      await waitBlob((b) => b.stress === 9, 'stress of 9');
+      assert.deepEqual(lastBlob().trauma, ['Cold']);
+      assert.equal(lastBlob().v, 1);
+      await page.sleep(500);
+      assert.equal(await page.evaluate('document.querySelector(".v-trauma b").textContent'), '1/4');
+      // a trauma taken: stress clears, the toast offers undo
+      await press(page, '.bs .tnames [data-v="Haunted"]');
+      await page.waitFor('document.querySelector(".v-stress b").textContent === "0/9"', 3000);
+      assert.match(await page.evaluate('document.querySelector(".bs-toast").textContent'), /Haunted: trauma taken, stress cleared/);
+      await waitBlob((b) => b.stress === 0 && b.trauma.includes('Haunted'), 'trauma');
+      await press(page, '.bs-toast button');
+      await page.waitFor('document.querySelector(".v-stress b").textContent === "9/9" && document.querySelector(".v-trauma b").textContent === "1/4"', 3000);
+      await waitBlob((b) => b.stress === 9 && !b.trauma.includes('Haunted'), 'undo');
+      // this browser's copy gone (the device id kept: it is the player's key), the sheet reads back from KV
+      await page.evaluate('Object.keys(localStorage).filter(k => k.startsWith("loadout:silkshore-debts:")).forEach(k => localStorage.removeItem(k))');
+      await page.reload();
+      await page.waitFor('!!window.BladesLive && document.querySelector(".v-stress b").textContent === "9/9"', 8000);
+    });
+  });
+
+  it('Mule taken through Veteran shows loads of 5, 7 and 8', async () => {
+    await reset();
+    await withPage({ width: 1300, height: 900 }, async (page) => {
+      await openPc(page, 'tobin-fell');
+      assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".bs .load [data-act=load]")].map(b => b.textContent)'), ['3 light', '5 normal', '6 heavy']);
+      await press(page, '.bs [data-k="ab"][data-v="Veteran"][data-i="0"]');
+      await page.waitFor('!!document.querySelector(".vetpick")', 3000);
+      await press(page, '.bs [data-act="vet-src"][data-v="cutter"]');
+      await press(page, '.bs .vetopt[data-name="Mule"]');
+      await page.waitFor('/Mule \\(Cutter\\): taken as Veteran/.test(document.querySelector(".bs-toast").textContent)', 3000);
+      assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".bs .load [data-act=load]")].map(b => b.textContent)'), ['5 light', '7 normal', '8 heavy']);
+      await press(page, '.bs [data-act="load"][data-v="normal"]');
+      await page.waitFor('document.querySelector(".v-load button").textContent === "0/7"', 3000);
+      await waitBlob((b) => b.load === 'normal' && b.veteran[0] && b.veteran[0].name === 'Mule', 'Mule and load');
+      assert.ok(!('vetOpen' in lastBlob()) && !('tab' in lastBlob()));
+    });
+  });
+
+  it('Vigorous shows one healing segment filled, which a tap cannot clear; the clock fills at three more', async () => {
+    await reset();
+    await withPage({ width: 1300, height: 900 }, async (page) => {
+      await openPc(page, 'nyra-vale');
+      await press(page, '.bs [data-k="ab"][data-v="Veteran"][data-i="0"]');
+      await page.waitFor('!!document.querySelector(".vetpick")', 3000);
+      await press(page, '.bs [data-act="vet-src"][data-v="cutter"]');
+      await press(page, '.bs .vetopt[data-name="Vigorous"]');
+      const segs = '[...document.querySelectorAll(".bs [data-k=healing]")].map(p => p.getAttribute("class")).join("|")';
+      await page.waitFor(`${segs} === "seg on fixed|seg|seg|seg"`, 3000);
+      assert.match(await page.evaluate('document.querySelector("[data-a=harm] .side").textContent'), /Healing 1\/4/);
+      await press(page, '.bs [data-k="healing"][data-i="0"]');
+      await page.sleep(300);
+      assert.equal(await page.evaluate(segs), 'seg on fixed|seg|seg|seg');
+      await press(page, '.bs [data-k="healing"][data-i="1"]');
+      await press(page, '.bs [data-k="healing"][data-i="2"]');
+      assert.ok(!(await page.evaluate('/Healing clock full/.test(document.querySelector("[data-a=harm]").textContent)')));
+      await press(page, '.bs [data-k="healing"][data-i="3"]');
+      await page.waitFor('/Healing clock full/.test(document.querySelector("[data-a=harm]").textContent)', 3000);
+      await waitBlob((b) => b.healing === 3, 'healing of 3');
+      // the harm drops a level and the clock clears, to its one fixed segment
+      await press(page, '.bs [data-act="heal"]');
+      await page.waitFor(`${segs} === "seg on fixed|seg|seg|seg"`, 3000);
+      await waitBlob((b) => b.healing === 0, 'healing cleared');
+    });
+  });
+
+  it('the crew\'s Mastery, filled on the crew sheet in another tab, opens the fourth dot within a poll', async () => {
+    await reset();
+    await withPage({ width: 1300, height: 900 }, async (crewTab) => {
+      await crewTab.goto(api.base + PAGE);
+      await crewTab.waitFor('!!window.BladesCrewLive && !!document.querySelector(".fitd-sheet > .bs")', 10000);
+      await press(crewTab, '#bs-code');
+      await crewTab.type('abcd');
+      await press(crewTab, '[data-act="unlock"]');
+      await crewTab.waitFor('/Unlocked on this phone/.test(document.querySelector(".codebar").textContent)', 5000);
+      const pc = await crewTab.newTab(api.base + PC('marta-greaves'));
+      await pc.waitFor('!!window.BladesLive && document.documentElement.classList.contains("fitd-live-active")', 10000);
+      assert.equal(await pc.evaluate('document.querySelectorAll(".bs .dot.lock").length'), 12);
+      assert.match(await pc.evaluate('document.querySelector(".bs [data-k=dot]").parentElement.parentElement.parentElement.textContent'), /The fourth dot opens with the crew's Mastery\./);
+      // tapping a locked fourth dot says why, and changes nothing
+      await press(pc, '.bs [data-k="dot"][data-v="hunt"][data-i="3"]');
+      await pc.waitFor('/The fourth dot needs the crew\'s Mastery upgrade/.test(document.querySelector(".bs-toast").textContent)', 3000);
+      for (let i = 0; i < 4; i++) await press(crewTab, `.bs [data-k="mastery"][data-i="${i}"]`);
+      const t0 = Date.now();
+      await pc.waitFor('document.querySelectorAll(".bs .dot.lock").length === 0', 30000);
+      assert.ok(Date.now() - t0 < 25000);
+      assert.match(await pc.evaluate('document.querySelector("[data-a=actions]").textContent'), /Mastery: the fourth dot is open\./);
+      // the PC page never wrote the crew
+      assert.ok(api.requests.filter((q) => q.method === 'PUT' && q.path !== '/api/loadout').every((q) => q.body.key === 'crew:silkshore-debts:the-silk-lanterns'));
+      assert.equal(api.loadoutPuts().filter((q) => 'mastery' in q.body.state).length, 0);
+    });
+  });
+
+  it('with no live backend the sheet saves in this browser: kept across a reload, nothing sent', async () => {
+    const local = await servePc(off.docs);
+    try {
+      await withPage({ width: 1300, height: 900 }, async (page) => {
+        await openPc(page, 'marta-greaves', local.base);
+        await press(page, '.bs [data-k="coin"][data-i="0"]');
+        await page.waitFor('document.querySelector(".bs [data-k=coin][data-i=\\"1\\"]").classList.contains("on") === false', 3000);
+        const kept = await page.evaluate('(() => { const k = Object.keys(localStorage).find(k => k.startsWith("loadout:silkshore-debts:marta-greaves:")); return k && JSON.parse(localStorage.getItem(k)); })()');
+        assert.ok(kept, 'a loadout key in localStorage');
+        assert.equal(kept.coin, 1);
+        assert.equal(kept.v, 1);
+        await page.reload();
+        await page.waitFor('!!window.BladesLive && document.querySelectorAll(".bs [data-k=coin].on").length === 1', 5000);
         assert.equal(local.requests.length, 0);
       });
     } finally { local.server.close(); }

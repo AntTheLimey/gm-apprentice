@@ -13,9 +13,13 @@
    Edits need tonight's session code (localStorage `cr:code`, shared with the change-request widget, 72 h).
    With no live backend the sheet is saved in this browser only, with no code bar.
    The island `#fitd-crew-data` holds { key, note, seed, name, type, live }. Pure parts are exported for
-   Node tests; the page part runs only in a browser. */
+   Node tests; the page part runs only in a browser. What the scoundrel sheet shares with it (cleaning, toast,
+   redraw, Veteran taps) is js/fitd-client.js's, loaded first. */
 (function (root) {
   'use strict';
+
+  const Cl = typeof module !== 'undefined' && module.exports ? require('./fitd-client.js') : root.BladesClient;
+  const { clone, isObj, BAD_KEYS, intIn, text, has, entries } = Cl;
 
   // The record's field shapes (templates-scaffold/functions/api/crew-core.mjs).
   const SCALARS = ['tier', 'hold', 'rep', 'heat', 'wanted', 'coin', 'xp', 'mastery', 'reputation',
@@ -27,8 +31,6 @@
   // How long a confirmed write is watched for a later answer that lost it.
   const KEEP_MS = 60000;
 
-  const clone = (o) => JSON.parse(JSON.stringify(o));
-  const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
   const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
   const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const factionId = (f) => String(f.id || slug(f.faction));
@@ -121,11 +123,6 @@
   // a bounded length; anything else dropped. Fields the state lacks stay absent.
   const RANGES = { tier: [0, 4], rep: [0, 12], heat: [0, 9], wanted: [0, 4], coin: [0, 16], xp: [0, 8], mastery: [0, 4] };
   const MAP_RANGES = { abilities: 4, upgrades: 4, lairUp: 4, training: 1, quality: 1 };
-  const BAD_KEYS = ['__proto__', 'constructor', 'prototype'];
-  const intIn = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-  const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
-  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-  const entries = (o) => (isObj(o) ? Object.entries(o).filter(([k]) => !BAD_KEYS.includes(k)) : []);
   function cleanState(st, lists = {}) {
     if (!isObj(st)) return {};
     const out = {};
@@ -311,37 +308,13 @@
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
   const CODE_KEY = 'cr:code', CODE_TTL = 72 * 3600e3;
-  const TYPE_QUIET_MS = 10000;
-  const store = {
-    get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: this phone only */ } },
-    del(k) { try { localStorage.removeItem(k); } catch (e) { /* as above */ } },
-  };
-  const tap = (cur, i) => (i === cur - 1 ? i : i + 1);
-  const grow = (t) => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
-
-  let toastT;
-  function toast(msg, undo) {
-    const old = document.querySelector('.bs-toast'); if (old) old.remove();
-    const t = document.createElement('div'); t.className = 'bs-toast'; t.setAttribute('role', 'status');
-    t.innerHTML = `<span>${window.BladesSheet.esc(msg)}</span>${undo ? '<button type="button">Undo</button>' : ''}`;
-    if (undo) t.querySelector('button').onclick = () => { undo(); t.remove(); };
-    document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 5000);
-  }
-  function keyActivate(el) {
-    el.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('seg')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
-  }
-  // Pins the vitals strip just under the site's own pinned header, whatever its height.
-  function pinTop() {
-    const hd = [...document.querySelectorAll('body > header, body > nav, header, .site-header, .topnav')].find((e) => ['sticky', 'fixed'].includes(getComputedStyle(e).position));
-    document.documentElement.style.setProperty('--vt', (hd ? Math.round(hd.getBoundingClientRect().height) : 0) + 'px');
-  }
+  const { store, tap, toast, keyActivate, nudge, scrollToTabs, pinOnSheetPage } = Cl;
 
   function mount() {
     const island = document.getElementById('fitd-crew-data');
     const B = window.BLADES, R = window.BladesCrewSheet, S = window.BladesSheet;
     const first = document.querySelector('.fitd-sheet > .bs');
-    if (!island || !B || !R || !S || !first) return;
+    if (!island || !B || !R || !S || !Cl || !first) return;
     let data;
     try { data = JSON.parse(island.textContent); } catch (e) { return; }
     const type = data.type, T = B.crews[type];
@@ -356,7 +329,7 @@
     let s = R.crewState(kept && kept.note === data.note && isObj(kept.state) ? { ...kept.state, ...cleanState(kept.state, lists), name: data.name } : fromSeed());
     s.tab = store.get(viewKey, null) || s.tab;
     // refused: the server turned the code down; the locked bar says so until the next unlock
-    let changed = {}, deferred = false, refused = false;
+    let changed = {}, refused = false;
 
     const codeNow = () => { const c = store.get(CODE_KEY, null); return c && c.code && typeof c.at === 'number' && Date.now() - c.at < CODE_TTL ? c.code : null; };
     const codeOk = () => !live || !!codeNow();
@@ -366,47 +339,15 @@
     const textBox = (a) => (!a || !host.contains(a) || !/^(INPUT|TEXTAREA)$/.test(a.tagName) ? null
       : a.id === 'bs-code' ? '#bs-code' : a.dataset.f ? `[data-f="${a.dataset.f}"]`
         : a.dataset.coh ? `[data-coh="${a.dataset.coh}"][data-cf="${a.dataset.cf}"]` : null);
-    // Every redraw keeps the box being typed in as it was: its text (not yet saved), caret and scroll, and focus.
-    function draw() {
-      const a = document.activeElement, box = textBox(a);
-      const keep = box && { value: a.value, start: a.selectionStart, end: a.selectionEnd, dir: a.selectionDirection, top: a.scrollTop };
-      const html = R.renderCrew(s, B, { type, open: codeOk(), preview: !live, changed, refused });
-      const old = host.querySelector(':scope > .bs');
-      const tmp = document.createElement('div'); tmp.innerHTML = html;
-      old.replaceWith(tmp.firstElementChild);
-      host.querySelectorAll('textarea.auto').forEach(grow);
-      const n = keep && host.querySelector(':scope > .bs ' + box);
-      if (n) {
-        n.value = keep.value;
-        if (n.matches('textarea.auto')) grow(n);
-        n.focus({ preventScroll: true });
-        try { n.setSelectionRange(keep.start, keep.end, keep.dir || 'none'); } catch (e) { /* a box with no caret */ }
-        n.scrollTop = keep.top;
-      }
-      changed = {}; deferred = false;
-    }
-    // A redraw from the server waits while a finger or button is down on the sheet (a redraw between press and
-    // release would swap the button out and lose the tap), and while a box on it is being typed in: a keystroke
-    // in the last 10 s (replacing the box with no tap behind it drops the keyboard on iOS). It comes on release,
-    // when the box is left, or after 10 s without a keystroke; the state merges meanwhile.
-    let pressing = false, lastKey = 0, retry = null;
-    const typingNow = () => !!textBox(document.activeElement) && Date.now() - lastKey < TYPE_QUIET_MS;
-    function later() {
-      clearTimeout(retry); retry = null;
-      if (!deferred || pressing) return;
-      if (typingNow()) { retry = setTimeout(later, TYPE_QUIET_MS - (Date.now() - lastKey) + 50); return; }
-      draw();
-    }
-    function drawSoon(ch) {
-      Object.assign(changed, ch || {});
-      if (pressing || typingNow()) { deferred = true; later(); return; }
-      draw();
-    }
-    host.addEventListener('input', (e) => { if (textBox(e.target)) lastKey = Date.now(); });
-    host.addEventListener('focusout', () => setTimeout(later, 0));
-    host.addEventListener('pointerdown', () => { pressing = true; });
-    document.addEventListener('pointerup', () => { pressing = false; setTimeout(later, 0); });
-    document.addEventListener('pointercancel', () => { pressing = false; setTimeout(later, 0); });
+    // Every redraw keeps the box being typed in; one from the server waits while a finger is down or a box is being
+    // typed in (js/fitd-client.js createRedraw).
+    const redraw = Cl.createRedraw({
+      host, textBox,
+      render: () => R.renderCrew(s, B, { type, open: codeOk(), preview: !live, changed, refused }),
+      drawn: () => { changed = {}; },
+    });
+    const draw = redraw.draw;
+    const drawSoon = (ch) => { Object.assign(changed, ch || {}); redraw.drawSoon(); };
 
     const sync = live ? createSync({
       fetch: window.fetch.bind(window), key: data.key, note: data.note, seed: data.seed, gen: data.gen, lists,
@@ -421,7 +362,7 @@
       },
       onLocked: () => {
         store.del(CODE_KEY); refused = true; draw();
-        const bar = host.querySelector('.codebar'); if (bar) { bar.classList.remove('nudge'); void bar.offsetWidth; bar.classList.add('nudge'); }
+        nudge(host.querySelector('.codebar'));
       },
       doc: document,
     }) : null;
@@ -440,9 +381,9 @@
       const k = b.dataset.k, i = Number(b.dataset.i), v = b.dataset.v, act = b.dataset.act;
       if (act === 'unlock') { const c = (host.querySelector('#bs-code').value || '').trim(); if (c) { store.set(CODE_KEY, { code: c.toUpperCase(), at: Date.now() }); refused = false; draw(); if (sync) sync.unlocked(); } return; }
       if (act === 'lock') { store.del(CODE_KEY); draw(); return; }
-      if (act === 'ctab') { s.tab = v; store.set(viewKey, v); draw(); const t = host.querySelector('.ptabs'), vit = host.querySelector('.vitals'); if (t && getComputedStyle(t).display !== 'none') { const off = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--vt')) || 0; scrollTo({ top: t.getBoundingClientRect().top + scrollY - off - vit.offsetHeight - 6 }); } return; }
+      if (act === 'ctab') { s.tab = v; store.set(viewKey, v); draw(); scrollToTabs(host); return; }
       if (k === 'claim') { s.sel = s.sel === v ? null : v; draw(); return; }
-      if (!codeOk()) { const bar = host.querySelector('.codebar'); bar.classList.remove('nudge'); void bar.offsetWidth; bar.classList.add('nudge'); host.querySelector('#bs-code').focus(); return; }
+      if (!codeOk()) { nudge(host.querySelector('.codebar')); host.querySelector('#bs-code').focus(); return; }
       if (b.getAttribute('aria-disabled') === 'true') return;
       const before = clone(s);
       // Undo puts back what this tap changed, and the view as it was; other phones' changes since stay.
@@ -468,9 +409,9 @@
         const was = s.abilities[v] || 0, now = tap(was, i);
         s.abilities[v] = now;
         if (now > was && v !== VET) toast(`${v}: taken`, undo);
-        if (v === VET) vetCircles(s, was, now, undo);
+        if (v === VET) Cl.vetCircles(B, 'crew', s, was, now, undo);
       }
-      else if (vetClick(s, act, b, undo)) { /* handled */ }
+      else if (Cl.vetClick(B, 'crew', s, act, b, undo)) { /* handled */ }
       else if (k === 'contact') { const was = !!s.contacts[v]; s.contacts = {}; if (!was) s.contacts[v] = 'favourite'; }
       else if (k && k.startsWith('up:')) { const n = k.slice(3); s.upgrades[n] = tap(s.upgrades[n] || 0, i); }
       else if (k && k.startsWith('lair:')) { const n = k.slice(5); s.lairUp[n] = tap(s.lairUp[n] || 0, i); }
@@ -502,34 +443,9 @@
     }
     host.addEventListener('change', (e) => saveBox(e.target));
     host.addEventListener('focusout', (e) => saveBox(e.target));
-    document.addEventListener('input', (e) => { if (e.target.matches && e.target.matches('textarea.auto')) grow(e.target); });
     keyActivate(host);
 
-    // The Veteran picker's taps, as the prototype's vetClick and vetCircles (the crew's: other crew types).
-    function vetClick(st, act, b, restore) {
-      if (act === 'vet-open') { st.vetOpen = Number(b.dataset.i); const p = (st.veteran || [])[st.vetOpen]; st.vetSrc = p ? p.from : null; return true; }
-      if (act === 'vet-src') { st.vetSrc = b.dataset.v; return true; }
-      if (act === 'vet-cancel') { st.vetOpen = null; st.vetSrc = null; return true; }
-      if (act === 'vet-pick') {
-        const n = Number(b.dataset.i); st.veteran = st.veteran || [];
-        while (st.veteran.length <= n) st.veteran.push(null);
-        st.veteran[n] = { from: b.dataset.v, name: b.dataset.name }; st.vetOpen = null; st.vetSrc = null;
-        toast(`${b.dataset.name} (${B.crews[b.dataset.v].name}): taken as Veteran`, restore);
-        return true;
-      }
-      return false;
-    }
-    function vetCircles(st, was, now, restore) {
-      st.veteran = (st.veteran || []).slice();
-      if (now > was) { const n = [...Array(now).keys()].find((j) => !S.vetAbility(B, 'crew', st.veteran[j])); if (n != null) { st.vetOpen = n; st.vetSrc = null; } }
-      else {
-        const gone = st.veteran.slice(now).map((p) => S.vetAbility(B, 'crew', p)).filter(Boolean).map((a) => a.name);
-        st.veteran = st.veteran.slice(0, now); if (st.vetOpen != null && st.vetOpen >= now) { st.vetOpen = null; st.vetSrc = null; }
-        if (gone.length) toast(`Veteran: ${gone.join(', ')} dropped`, restore);
-      }
-    }
-
-    if (document.body.classList.contains('bs-page')) { pinTop(); addEventListener('resize', pinTop); }
+    pinOnSheetPage();
     draw();
     if (sync) sync.start();
   }

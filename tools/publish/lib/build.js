@@ -34,7 +34,7 @@ const { clipValue, isDressed, skinsCss, fontFamiliesFor } = require('./skins');
 const { loadManifest } = require('./manifest');
 const { canonicalNfc } = require('./unicode');
 const { systemId } = require('./shared-lists');
-const { CREW_SCRIPTS } = require('./templates/live-mount');
+const { CREW_SCRIPTS, PC_SCRIPTS } = require('./templates/live-mount');
 const { real, resolveGmFolder, gmFolderProblem, insideGitWorkTree, gmPage, writeMarker, ROBOTS_TXT } = require('./gm-site');
 const { publishView: sharedPublishView } = require('./published-view');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads, pcOwnThreads, newestFirst } = require('./shared-threads');
@@ -789,7 +789,7 @@ function buildSite(options) {
     const dest = path.join(outputDir, 'js', 'fitd-data.js');
     ensureDir(dest);
     if (writeOut(dest, require('./templates/fitd/data').browserScript())) console.log('  wrote js/fitd-data.js');
-    if (writes === 'sheets') for (const f of CREW_SCRIPTS) if (f !== 'fitd-data.js') copyOneJS(f);
+    if (writes === 'sheets') for (const f of new Set([...CREW_SCRIPTS, ...PC_SCRIPTS])) if (f !== 'fitd-data.js') copyOneJS(f);
   }
 
   // The GM site's own files: the band and mark styles, and a robots.txt that asks every crawler to stay out.
@@ -2226,6 +2226,44 @@ function buildSite(options) {
   const homeMaps = () => ({ entries: homeMapRels.flatMap((rel) => mapsByPlace.get(rel) || []), useImage: (name) => usedImages.add(name) });
   const mapsFor = (page) => mapsByPlace.get(canonicalNfc(vaultRelPathOf(page))) || [];
 
+  // A PC note's sections as its page reads them: the note made player-safe (or marked, on the GM site), its pictures
+  // and links resolved. `usedImages` collects the pictures it shows.
+  function pcSectionsOf(page, usedImages) {
+    let filtered = page.headingsUnstable ? unstableBody(page) : playerSafeMarkdown(page.markdown, { excludeCallouts, excludeSections, pcKeepSections, storyMoments, frontmatter: page.sourceFrontmatter || page.frontmatter, ...markOpt }).text;
+    // Images before wikilinks: resolveWikiLinks' `[[…]]` pattern also matches the inner
+    // brackets of an `![[image.png]]` embed and would flatten it to literal text.
+    filtered = resolveImageEmbeds(filtered, imageMap, page.outputPath, usedImages, {
+      portraitBasename: portraitBasename(page.frontmatter),
+    });
+    filtered = resolveWikiLinks(filtered, linkMap, page.outputPath);
+    let sections = extractSections(filtered, gm ? { preamble: true } : undefined);
+    if (gm && page.headingsUnstable) sections = unstableSectionsMarked(sections, mark);
+    return sections;
+  }
+  // What the build tells a PC's sheet renderer about the page.
+  function sheetMeta(page) {
+    return {
+      system: publishConfig.system,
+      // The page's title (a Blades crew sheet shows it as the crew's name).
+      title: page.displayTitle || page.title,
+      campaignId: require('./scanner').slugify(config.siteTitle || 'campaign'),
+      pcSlug: pcLiveKey(page.sourceFrontmatter || page.frontmatter, page.title),
+      live: publishConfig.live.stats === true,
+      // This build's time: a Blades crew page's seed carries it, so a page from an older build never reseeds.
+      gen: buildGen,
+    };
+  }
+  // A Blades campaign's crews, as its scoundrels' pages know them (fitd/crew.js crewInfoOf): each crew page's record
+  // key and note hash, read the way the crew page reads its note, so the two agree. Read once, on first need.
+  let fitdCrewList = null;
+  function fitdCrews() {
+    if (fitdCrewList) return fitdCrewList;
+    const { crewInfoOf } = require('./templates/fitd/crew');
+    fitdCrewList = pages.filter((p) => p.frontmatter.type === 'pc' && !isFolded(p) && isCrew(p.sourceFrontmatter || p.frontmatter))
+      .map((p) => crewInfoOf(p.frontmatter, pcSectionsOf(p, new Set()), sheetMeta(p))).filter(Boolean);
+    return fitdCrewList;
+  }
+
   function renderPage(page, fx) {
     const usedImages = fx.usedImages;
     const bannerHtml = pageBannerHtml(page, fx);
@@ -2243,15 +2281,7 @@ function buildSite(options) {
       case 'pc': {
         // Warnings are dropped here, not ignored: processContent above ran this same
         // strip chain over the same markdown and already reported them.
-        let filtered = page.headingsUnstable ? unstableBody(page) : playerSafeMarkdown(page.markdown, { excludeCallouts, excludeSections, pcKeepSections, storyMoments, frontmatter: page.sourceFrontmatter || page.frontmatter, ...markOpt }).text;
-        // Images before wikilinks: resolveWikiLinks' `[[…]]` pattern also matches the inner
-        // brackets of an `![[image.png]]` embed and would flatten it to literal text.
-        filtered = resolveImageEmbeds(filtered, imageMap, page.outputPath, usedImages, {
-          portraitBasename: portraitBasename(page.frontmatter),
-        });
-        filtered = resolveWikiLinks(filtered, linkMap, page.outputPath);
-        let sections = extractSections(filtered, gm ? { preamble: true } : undefined);
-        if (gm && page.headingsUnstable) sections = unstableSectionsMarked(sections, mark);
+        const sections = pcSectionsOf(page, usedImages);
 
         let storyHtml;
         let storyLines;
@@ -2278,16 +2308,11 @@ function buildSite(options) {
         // With sheets off the renderer is never called: no sheet, tab, panel, island or party entry exists to leak.
         const systemRenderer = sheetsOff ? null : getRenderer(system);
         const meta = {
-          system,
-          // The page's title (a Blades crew sheet shows it as the crew's name).
-          title: page.displayTitle || page.title,
-          campaignId: require('./scanner').slugify(config.siteTitle || 'campaign'),
-          pcSlug: pcLiveKey(page.sourceFrontmatter || page.frontmatter, page.title),
+          ...sheetMeta(page),
           buildVersion: require('crypto').createHash('sha1')
             .update(JSON.stringify({ f: page.frontmatter, s: sections })).digest('hex').slice(0, 12),
-          live: publishConfig.live.stats === true,
-          // This build's time: a Blades crew page's seed carries it, so a page from an older build never reseeds.
-          gen: buildGen,
+          // A Blades scoundrel's sheet reads its crew's record for what the crew changes on it.
+          ...(systemRenderer && systemId(system) === 'fitd' ? { fitdCrews: fitdCrews() } : {}),
           tohit: publishConfig.tohit_calculator === 'on',
           // The tool's own rules lists on the sheet: each on unless the vault turned it off.
           gurpsReference: !publishConfig.rules_lists || publishConfig.rules_lists.gurpsReference !== false,

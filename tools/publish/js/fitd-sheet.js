@@ -23,12 +23,14 @@
     }
     return `<span class="track${o.wrap ? ' ' + o.wrap : ''}">${h}</span>`;
   }
-  function clock(size, filled, k, cls = '') {
+  // `fixed`: the first segments filled for good (Vigorous on the healing clock), which a tap cannot clear.
+  function clock(size, filled, k, cls = '', fixed = 0) {
     const r = 46, c = 50, segs = [];
     for (let i = 0; i < size; i++) {
       const a0 = (i / size) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / size) * 2 * Math.PI - Math.PI / 2;
       const p = a => `${(c + r * Math.cos(a)).toFixed(2)} ${(c + r * Math.sin(a)).toFixed(2)}`;
-      segs.push(`<path class="seg${i < filled ? ' on' : ''}" data-k="${esc(k)}" data-i="${i}" tabindex="0" role="button" aria-label="segment ${i + 1} of ${esc(size)}${i < filled ? ', filled' : ''}" d="M${c} ${c} L${p(a0)} A${r} ${r} 0 0 1 ${p(a1)} Z"/>`);
+      const fx = i < fixed;
+      segs.push(`<path class="seg${i < filled ? ' on' : ''}${fx ? ' fixed' : ''}" data-k="${esc(k)}" data-i="${i}" tabindex="0" role="button"${fx ? ' aria-disabled="true"' : ''} aria-label="segment ${i + 1} of ${esc(size)}${i < filled ? ', filled' : ''}${fx ? ', for good' : ''}" d="M${c} ${c} L${p(a0)} A${r} ${r} 0 0 1 ${p(a1)} Z"/>`);
     }
     return `<svg class="clock ${cls}" viewBox="0 0 100 100">${segs.join('')}</svg>`;
   }
@@ -85,15 +87,51 @@
   // boxes, four trauma. `name` is the crew's.
   const noCrewEffects = name => ({ mastery: false, stressMax: 9, traumaMax: 4, name: name || '' });
 
+  // What changes the numbers on a scoundrel sheet (plan call 4), read from the data's `effects`, never from names:
+  // the crew's Mastery (common.mastery, every box filled) opens the fourth dot, and a crew upgrade with
+  // pcStressBoxes / pcTraumaBoxes adds its boxes once every box of it is filled; the scoundrel's own abilities, and
+  // those taken through Veteran, add stress boxes (Survivor), change the loads (Mule) and fill healing segments for
+  // good (Vigorous). `crew`: { type, state: { mastery, upgrades } } or null; `name`: the crew's name for the sheet.
+  function effectsFor(B, s, crew, name) {
+    const C = B.common, E = { ...noCrewEffects(name), loads: null, healingFilled: 0 };
+    const T = crew && crew.type && Object.prototype.hasOwnProperty.call(B.crews, crew.type) ? B.crews[crew.type] : null;
+    if (T) {
+      const cs = crew.state || {}, ups = cs.upgrades || {};
+      const M = C.mastery || {};
+      if (M.effects && M.effects.fourthDot && (cs.mastery || 0) >= M.boxes) E.mastery = true;
+      for (const u of T.upgrades) {
+        if (!u.effects || (ups[u.name] || 0) < u.boxes) continue;
+        E.stressMax += u.effects.pcStressBoxes || 0;
+        E.traumaMax += u.effects.pcTraumaBoxes || 0;
+      }
+    }
+    const P = s.playbook && B.playbooks[s.playbook];
+    const own = P ? P.abilities.filter(a => a.name !== VET && (s.abilities[a.name] || 0) > 0) : [];
+    for (const a of own.concat(vetPicks(B, 'pc', s).map(([, , a]) => a))) {
+      const fx = a.effects;
+      if (!fx) continue;
+      E.stressMax += fx.stressBoxes || 0;
+      if (fx.loadLimits) E.loads = { ...fx.loadLimits };
+      E.healingFilled = Math.max(E.healingFilled, fx.healingFilled || 0);
+    }
+    return E;
+  }
+  // The three loads with the limits the effects give (Mule's 5/7/8), else the book's 3/5/6.
+  const loadsFor = E => LOADS.map(([k, n, m]) => [k, n, (E && E.loads && E.loads[k]) || m]);
+
+  // The longest text each box takes (maxlength), and the client's cleaning bounds text from storage to the same.
+  const TEXT_MAX = { alias: 200, look: 2000, heritageDetail: 2000, backgroundDetail: 2000, viceDetail: 2000, harm: 200, notes: 20000 };
+
   // renderPc(s, B, ctx) -> the sheet's HTML.
   //   s   — the state (pcState); s.playbook is the playbook's id
-  //   ctx — { effects: crew effects (noCrewEffects shape), playbookName: the note's own word for an
+  //   ctx — { effects: effectsFor(...) (or the noCrewEffects shape), playbookName: the note's own word for an
   //         unknown playbook, refOpen: the teamwork box open (default true; the client passes the width's answer) }
   function renderPc(s, B, ctx) {
     ctx = ctx || {};
     const C = B.common, pbId = s.playbook;
     const P = (pbId && B.playbooks[pbId]) || noPlaybook(ctx.playbookName);
     const E = ctx.effects || noCrewEffects('');
+    const loads = loadsFor(E), fixed = Math.min(4, E.healingFilled || 0), healShown = Math.min(4, s.healing + fixed);
     function itemRow(it, k, n) {
       const used = s.used[k] || 0, boxesN = it.boxes || Math.max(1, it.load || 1), linked = it.linked || it.load === 2;
       return `<div class="it"><span class="bxs${linked ? ' link' : ''}">${Array.from({ length: boxesN }, (_, i) => `<button type="button" class="bx sm${i < used ? ' on' : ''}" data-item="${esc(k)}" data-n="${esc(boxesN)}" data-link="${linked ? 1 : 0}" data-i="${i}" aria-label="${esc(n)} ${i + 1}${i < used ? ', in use' : ''}"></button>`).join('')}</span>
@@ -109,7 +147,7 @@
       return n;
     }
 
-    const loadMax = s.load ? LOADS.find(l => l[0] === s.load)[2] : null, used = loadUsed();
+    const loadMax = s.load ? loads.find(l => l[0] === s.load)[2] : null, used = loadUsed();
     const armorOk = !!s.used['st:armor'], heavyOk = !!s.used['st:-heavy'];
     const attrRating = attr => C.actions[attr].filter(a => (s.dots[a.toLowerCase()] || 0) > 0).length;
     const full = k => (k === 'playbook' ? s.xp.playbook >= 8 : s.xp[k] >= 6);
@@ -117,15 +155,15 @@
       <button type="button" class="btn" data-act="advance" data-v="${k}">Take the advance</button></div>`).join('');
     const stressNote = s.stress >= E.stressMax && s.trauma.length < E.traumaMax ? `<div class="note"><p><strong>Stress is full.</strong> Pick a trauma and stress clears, or carry on and sort it later.</p></div>` : '';
     const retire = s.trauma.length >= E.traumaMax ? `<div class="note"><p><strong>${s.trauma.length} traumas.</strong> The book says this scoundrel retires. Talk it over with the GM.</p></div>` : '';
-    const healNote = s.healing >= 4 ? `<div class="note"><p><strong>Healing clock full.</strong> Each harm drops one level and the clock clears.</p><button type="button" class="btn" data-act="heal">Drop my harm a level</button></div>`
+    const healNote = healShown >= 4 ? `<div class="note"><p><strong>Healing clock full.</strong> Each harm drops one level and the clock clears.</p><button type="button" class="btn" data-act="heal">Drop my harm a level</button></div>`
       : s.newHarm ? `<div class="note"><p><strong>New harm</strong> clears the ticks on your healing clock.</p><button type="button" class="btn" data-act="clear-heal">Clear them</button><button type="button" class="btn ghost" data-act="keep-heal">Keep them</button></div>` : '';
-    const encumbered = loadMax != null && used > 6;
+    const encumbered = loadMax != null && used > loads[2][2];
 
     const tab = s.tab || 'play';
     const owned = P.abilities.filter(a => s.abilities[a.name] && a.name !== VET), vets = vetPicks(B, 'pc', s);
     const vetOwed = (s.abilities[VET] || 0) - vets.length, ownedN = owned.length + vets.length;
     const worst = [3, 2, 1].map(l => [l, s.harm[l].filter(Boolean)]).find(([, t]) => t.length);
-    const auto = (f, label, ph) => `<textarea class="auto" rows="1" data-f="${esc(f)}" aria-label="${esc(label)}" placeholder="${esc(ph || '')}">${esc(s[f])}</textarea>`;
+    const auto = (f, label, ph) => `<textarea class="auto" rows="1" data-f="${esc(f)}" maxlength="${TEXT_MAX[f]}" aria-label="${esc(label)}" placeholder="${esc(ph || '')}">${esc(s[f])}</textarea>`;
     const tabs = [['play', 'Play'], ['gear', 'Gear'], ['advance', 'Advance'], ['life', 'Life']];
     const blk = (t, area, html, extra = '') => `<section class="blk${tab === t ? ' cur' : ''}" data-tab="${t}" data-a="${area}" ${extra}>${html}</section>`;
 
@@ -144,10 +182,10 @@
       <div class="prow"><div class="pcol">
       ${blk('play', 'harm', `<div class="bar"><span>Harm</span><span class="right">healing clock · armour</span></div>${healNote}
           <div class="hh"><div class="harm">
-            <span class="l">3</span><input class="w" data-h="3-0" value="${esc(s.harm[3][0])}" aria-label="Harm level 3"><span class="e">Need help</span>
-            <span class="l">2</span><input data-h="2-0" value="${esc(s.harm[2][0])}" aria-label="Harm level 2, first"><input data-h="2-1" value="${esc(s.harm[2][1])}" aria-label="Harm level 2, second"><span class="e">−1d</span>
-            <span class="l">1</span><input data-h="1-0" value="${esc(s.harm[1][0])}" aria-label="Harm level 1, first"><input data-h="1-1" value="${esc(s.harm[1][1])}" aria-label="Harm level 1, second"><span class="e">Less effect</span>
-          </div><div class="side">${clock(4, s.healing, 'healing')}<span class="mut small">Healing ${esc(s.healing)}/4</span></div></div>
+            <span class="l">3</span><input class="w" data-h="3-0" value="${esc(s.harm[3][0])}" maxlength="${TEXT_MAX.harm}" aria-label="Harm level 3"><span class="e">Need help</span>
+            <span class="l">2</span><input data-h="2-0" value="${esc(s.harm[2][0])}" maxlength="${TEXT_MAX.harm}" aria-label="Harm level 2, first"><input data-h="2-1" value="${esc(s.harm[2][1])}" maxlength="${TEXT_MAX.harm}" aria-label="Harm level 2, second"><span class="e">−1d</span>
+            <span class="l">1</span><input data-h="1-0" value="${esc(s.harm[1][0])}" maxlength="${TEXT_MAX.harm}" aria-label="Harm level 1, first"><input data-h="1-1" value="${esc(s.harm[1][1])}" maxlength="${TEXT_MAX.harm}" aria-label="Harm level 1, second"><span class="e">Less effect</span>
+          </div><div class="side">${clock(4, healShown, 'healing', '', fixed)}<span class="mut small">Healing ${esc(healShown)}/4</span></div></div>
           <p class="hint">${armorOk ? '' : 'Armour opens when you carry Armor; Heavy with +Heavy. '}Special armour returns at downtime.</p>`)}
       ${blk('play', 'owned', `<div class="bar"><span>Your abilities</span><span class="right">${ownedN}</span></div>
           ${ownedN ? owned.map(a => `<div class="ab own"><span class="cs"><span class="circ on" aria-hidden="true"></span></span><span><b>${esc(a.name)}:</b> ${esc(a.text)}</span></div>`).join('')
@@ -163,7 +201,7 @@
           ${advNotes}`)}
       </div><div class="pcol">
       ${blk('gear', 'gear', `<div class="bar"><span>Load</span><span class="right ${encumbered || (loadMax != null && used > loadMax) ? 'over' : ''}">${s.load ? `${esc(used)} / ${esc(loadMax)}${encumbered ? ' · encumbered' : ''}` : 'choose at the start of a score'}</span></div>
-          <div class="load">${LOADS.map(([k, n, m]) => `<button type="button" class="chip${s.load === k ? ' on' : ''}" data-act="load" data-v="${k}">${m} ${n.toLowerCase()}</button>`).join('')}${s.load ? '<button type="button" class="chip" data-act="endscore">Score over</button>' : ''}</div>
+          <div class="load">${loads.map(([k, n, m]) => `<button type="button" class="chip${s.load === k ? ' on' : ''}" data-act="load" data-v="${k}">${m} ${n.toLowerCase()}</button>`).join('')}${s.load ? '<button type="button" class="chip" data-act="endscore">Score over</button>' : ''}</div>
           <p class="hint">${s.load ? 'Tick an item when you say you have it; both lists count.' : 'Choosing a load restores Armour and Heavy.'} Italic items have no load.</p>
           <div class="gearcols"><div><div class="sub">${esc(P.name)} items</div>${P.items.map(it => itemRow(it, 'pb:' + keyOf(it.name), it.name)).join('')}
             ${pbId === 'leech' ? `${[0, 1].map(b => `<div class="it">Bandolier ${b + 1} uses ${boxes(3, s.bandolier[b], 'band-' + b, { name: 'Bandolier ' + (b + 1) + ' use', cls: 'bx sm' })}</div>`).join('')}
@@ -200,12 +238,12 @@
           <div class="field"><span>Vice</span><div>${opts(C.vices, s.vice, 'vice')}${auto('viceDetail', 'Vice purveyor', 'Purveyor: name and place')}</div></div>`)}
       ${blk('life', 'friends', `<div class="bar"><span>${esc(P.friendsTitle)}</span><span class="right">▲ friend · ▼ rival</span></div>
           ${friendList(P, s).map(f => { const m = s.friends[f]; return `<div class="fr${m ? ' mark' : ''}"><button type="button" class="tri up${m === 'friend' ? ' on' : ''}" data-k="friend" data-v="${esc(f)}" data-m="friend" aria-label="${esc(f)}: close friend" aria-pressed="${m === 'friend'}">▲</button><button type="button" class="tri down${m === 'rival' ? ' on' : ''}" data-k="friend" data-v="${esc(f)}" data-m="rival" aria-label="${esc(f)}: rival" aria-pressed="${m === 'rival'}">▼</button><span>${esc(f)}</span></div>`; }).join('')}`)}
-      ${blk('life', 'notes', `<div class="bar"><span>Notes</span></div><textarea class="lined" data-f="notes" aria-label="Notes">${esc(s.notes)}</textarea>`)}
+      ${blk('life', 'notes', `<div class="bar"><span>Notes</span></div><textarea class="lined" data-f="notes" maxlength="${TEXT_MAX.notes}" aria-label="Notes">${esc(s.notes)}</textarea>`)}
       </div></div>
       </div></div>`;
   }
 
-  const api = { renderPc, pcState, noCrewEffects, boxes, clock, opts, vetRows, vetPicks, vetAbility, LOADS, VET, esc, cap, keyOf };
+  const api = { renderPc, pcState, noCrewEffects, effectsFor, loadsFor, TEXT_MAX, boxes, clock, opts, vetRows, vetPicks, vetAbility, LOADS, VET, esc, cap, keyOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BladesSheet = api;
 })(typeof window !== 'undefined' ? window : globalThis);

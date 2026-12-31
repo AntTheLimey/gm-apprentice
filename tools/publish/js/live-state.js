@@ -26,7 +26,8 @@
 
   function createStore(opts) {
     var storage = opts.storage || root.localStorage;
-    var fetchImpl = opts.fetch || (root.fetch ? root.fetch.bind(root) : null);
+    // fetch: false keeps the state in this browser only (a site with no live backend).
+    var fetchImpl = opts.fetch === false ? null : (opts.fetch || (root.fetch ? root.fetch.bind(root) : null));
     var player = playerKey(storage);
     var key = kvKey(opts.campaignId, opts.pcSlug, player);
     var locallyChanged = false;
