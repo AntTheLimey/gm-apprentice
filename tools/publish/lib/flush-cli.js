@@ -13,6 +13,9 @@ const { latestRecordsByPcSlug, recordMarker } = require('./flush/reconcile');
 const { applyCoCFlush } = require('./flush/coc-writeback');
 const { applyDnDFlush } = require('./flush/dnd-writeback');
 const { applyGURPSFlush } = require('./flush/gurps-writeback');
+const { applyFitDFlush } = require('./flush/fitd-writeback');
+const { applyFitDCrewFlush, readCrewNote } = require('./flush/fitd-crew-writeback');
+const { crewSeed, seedHash } = require('./templates/fitd/crew-live-data');
 const { deriveGurpsMax } = require('./flush/gurps-max');
 const { resolveConfig, loadVaultConfig } = require('./config');
 const { systemId } = require('./shared-lists');
@@ -37,9 +40,10 @@ function defaultAdapter(cwd) {
   return makeAdapter({ runWrangler: defaultRunWrangler, namespaceId });
 }
 
-// "HP 11→7, Dying on" — scalars show from→to, conditions show on/off.
+// "HP 11→7, Dying on" — scalars show from→to, conditions show on/off; a change that says itself (`+Ambush`) as it is.
 function summarize(changes) {
   return changes.map(function (c) {
+    if (c.text) return c.text;
     if (typeof c.to === 'boolean') return c.field + ' ' + (c.to ? 'on' : 'off');
     return c.field + ' ' + (c.from == null ? '?' : c.from) + '→' + c.to;
   }).join(', ');
@@ -54,13 +58,14 @@ function safeSlug(slug) {
 // Which writer a PC's note takes. A PC's own frontmatter.system wins; otherwise the
 // campaign system decides (publishConfig.system, resolved as build.js does). CoC is
 // the default, as it always was: old CoC sites carry no system. A known system with no
-// live sheet (Pathfinder, Forged in the Dark) has no writer: null, and the note is skipped.
-const NO_LIVE_SHEET = new Set(['pf2e', 'fitd']);
+// live sheet (Pathfinder) has no writer: null, and the note is skipped.
+const NO_LIVE_SHEET = new Set(['pf2e']);
 function resolveSystem(frontmatter, campaignSystem) {
   const s = String((frontmatter && frontmatter.system) || campaignSystem || '').toLowerCase();
   const id = systemId(s);
   if (id === 'gurps-4e') return 'gurps';
   if (id === 'dnd-5e-2024') return 'dnd';
+  if (id === 'fitd') return 'fitd';
   if (NO_LIVE_SHEET.has(id)) return null;
   if (s.indexOf('gurps') !== -1) return 'gurps';
   if (/^dnd/.test(s) || /^d&d/.test(s)) return 'dnd';
@@ -86,7 +91,67 @@ const WRITERS = {
   },
   dnd: function (raw, rec, page, out, options) { return applyDnDFlush(raw, rec, options); },
   coc: function (raw, rec) { return applyCoCFlush(raw, rec); },
+  fitd: function (raw, rec) { return applyFitDFlush(raw, rec); },
 };
+
+// The Blades crews: each crew note's record (/api/crew's, `crew:<campaign>:<crew>`) written into the note, after the
+// PCs. A record the note was hand-edited past (its hash not one the record knows) is left: the note wins, as the crew
+// page has it. After a write the record learns the new note's hash, so the rebuilt page carries on with it rather
+// than reseeding; nothing else in it changes. A record with no crew note is named, never made a note. Returns false
+// when a record could not be read.
+async function flushCrews(o) {
+  const { crewPages, adapter, campaignId, readFile, writeFile, out, dryRun } = o;
+  const core = await import('../templates-scaffold/functions/api/crew-core.mjs');
+  const prefix = 'crew:' + campaignId + ':';
+  const known = new Set();
+  let ok = true;
+  for (const page of crewPages) {
+    const key = prefix + pcLiveKey(page.sourceFrontmatter || page.frontmatter, page.title);
+    known.add(key);
+    const name = page.displayTitle || page.title;
+    let record;
+    try {
+      record = await core.readRecord(adapter, key);
+    } catch (e) {
+      out('✖ ' + name + ' — could not read the crew record from KV: ' + e.message);
+      ok = false;
+      continue;
+    }
+    if (!record) { out('· ' + name + ' — no live crew record yet'); continue; }
+    const raw = readFile(page.sourcePath);
+    const note = readCrewNote(raw, name);
+    if (!note.type) { out('⚠ ' + name + ' — the note names no crew type the sheet knows (skipped)'); continue; }
+    if (!core.isKnown(record, seedHash(crewSeed(note.model)))) {
+      out('· ' + name + ' — the note was edited since the crew sheet last read it; left as the note has it');
+      continue;
+    }
+    const res = applyFitDCrewFlush(raw, core.toState(record), { title: name });
+    if (!res.changes.length) out('· ' + name + ' — no change');
+    else if (dryRun) out('✓ ' + name + ' — ' + summarize(res.changes) + '  (would write)');
+    else {
+      writeFile(page.sourcePath, res.markdown);
+      out('✓ ' + name + ' — ' + summarize(res.changes));
+      const written = readCrewNote(res.markdown, name);
+      try {
+        await core.writeRecord(adapter, key, core.addKnownHash(record, seedHash(crewSeed(written.model))));
+      } catch (e) {
+        out('  ' + name + ' — the note is written, but the crew record could not learn it (' + e.message + '): the rebuilt page will reseed the crew from the note.');
+      }
+    }
+    if (res.skipped.length) out('  ' + name + ' — not written, no place in the note for: ' + res.skipped.join(', '));
+  }
+  if (typeof adapter.list === 'function') {
+    try {
+      const { keys } = await adapter.list({ prefix });
+      for (const k of keys || []) {
+        if (!known.has(k.name)) out('⚠ ' + safeSlug(String(k.name).slice(prefix.length)) + ' — a crew record in KV with no matching crew note (skipped)');
+      }
+    } catch (e) {
+      out('⚠ Could not list the crew records in KV, so a record with no crew note is not named: ' + e.message);
+    }
+  }
+  return ok;
+}
 
 async function runFlush(deps) {
   deps = deps || {};
@@ -136,14 +201,20 @@ async function runFlush(deps) {
   const latest = latestRecordsByPcSlug(states);
 
   if (dryRun) out('DRY RUN — nothing will be written.');
+  const scan = deps.scan || function () { return scanVault(Object.assign({}, config, { vaultPath: vaultPath })); };
+  // A Blades crew note: its record is /api/crew's, written by the crew pass after the PCs.
+  const crewPages = [];
+  const pages = Object.keys(latest).length || resolveSystem(null, campaignSystem) === 'fitd' ? scan() : [];
+  for (const p of pages) if (p.frontmatter && p.frontmatter.type === 'pc' && isCrew(p.sourceFrontmatter || p.frontmatter)) crewPages.push(p);
+  const crewPass = () => (crewPages.length || resolveSystem(null, campaignSystem) === 'fitd'
+    ? flushCrews({ crewPages, adapter, campaignId, readFile, writeFile, out, dryRun }) : true);
   if (!Object.keys(latest).length) {
     out('No live state to flush for campaign ' + campaignId + ' — no players have saved sheet state yet.');
-    return 0;
+    return (await crewPass()) ? 0 : 1;
   }
 
-  const scan = deps.scan || function () { return scanVault(Object.assign({}, config, { vaultPath: vaultPath })); };
   const bySlug = Object.create(null);
-  for (const p of scan()) {
+  for (const p of pages) {
     if (p.frontmatter && p.frontmatter.type === 'pc' && !isCrew(p.frontmatter)) bySlug[pcLiveKey(p.frontmatter, p.title)] = p;
   }
 
@@ -204,7 +275,7 @@ async function runFlush(deps) {
   } finally {
     if (markersChanged) saveState(vaultPath, { flush_written: written });
   }
-  return 0;
+  return (await crewPass()) ? 0 : 1;
 }
 
 module.exports = { runFlush, resolveSystem, summarize, WRITERS, defaultRunWrangler, WRANGLER_TIMEOUT_MS };

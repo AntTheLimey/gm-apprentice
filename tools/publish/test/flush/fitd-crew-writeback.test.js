@@ -1,0 +1,197 @@
+// The Blades crew write-back (#1064 Task 10): the crew record the table changed live (/api/crew), put into the crew's
+// note at wrap-up. Everything the seed holds is written, each to its own line, cell, row or list item; the rest of the
+// note stays byte for byte. Then the flush command: the record learns the new note's hash (knownHashes holds both),
+// --dry-run writes nothing and says the same, a record the note was edited past is left, one with no note is named.
+const { describe, it, before } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { applyFitDCrewFlush, readCrewNote } = require('../../lib/flush/fitd-crew-writeback');
+const { crewSeed, seedHash } = require('../../lib/templates/fitd/crew-live-data');
+const { blades } = require('../../lib/templates/fitd/data');
+const { runFlush } = require('../../lib/flush-cli');
+
+const FILE = path.join(__dirname, '..', 'fixtures', 'fitd-vault', 'Characters', 'Crew', 'The Silk Lanterns.md');
+const TEXT = fs.readFileSync(FILE, 'utf8').replace(/\r\n/g, '\n');
+const TITLE = 'The Silk Lanterns';
+const T = blades().crews.shadows;
+let core;
+before(async () => { core = await import('../../templates-scaffold/functions/api/crew-core.mjs'); });
+
+const seedOf = (md) => crewSeed(readCrewNote(md, TITLE).model);
+const recordOf = (md) => core.seedRecord(seedOf(md), 1000, seedHash(seedOf(md)), null, 5);
+// The state the table sees for the note as it stands, with `change` applied to it.
+const stateWith = (change, md = TEXT) => { const s = core.toState(recordOf(md)); change(s); return s; };
+
+function diff(a, b) {
+  const x = a.split('\n'), y = b.split('\n');
+  let s = 0;
+  while (s < x.length && s < y.length && x[s] === y[s]) s++;
+  let ex = x.length, ey = y.length;
+  while (ex > s && ey > s && x[ex - 1] === y[ey - 1]) { ex--; ey--; }
+  return { removed: x.slice(s, ex), added: y.slice(s, ey) };
+}
+function expectOnly(change, removed, added, md = TEXT) {
+  const res = applyFitDCrewFlush(md, stateWith(change, md), { title: TITLE });
+  assert.deepEqual(diff(md, res.markdown), { removed, added });
+  assert.ok(res.changes.length >= 1);
+  return res;
+}
+
+describe('fitd crew flush: note -> seed -> state -> note is identity', () => {
+  it('the fixture crew', () => {
+    const res = applyFitDCrewFlush(TEXT, core.toState(recordOf(TEXT)), { title: TITLE });
+    assert.equal(res.markdown, TEXT);
+    assert.deepEqual(res.changes, []);
+    assert.deepEqual(res.skipped, []);
+  });
+  it('the written note reads back as the state it was written from', () => {
+    const state = stateWith((s) => {
+      s.heat = 6; s.tier = 2; s.claims['0-1'] = true; delete s.claims['1-4']; s.upgrades['Elite Rooks'] = 1; s.mastery = 2;
+      s.cohorts[1] = null; s.cohorts[2] = { name: 'Gaddoc', type: 'Thugs', kind: 'gang', weak: false, impaired: true, broken: false, armor: true };
+      s.factions = s.factions.filter((f) => f.id !== 'the-bluecoats').concat([{ id: 'the-crows', faction: 'The Crows', status: -1 }]);
+      s.contacts = { 'Laroze, a bluecoat': 'favourite' }; s.notes = 'New words.'; s.reputation = 'Daring';
+    });
+    const res = applyFitDCrewFlush(TEXT, state, { title: TITLE });
+    const again = applyFitDCrewFlush(res.markdown, core.toState(recordOf(res.markdown)), { title: TITLE });
+    assert.equal(again.markdown, res.markdown);
+    const back = core.toState(recordOf(res.markdown));
+    for (const k of ['heat', 'tier', 'claims', 'upgrades', 'mastery', 'factions', 'contacts', 'notes', 'reputation']) assert.deepEqual(back[k], state[k], k);
+    assert.deepEqual(back.cohorts.filter(Boolean), state.cohorts.filter(Boolean));
+  });
+});
+
+describe('fitd crew flush: each field to its own place, nothing else changed', () => {
+  it('the stat table', () => {
+    expectOnly((s) => { s.heat = 5; }, ['| Heat | 3 |'], ['| Heat | 5 |']);
+    expectOnly((s) => { s.rep = 7; }, ['| Rep | 5 / 12 |'], ['| Rep | 7 / 12 |']);
+    expectOnly((s) => { s.hold = 'weak'; }, ['| Hold | Strong |'], ['| Hold | Weak |']);
+    expectOnly((s) => { s.tier = 2; }, ['| Tier | 1 |'], ['| Tier | 2 |']);
+    expectOnly((s) => { s.wanted = 1; }, ['| Wanted Level | 0 |'], ['| Wanted Level | 1 |']);
+    expectOnly((s) => { s.coin = 9; }, ['| Coin | 3 |'], ['| Coin | 9 |']);
+  });
+  it('crew XP', () => expectOnly((s) => { s.xp = 4; }, ['**Crew XP:** 3 / 8'], ['**Crew XP:** 4 / 8']));
+  it('the lair, reputation and hunting grounds', () => {
+    expectOnly((s) => { s.lair = 'A barge.'; },
+      ['**Lair:** The loft above a shuttered lantern-maker\'s shop on Lantern Row, Silkshore. Smells of lamp oil; the old wicks are still hanging.'], ['**Lair:** A barge.']);
+    expectOnly((s) => { s.reputation = 'Strange'; }, ['**Reputation:** Subtle'], ['**Reputation:** Strange']);
+    expectOnly((s) => { s.hunting = 'robbery'; },
+      ['**Hunting Grounds:** Burglary — the merchant houses along the Silkshore canals'], ['**Hunting Grounds:** Robbery — the merchant houses along the Silkshore canals']);
+  });
+  it('claims: Turf n or the claim\'s name; a held claim\'s Where is kept; a lost one\'s row goes', () => {
+    expectOnly((s) => { s.claims['0-1'] = true; }, [], ['| Turf 1 | |']);
+    expectOnly((s) => { s.claims['0-4'] = true; }, [], ['| Tavern | |']);
+    expectOnly((s) => { delete s.claims['1-4']; }, ['| Lookouts | the old bell tower over Lantern Row |'], []);
+  });
+  it('upgrades: the one list, Lair/Training/Quality/Mastery as the note has them', () => {
+    expectOnly((s) => { s.lairUp.secure = 2; }, ['- Lair: Secure (1 of 2)'], ['- Lair: Secure']);
+    expectOnly((s) => { delete s.upgrades['Thief Rigging']; }, ['- Thief Rigging'], []);
+    expectOnly((s) => { s.mastery = 2; }, [], ['- Mastery (2 of 4)']);
+    expectOnly((s) => { s.quality.Tools = 1; }, [], ['- Quality: Tools']);
+    expectOnly((s) => { s.lairUp.vault = 1; }, [], ['- Lair: Vault (1 of 2)']);
+  });
+  it('cohorts: a changed one\'s cells, a deleted one\'s row, a new one\'s row', () => {
+    expectOnly((s) => { s.cohorts[1].weak = false; }, ['| Ilsa Brandt | Fence | 1 | Weak | Expert | No |'], ['| Ilsa Brandt | Fence | 1 | Healthy | Expert | No |']);
+    expectOnly((s) => { s.cohorts[1] = null; }, ['| Ilsa Brandt | Fence | 1 | Weak | Expert | No |'], []);
+    expectOnly((s) => { s.cohorts[2] = { name: 'Gaddoc', type: 'Thugs', kind: 'gang', weak: false, impaired: false, broken: true, armor: true }; },
+      [], ['| Gaddoc | Thugs | | Broken | Gang | Yes |']);
+  });
+  it('factions: the status signed, a deleted row removed, a new one added; a linked name kept', () => {
+    expectOnly((s) => { s.factions.find((f) => f.id === 'the-lampblacks').status = -3; }, ['| [[The Lampblacks]] | -2 |'], ['| [[The Lampblacks]] | -3 |']);
+    expectOnly((s) => { s.factions.find((f) => f.id === 'the-bluecoats').status = 0; }, ['| [[The Bluecoats]] | -1 |'], ['| [[The Bluecoats]] | 0 |']);
+    expectOnly((s) => { s.factions.find((f) => f.id === 'the-red-sashes').status = 2; }, ['| [[The Red Sashes]] | +1 |'], ['| [[The Red Sashes]] | +2 |']);
+    expectOnly((s) => { s.factions = s.factions.filter((f) => f.id !== 'the-bluecoats'); }, ['| [[The Bluecoats]] | -1 |'], []);
+    expectOnly((s) => { s.factions.push({ id: 'the-crows', faction: 'The Crows', status: 1 }); }, [], ['| The Crows | +1 |']);
+  });
+  it('contacts: the favourite', () => {
+    const res = applyFitDCrewFlush(TEXT, stateWith((s) => { s.contacts = { 'Laroze, a bluecoat': 'favourite' }; }), { title: TITLE });
+    assert.deepEqual(diff(TEXT, res.markdown), { removed: ['| Rigney, a tavern owner | Favourite |'], added: ['| Rigney, a tavern owner | |', '| Laroze, a bluecoat | Favourite |'] });
+  });
+  it('crew abilities and a Veteran pick from another crew type', () => {
+    const md = TEXT;
+    const add = applyFitDCrewFlush(md, stateWith((s) => { s.abilities.Patron = 1; s.abilities.Veteran = 1; s.veteran = [{ from: 'bravos', name: 'Dangerous' }]; }), { title: TITLE });
+    const bravo = blades().crews.bravos.abilities.find((a) => a.name === 'Dangerous');
+    const patron = T.abilities.find((a) => a.name === 'Patron');
+    const vet = T.abilities.find((a) => a.name === 'Veteran');
+    assert.ok(add.markdown.includes(`**Patron:** ${patron.text}`));
+    assert.ok(add.markdown.includes(`**Veteran:** ${vet.text}`));
+    assert.ok(add.markdown.includes(`**Dangerous** (Veteran, Bravos): ${bravo.text}`));
+    const drop = applyFitDCrewFlush(add.markdown, core.toState(recordOf(md)), { title: TITLE });
+    assert.equal(drop.markdown, md);
+  });
+  it('notes when changed; GM Notes never', () => {
+    const res = expectOnly((s) => { s.notes = 'Owe the Crows.'; },
+      ['Shadows out of Silkshore. Two scores in: the Bellweather job (for the Red Sashes) and the canal-house burglary.'], ['Owe the Crows.']);
+    assert.ok(res.markdown.includes('## GM Notes\n\nThe Bluecoat captain Darmot has the Lampblack tunnel map. He bought it from Ilsa.'));
+  });
+});
+
+// The flush command over a fake KV: the PC roster empty, the crew record under its key.
+function runCrew(record, over = {}) {
+  const store = new Map();
+  if (record) store.set('crew:silkshore:the-silk-lanterns', JSON.stringify(record));
+  const writes = {}, lines = [];
+  const adapter = {
+    async get(k) { return k === 'roster:silkshore' ? '[]' : store.has(k) ? store.get(k) : null; },
+    async put(k, v) { store.set(k, v); },
+    async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }; },
+    ...over.adapter,
+  };
+  const page = { sourcePath: '/vault/Crew/The Silk Lanterns.md', title: 'The Silk Lanterns', displayTitle: 'The Silk Lanterns',
+    frontmatter: { type: 'pc', sheet_kind: 'crew' } };
+  const deps = {
+    config: { vaultPath: '/vault', siteTitle: 'Silkshore', excludeDirs: [], folderMap: {} },
+    publishConfig: { system: 'fitd', switches: { characterSheets: true, liveStats: true } },
+    adapter, scan: () => [page], readState: () => ({}), writeState: () => {},
+    readFile: () => over.text || TEXT, writeFile: (p, s) => { writes[p] = s; }, out: (m) => lines.push(String(m)),
+    dryRun: !!over.dryRun,
+  };
+  return { done: runFlush(deps), writes, lines, store };
+}
+
+describe('fitd crew flush: the command', () => {
+  it('writes the note and stores the new note\'s hash beside the old one (knownHashes holds both)', async () => {
+    const rec = core.applyPatch(recordOf(TEXT), { heat: 6 }, 2000);
+    const r = runCrew(rec);
+    assert.equal(await r.done, 0);
+    const written = r.writes['/vault/Crew/The Silk Lanterns.md'];
+    assert.ok(written.includes('| Heat | 6 |'));
+    const stored = JSON.parse(r.store.get('crew:silkshore:the-silk-lanterns'));
+    assert.deepEqual(stored.knownHashes, [seedHash(seedOf(TEXT)), seedHash(seedOf(written))]);
+    assert.equal(stored.gen, rec.gen);
+    assert.deepEqual(stored.fields, rec.fields);
+    assert.ok(r.lines.some((l) => /✓ The Silk Lanterns — Heat 3→6/.test(l)), r.lines.join('\n'));
+  });
+  it('--dry-run writes nothing, stores nothing and prints the same lines', async () => {
+    const rec = core.applyPatch(recordOf(TEXT), { heat: 6 }, 2000);
+    const real = runCrew(rec);
+    await real.done;
+    const dry = runCrew(rec, { dryRun: true });
+    assert.equal(await dry.done, 0);
+    assert.deepEqual(dry.writes, {});
+    assert.equal(dry.store.get('crew:silkshore:the-silk-lanterns'), JSON.stringify(rec));
+    assert.deepEqual(dry.lines.filter((l) => !/DRY RUN/.test(l)).map((l) => l.replace('  (would write)', '')), real.lines);
+  });
+  it('a record the note was edited past is left as the note has it', async () => {
+    const rec = core.applyPatch(recordOf(TEXT), { heat: 6 }, 2000);
+    const r = runCrew(rec, { text: TEXT.replace('| Heat | 3 |', '| Heat | 4 |') });
+    assert.equal(await r.done, 0);
+    assert.deepEqual(r.writes, {});
+    assert.ok(r.lines.some((l) => /edited since/.test(l)), r.lines.join('\n'));
+  });
+  it('a record with no crew note is named, never made a note; a note with no record writes nothing', async () => {
+    const r = runCrew(null);
+    await r.done;
+    r.store.set('crew:silkshore:the-old-crew', JSON.stringify(recordOf(TEXT)));
+    const again = runCrew(null, { adapter: { list: async () => ({ keys: [{ name: 'crew:silkshore:the-old-crew' }] }) } });
+    assert.equal(await again.done, 0);
+    assert.deepEqual(again.writes, {});
+    assert.ok(again.lines.some((l) => /the-old-crew/.test(l) && /no matching crew note/.test(l)), again.lines.join('\n'));
+    assert.ok(again.lines.some((l) => /The Silk Lanterns — no live crew record yet/.test(l)));
+  });
+  it('a crew record that cannot be read fails the run', async () => {
+    const r = runCrew(null, { adapter: { get: async (k) => { if (k.startsWith('crew:')) throw new Error('Authentication error [code: 10000]'); return '[]'; } } });
+    assert.equal(await r.done, 1);
+    assert.ok(r.lines.some((l) => /could not read the crew record/.test(l)));
+  });
+});

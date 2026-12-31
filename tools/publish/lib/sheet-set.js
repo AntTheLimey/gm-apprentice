@@ -253,7 +253,8 @@ function writerFor(frontmatter, campaignSystem, markdown) {
     // no live sheet, but an XP row an award can go into (none: the key's warning, and the batch goes on)
     return { writer: null, keys: { xp: XP_KEY }, hitDice: [], why: `no live-sheet writer for ${named}: only xp` };
   }
-  if (!writer || (writer === 'coc' && !/^coc-7e/.test(id || ''))) {
+  // A Blades sheet's flush writer takes the live record whole; `sheet set` has no keys for it.
+  if (!writer || writer === 'fitd' || (writer === 'coc' && !/^coc-7e/.test(id || ''))) {
     throw new SheetSetError(`no live-sheet writer for ${named || 'a campaign with no system set'}`);
   }
   if (writer === 'dnd') { const d = dndKeys(markdown); return { writer, ...d, keys: { ...d.keys, xp: XP_KEY } }; }

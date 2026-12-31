@@ -281,7 +281,7 @@ test('flush finds a renamed PC by its pinned live_key', async () => {
   assert.match(r.writes['/vault/PCs/Jane_Hale.md'], /\| HP \| 11 \| 7 \|/);
 });
 
-test('resolveSystem: GURPS, D&D, CoC as the default, none for a system with no live sheet', () => {
+test('resolveSystem: GURPS, D&D, Blades, CoC as the default, none for a system with no live sheet', () => {
   const { resolveSystem } = require('../lib/flush-cli');
   assert.equal(resolveSystem({}, 'gurps-4e'), 'gurps');
   assert.equal(resolveSystem({}, 'dnd-5e-2024'), 'dnd');
@@ -289,7 +289,8 @@ test('resolveSystem: GURPS, D&D, CoC as the default, none for a system with no l
   assert.equal(resolveSystem({}, 'coc-7e'), 'coc');
   assert.equal(resolveSystem({}, undefined), 'coc');
   assert.equal(resolveSystem({}, 'pf2e'), null);
-  assert.equal(resolveSystem({}, 'bitd'), null);
+  assert.equal(resolveSystem({}, 'bitd'), 'fitd');
+  assert.equal(resolveSystem({}, 'fitd'), 'fitd');
   assert.equal(resolveSystem({ system: 'pf2' }, 'coc-7e'), null);
   assert.equal(resolveSystem({}, 'coc-7e-regency'), 'coc');
 });

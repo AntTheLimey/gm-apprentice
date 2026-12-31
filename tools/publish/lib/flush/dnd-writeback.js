@@ -41,22 +41,29 @@ const asHtml = raw => renderInline(shown(String(raw == null ? '' : raw).replace(
 
 // The note's sections, subsections and tables, found as the build finds them: headings
 // and code from the renderer's own parser (so a fence of either kind is exact), the
-// front matter blanked out.
-function readNote(lines) {
+// front matter blanked out. Each section and subsection also has its lines: `head` (the
+// heading's first line), `start` (the first line under the heading) and `end` (the line
+// after its last). outlineNote also gives the code lines (`inCode`).
+const readNote = lines => outlineNote(lines).sections;
+function outlineNote(lines) {
   const clean = lines.map(l => l.replace(/\r$/, ''));
   if (clean[0] && clean[0].trim() === '---') {
     const end = clean.findIndex((l, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(l));
     if (end > 0) for (let i = 0; i <= end; i++) clean[i] = '';
   }
   let headingAt = new Map(), inCode = new Set();
-  try { ({ headingAt, inCode } = findHeadings(clean.join('\n'))); } catch (e) { return []; }
+  try { ({ headingAt, inCode } = findHeadings(clean.join('\n'))); } catch (e) { return { sections: [], inCode }; }
   const sections = [];
   let sec = null, sub = null;
   for (let i = 0; i < clean.length; i++) {
     const h = headingAt.get(i);
     if (h && !h.nested && h.level <= 3 && h.title !== '') {
-      if (h.level === 2) { sec = { norm: normalizeTitle(h.title), subs: [], tables: [] }; sections.push(sec); sub = null; }
-      else if (sec) { sub = { key: plain(h.title).toLowerCase(), tables: [] }; sec.subs.push(sub); }
+      if (sub) sub.end = i;
+      if (h.level === 2) {
+        if (sec) sec.end = i;
+        sec = { norm: normalizeTitle(h.title), subs: [], tables: [], head: i, start: h.end, end: clean.length };
+        sections.push(sec); sub = null;
+      } else if (sec) { sub = { key: plain(h.title).toLowerCase(), tables: [], head: i, start: h.end, end: clean.length }; sec.subs.push(sub); }
       i = h.end - 1;
       continue;
     }
@@ -66,7 +73,7 @@ function readNote(lines) {
     const headCells = cellsOf(clean[i]);
     const sepCells = cellsOf(clean[i + 1]);
     if (!/^\s*\|/.test(clean[i + 1]) || !sepCells.length || sepCells.length !== headCells.length || !sepCells.every(c => /^:?-+:?$/.test(c))) continue;
-    const table = { header: headCells.map(plain), rows: [] };
+    const table = { header: headCells.map(plain), rows: [], head: i };
     let j = i + 2;
     for (; j < clean.length && /^\s*\|/.test(clean[j]) && !inCode.has(j) && !headingAt.has(j); j++) {
       table.rows.push({ i: j, cells: cellsOf(clean[j]), trailing: /\|\s*$/.test(clean[j]) });
@@ -75,7 +82,7 @@ function readNote(lines) {
     sec.tables.push(table);
     i = j - 1;
   }
-  return sections;
+  return { sections, inCode };
 }
 
 const SCALARS = ['hp', 'temp', 'exhaustion', 'conditions', 'inspiration'];
@@ -384,4 +391,4 @@ function liveSheet(markdown) {
 }
 
 // readNote and the row readers are shared with `sheet set`'s award keys, so an award's row is found as the build finds it
-module.exports = { applyDnDFlush, liveSheet, readNote, attributeRows, firstOfEach, readNumber, plain };
+module.exports = { applyDnDFlush, liveSheet, readNote, outlineNote, attributeRows, firstOfEach, readNumber, plain };

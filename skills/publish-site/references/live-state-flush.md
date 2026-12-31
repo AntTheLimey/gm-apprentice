@@ -15,6 +15,8 @@ when nothing changed is a harmless no-op.
   spell slots, feature uses, magic item charges, conditions, exhaustion and
   Heroic Inspiration, each written into its own cell of the PC's tables. See
   "D&D 5e: what is written" below.
+- **Blades in the Dark:** each scoundrel's sheet and the crew's sheet, field
+  by field. See "Blades in the Dark: what is written" below.
 
 Loadout (carried items) and hero points are not synced.
 
@@ -149,6 +151,54 @@ live. Give each row its own name.
 A cell the page cannot read is not reported at every flush. The page
 saves nothing for a value it does not track, so there is nothing to
 report until the cell is fixed.
+
+## Blades in the Dark: what is written
+
+Players keep their own sheets, so a field is written only when what was
+tapped live differs from what the note says now. Only that field's line,
+cell, row or list item changes; the rest of the note stays exactly as it
+was.
+
+| Live value | Where in a scoundrel's note |
+|---|---|
+| Alias | `**Alias:**` under `## Stat Sheet` (a missing line goes under `**Playbook:**`) |
+| Action dots | `### Action Ratings`, the action's row |
+| Stress, trauma | `### Stress & Trauma`; stress past the note's boxes (Survivor) raises the count beside it |
+| Harm | `### Harm`, a cell per slot |
+| Healing | `**Healing:**`, the ticks stored (Vigorous's fixed segment is not one) |
+| Armour | `### Armor Uses`, `Yes` or `No` |
+| XP | `**Playbook XP:**` and the three attribute XP lines |
+| Heritage, background, vice, look | `## Background`: `**Heritage:** Skovlan — detail` and the like |
+| Abilities | `## Special Abilities`: `**Name:** text` per circle, a Veteran pick as `**Name** (Veteran, Lurk): text`, the text from the book's data |
+| Friends and rivals | `## Friends & Rivals`, the Relationship cell |
+| Project progress | `## Long-Term Projects`, the Progress cell of the row of that name |
+| Coin, stash | `## Stash & Coin` |
+| Notes | `## Notes`, only when the player changed them |
+
+The crew's note takes everything its sheet holds: the Stat Sheet table and
+Crew XP, the lair, reputation and hunting grounds (a Cult's deity and
+features), special abilities and Veteran picks, claims (`Turf 2` or the
+claim's name), cohorts, the Crew Upgrades list (`- Lair: Secure (1 of 2)`,
+`- Training: Prowess`, `- Mastery (2 of 4)`), Faction Status (`+1`, `-2`),
+the favourite contact and Notes.
+
+- **Never written:** the load, items in use, Leech's bandolier and
+  alchemicals (they last one score), and `## GM Notes`.
+- **A line the GM wrote is kept.** An ability line the book's data does not
+  know is never removed; a claim's Where text stays; a trauma the sheet's
+  list does not know stays in the cell.
+- **Deleted live, deleted in the note:** an ability, a Veteran pick, a
+  claim, a cohort or a faction removed on the sheet loses its line or row.
+- **A project the note no longer has is named**, never added back. A
+  project row the sheet could not read is left as it is.
+- **Notes holding a gm-only block are not rewritten**; flush names them.
+- **The crew record and a hand-edited note.** If the crew's note was edited
+  since the crew sheet last read it, flush leaves the note as it is (the
+  crew page will start again from the note). After writing a crew note,
+  flush tells the crew record the note's new form, so the rebuilt page
+  carries on from it.
+- **A crew record with no crew note** (a renamed or deleted crew) is named
+  and never made into a note.
 
 ## When to run it
 
