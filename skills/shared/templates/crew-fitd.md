@@ -51,6 +51,10 @@ createdSession: ""
 
 **Hunting Grounds:** {Territory type and location}
 
+**Deity:** {Cult crews only: the forgotten god the cult serves}
+
+**Features:** {Cult crews only: two of the deity features, comma-separated}
+
 ## Special Abilities
 
 {Selected special abilities from crew type list.}

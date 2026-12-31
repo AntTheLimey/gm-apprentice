@@ -8,7 +8,7 @@ const { build } = require('../../lib/build');
 const { writeSettings } = require('./vault-files');
 
 // `settings` are extra settings for the vault's settings file, by their new names, e.g. { 'player_site.sheets.skin': 'ledger' }.
-// pcOptions.status: the PC's `status:` (alive unless given).
+// pcOptions.status: the PC's `status:` (alive unless given). pcOptions.frontmatter: more frontmatter lines.
 function buildPc(system, body, settings = {}, buildOptions = {}, pcOptions = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), `gm-publish-${system}-`));
   const vault = path.join(root, 'vault');
@@ -16,7 +16,7 @@ function buildPc(system, body, settings = {}, buildOptions = {}, pcOptions = {})
   fs.mkdirSync(path.join(vault, '_meta'), { recursive: true });
   writeSettings(vault, { 'vault.system': system, 'player_site.title': 'Test', 'player_site.folder_map': { 'Characters/PCs': 'characters/pcs' }, ...settings });
   fs.writeFileSync(path.join(vault, 'Characters', 'PCs', 'Test_Hero.md'),
-    `---\ntype: pc\ncanon_status: AUTHORITATIVE\nplayer_name: "Test Player"\nstatus: ${pcOptions.status || 'alive'}\nrelationships: []\n---\n${body.replace('{Keeper-only notes. Protected — skills never modify.}', 'GM-SECRET')}`);
+    `---\ntype: pc\ncanon_status: AUTHORITATIVE\nplayer_name: "Test Player"\nstatus: ${pcOptions.status || 'alive'}\nrelationships: []\n${pcOptions.frontmatter ? pcOptions.frontmatter.replace(/\n?$/, '\n') : ''}---\n${body.replace('{Keeper-only notes. Protected — skills never modify.}', 'GM-SECRET')}`);
   const configPath = path.join(root, 'config.json');
   fs.writeFileSync(configPath, JSON.stringify({ vaultPath: vault }));
   build({ configPath, ...buildOptions });

@@ -394,7 +394,7 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   // sheet's own stylesheet, and the page marked a sheet page for it. A crew's page (bladesPage.crewType)
   // has the stylesheet too, its crew type for a header and the Crew Sheet as its only tab.
   const bladesPage = !sheetsOff && (context || {}).systemSheetHtml && getSheetFamily(publishConfig.system) === 'fitd'
-    ? fitdPage(fm, sections) : null;
+    ? fitdPage(fm, sections, page.displayTitle || page.title) : null;
   const aliasSpan = bladesPage && bladesPage.alias
     ? `<span><span class="label">Alias</span> ${escapeHtml(bladesPage.alias)}</span>\n      ` : '';
 
@@ -599,7 +599,8 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
     ? `<h2>Timeline</h2>\n<div class="timeline-strip">${timelineStrip}</div>\n<a class="recap-link" href="${encodeHref(relativeHref(page.outputPath, 'timeline.html'))}">Full timeline &rarr;</a>`
     : '';
   const graphSection = connectionsSection(page, publishConfig);
-  const journeyContent = [routeMap, timelineSection, graphSection].filter(Boolean).join('\n') || '<p class="text-muted">Journey data builds as the campaign progresses.</p>';
+  const journeyParts = [routeMap, timelineSection, graphSection].filter(Boolean);
+  const journeyContent = journeyParts.join('\n') || '<p class="text-muted">Journey data builds as the campaign progresses.</p>';
 
   // --- Combat Tab (system-provided, optional) ---
   const combatTabButton = systemCombatHtml
@@ -675,17 +676,22 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
     });
   }
 
-  // A crew's page is its sheet: one tab, the Crew Sheet (the prototype's).
+  // A crew's page leads with its sheet: the Crew Sheet tab first and open (the prototype's), then Story and Journey
+  // when they have something to show (a story site never drops its narrative: a ruled departure from the
+  // prototype, which showed the sheet alone). No Equipment tab.
+  const crewTabs = crewPage ? [
+    ['sheet', 'Crew Sheet', sheetContent],
+    ...(storyContent.includes('pc-story-none') ? [] : [['story', 'Story', storyContent]]),
+    ...(journeyParts.length ? [['journey', 'Journey', journeyContent]] : []),
+  ] : [];
   const body = crewPage ? `${crWidget}
 ${heroBanner}
 ${epithet}
 ${statusPanel ? statusPanel + '\n' : ''}${systemVitalsHtml ? systemVitalsHtml + '\n' : ''}<div class="tab-bar">
-  <button class="pc-tab active" data-tab="sheet" onclick="switchTab('sheet')">Crew Sheet</button>
+${crewTabs.map(([id, label], i) => `  <button class="pc-tab${i ? '' : ' active'}" data-tab="${id}" onclick="switchTab('${id}')">${label}</button>`).join('\n')}
 </div>
-<div class="tab-panel active" id="tab-sheet">
-${sheetContent}
-</div>
-${tabScript(['sheet'])}` : `${crWidget}
+${crewTabs.map(([id, , html], i) => `<div class="tab-panel${i ? '' : ' active'}" id="tab-${id}">\n${html}\n</div>`).join('\n')}
+${tabScript(crewTabs.map(([id]) => id))}` : `${crWidget}
 ${heroBanner}
 ${epithet}
 ${statusPanel ? statusPanel + '\n' : ''}${systemVitalsHtml ? systemVitalsHtml + '\n' : ''}<div class="tab-bar">

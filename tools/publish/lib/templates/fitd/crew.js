@@ -32,10 +32,9 @@ function renderCrewSheet(frontmatter, allSections, meta) {
 }
 
 // What a crew page shows around the sheet (templates/pc.js): the crew type's name. Null without a sheet.
-function crewPage(frontmatter, sections) {
-  const key = Array.isArray(sections) ? sections : null;
-  const hit = key && reads.get(key);
-  const read = hit ? hit.read : readOnce(frontmatter, sections, '');
+// `title` is the page's, as the build gave the renderer, so the page reuses the sheet's read.
+function crewPage(frontmatter, sections, title) {
+  const read = readOnce(frontmatter, sections, title || '');
   return read.sheet ? { crewType: blades().crews[read.type].name } : null;
 }
 

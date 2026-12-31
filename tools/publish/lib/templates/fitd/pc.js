@@ -38,8 +38,9 @@ const fitdConsumedTitleMatcher = (frontmatter) => (isCrew(frontmatter) ? isCrewC
 
 // What a Blades page shows around the sheet (pc.js): a scoundrel's alias at the head of the header,
 // or a crew's type ({ crewType }; null when the crew has no sheet).
-function fitdPage(frontmatter, sections) {
-  if (isCrew(frontmatter)) return crewPage(frontmatter, sections);
+// `title`: the page's (a crew's sheet is read with it as the crew's name).
+function fitdPage(frontmatter, sections, title) {
+  if (isCrew(frontmatter)) return crewPage(frontmatter, sections, title);
   return { alias: readOnce(frontmatter, sections).model.alias };
 }
 

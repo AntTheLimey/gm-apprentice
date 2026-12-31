@@ -562,7 +562,7 @@ are on the sheet).
 A crew note (below) gets the crew sheet instead: `fitd/crew-parse.js`
 reads it, `js/fitd-crew-sheet.js` draws it, read-only on the static
 page. It takes Stat Sheet, Background (Lair, Reputation, Hunting
-Grounds), Special Abilities, Claims, Cohorts, Crew Upgrades, Faction
+Grounds, and a Cult's Deity and Features), Special Abilities, Claims, Cohorts, Crew Upgrades, Faction
 Status, Contacts and Notes; Prison Claims stays an accordion. The sheet
 shows the page title as the crew's name. A claim's Where column has no
 place on the sheet, so a claim with one is marked on the map and its
@@ -593,6 +593,7 @@ list of PCs counts it, and its page still renders.
 | Where | Shape |
 |-------|-------|
 | `## Stat Sheet` | `**Crew Type:**`, the `Attribute \| Value` table (Tier, Hold, Rep, Heat, Wanted Level, Coin; no Vaults row: the Vault is a lair upgrade), `**Crew XP:** n / 8` |
+| `## Background` | `**Lair:**`, `**Reputation:**`, `**Hunting Grounds:**` (`Choice — detail`); a Cult's `**Deity:**` and `**Features:**` (two of the crew type's deity features, comma-separated; a word not on the list keeps the line under the sheet), left unfilled on other crew types |
 | `## Special Abilities` | as a scoundrel's; a Veteran pick is `**Name** (Veteran, Crew type): text` |
 | `## Claims` | `Claim \| Where`; a held turf square is `Turf n`, the turf squares numbered in reading order with the lair skipped |
 | `## Crew Upgrades` | one list: `- Name`, or `- Name (n of m)` for one with several boxes; `- Lair: Secure (1 of 2)`, `- Quality: Tools`, `- Training: Insight`, `- Mastery (n of 4)` |

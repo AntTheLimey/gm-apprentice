@@ -68,7 +68,7 @@ function readStats(html, m, top) {
   });
 }
 
-// --- Background: the lair, the reputation, the hunting grounds ---------------------------------
+// --- Background: the lair, the reputation, the hunting grounds, a Cult's deity and features -----
 
 function readBackground(html, m, T, C) {
   const seen = new Set();
@@ -86,6 +86,19 @@ function readBackground(html, m, T, C) {
     if (key === lower(T.huntingLabel)) {
       const [pick, detail] = choiceAndDetail(value, T.huntingOptions);
       m.hunting = pick; m.huntingDetail = detail; seen.add(key); return true;
+    }
+    // A Cult's deity and its two features. The template's unfilled lines are no one's; on another crew type
+    // a filled line has no place on the sheet and stays as written.
+    if (key === 'deity' || key === 'features') {
+      seen.add(key);
+      if (!value) return true;
+      if (!T.deityFeatures) return false;
+      if (key === 'deity') { m.deity = value; return true; }
+      const words = value.split(/\s*[,;]\s*/).filter(Boolean);
+      const known = words.map((w) => findIn(T.deityFeatures, w)).filter(Boolean);
+      m.features = [...new Set(known)].slice(0, 2);
+      // A word not on the list, or more than two: the features read go on the sheet and the line stays too.
+      return known.length === words.length && m.features.length === words.length;
     }
     return false;
   });

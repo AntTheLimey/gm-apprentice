@@ -13,7 +13,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Changed
 
-- Blades notes take the shapes the coming live sheets read: a scoundrel gains a healing clock and attribute XP, a crew is marked `sheet_kind: crew` (never counted as a PC) with one Crew Upgrades list, Claims and Faction Status. The update converts older notes (`fitd-sheets`), keeping anything it cannot read as written and listing it.
+- Blades notes take the shapes the coming live sheets read: a scoundrel gains a healing clock and attribute XP, a crew is marked `sheet_kind: crew` (never counted as a PC) with one Crew Upgrades list, Claims and Faction Status (and, for a Cult, optional Deity and Features lines). The update converts older notes (`fitd-sheets`), keeping anything it cannot read as written and listing it.
 
 ## [1.14.3] - 2026-12-17
 

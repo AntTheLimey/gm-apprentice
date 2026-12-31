@@ -108,6 +108,33 @@ describe('the crew note, read', () => {
     assert.ok(left.includes('Dowler') && left.includes('Old Mags') && !left.includes('Fitz'));
   });
 
+  it('a Cult\'s deity and features from Background; an unknown feature keeps the line under the sheet', () => {
+    const cult = (deity, features) => TEXT.replace('**Crew Type:** Shadows', '**Crew Type:** Cult')
+      .replace('**Hunting Grounds:**', `**Deity:** ${deity}\n\n**Features:** ${features}\n\n**Hunting Grounds:**`);
+    let n = noteOf(cult('The Forgotten God', 'Cruel, serene'));
+    let r = readCrew(n.fm, n.sections, 'X');
+    assert.strictEqual(r.model.deity, 'The Forgotten God');
+    assert.deepStrictEqual(r.model.features, ['cruel', 'serene']);
+    // (the Shadows' Hunting Grounds line is no Cult's, so Background keeps that line alone)
+    const bg = r.left.find((l) => l.title === 'Background');
+    assert.ok(!bg || (!bg.html.includes('Deity') && !bg.html.includes('Features')));
+    n = noteOf(cult('The Forgotten God', 'cruel, shiny'));
+    r = readCrew(n.fm, n.sections, 'X');
+    assert.deepStrictEqual(r.model.features, ['cruel']);
+    assert.ok(r.left.find((l) => l.title === 'Background').html.includes('cruel, shiny'));
+  });
+
+  it('the template\'s unfilled Deity and Features lines are no one\'s; a Deity on another crew type is kept', () => {
+    let n = noteOf(TEXT.replace('**Hunting Grounds:**', '**Deity:** {Cult crews only: the god you serve}\n\n**Features:** {Cult crews only: two of the deity features, comma-separated}\n\n**Hunting Grounds:**'));
+    let r = readCrew(n.fm, n.sections, 'X');
+    assert.ok(!r.left.some((l) => l.title === 'Background'));
+    assert.strictEqual(r.model.deity, '');
+    n = noteOf(TEXT.replace('**Hunting Grounds:**', '**Deity:** The Forgotten God\n\n**Hunting Grounds:**'));
+    r = readCrew(n.fm, n.sections, 'X');
+    assert.strictEqual(r.model.deity, '');
+    assert.ok(r.left.find((l) => l.title === 'Background').html.includes('The Forgotten God'));
+  });
+
   it('a crew with no known crew type has no sheet', () => {
     const n = noteOf(TEXT.replace('**Crew Type:** Shadows', '**Crew Type:** {Assassins / Bravos / Cult / Hawkers / Shadows / Smugglers}'));
     assert.strictEqual(readCrew(n.fm, n.sections, 'X').sheet, false);
@@ -311,7 +338,7 @@ describe('the crew page', () => {
     assert.strictEqual(meta.trim(), '<span><span class="label">Crew</span> Shadows</span>');
   });
 
-  it('has one tab, the Crew Sheet', () => {
+  it('with nothing to tell, has one tab, the Crew Sheet', () => {
     const bar = html.match(/<div class="tab-bar">([\s\S]*?)<\/div>/)[1];
     assert.strictEqual(count(bar, /class="pc-tab/g), 1);
     assert.ok(bar.includes('>Crew Sheet</button>'));
@@ -335,7 +362,52 @@ describe('the crew page', () => {
     assert.deepStrictEqual(fitdPage(n.fm, n.sections), { crewType: 'Shadows' });
   });
 
+  it('keeps the Story and Journey tabs when they have something to show, after the Crew Sheet', () => {
+    const withStory = pcTemplate(page, { html: '' }, n.sections, () => '', { siteTitle: 'S', footer: '' }, {}, undefined,
+      { publishConfig: { system: 'fitd' }, systemSheetHtml: renderFitDSheet(n.fm, n.sections, META),
+        storyHref: 'story/characters/the-silk-lanterns.html', storyLines: [{ n: 1, title: 'The Bellweather job', line: 'They took it.', href: 'story/chapter-1.html#s1' }],
+        timelineStrip: '<span>S1</span>' });
+    const bar = withStory.match(/<div class="tab-bar">([\s\S]*?)<\/div>/)[1];
+    assert.deepStrictEqual([...bar.matchAll(/>([^<]+)<\/button>/g)].map((m) => m[1]), ['Crew Sheet', 'Story', 'Journey']);
+    assert.ok(bar.includes('class="pc-tab active" data-tab="sheet"'));
+    assert.ok(withStory.includes('id="tab-story"') && withStory.includes('The Bellweather job'));
+    assert.ok(withStory.includes('id="tab-journey"') && !withStory.includes('id="tab-equipment"'));
+    assert.ok(withStory.includes("['sheet', 'story', 'journey']"));
+  });
+
+  it('reads the note once for the sheet and the page header', () => {
+    const parse = require('../../../lib/templates/fitd/crew-parse');
+    const real = parse.readCrew;
+    let calls = 0;
+    parse.readCrew = (...a) => { calls++; return real(...a); };
+    try {
+      for (const m of ['crew', 'pc']) delete require.cache[require.resolve(`../../../lib/templates/fitd/${m}`)];
+      const fresh = require('../../../lib/templates/fitd/pc');
+      const m = noteOf(TEXT);
+      fresh.renderFitDSheet(m.fm, m.sections, META);
+      assert.deepStrictEqual(fresh.fitdPage(m.fm, m.sections, 'The Silk Lanterns'), { crewType: 'Shadows' });
+      assert.strictEqual(calls, 1);
+    } finally {
+      parse.readCrew = real;
+      for (const m of ['crew', 'pc']) delete require.cache[require.resolve(`../../../lib/templates/fitd/${m}`)];
+    }
+  });
+
   it('renderCrewSheet is what the registry draws', () => {
     assert.strictEqual(renderCrewSheet(n.fm, n.sections, META), renderFitDSheet(n.fm, n.sections, META));
+  });
+});
+
+describe('a crew made from the real template', () => {
+  it('reads with nothing of the template left under the sheet but what the GM must fill', () => {
+    const tpl = fs.readFileSync(path.join(__dirname, '../../../../../skills/shared/templates/crew-fitd.md'), 'utf8').replace(/\r\n/g, '\n')
+      .replace('**Crew Type:** {Assassins / Bravos / Cult / Hawkers / Shadows / Smugglers}', '**Crew Type:** Cult');
+    const n = noteOf(tpl);
+    const r = readCrew(n.fm, n.sections, 'X');
+    assert.strictEqual(r.sheet, true);
+    assert.strictEqual(r.model.deity, '');
+    assert.deepStrictEqual(r.model.features, []);
+    const bg = r.left.find((l) => l.title === 'Background');
+    assert.ok(!bg || (!bg.html.includes('Deity') && !bg.html.includes('Features')), bg && bg.html);
   });
 });
