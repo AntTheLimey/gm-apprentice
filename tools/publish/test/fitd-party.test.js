@@ -80,7 +80,7 @@ describe('the strip and the cards, from the notes alone', () => {
     assert.match(marta, /Cutter/);
     for (const label of ['Stress', 'Trauma', 'Harm', 'Healing', 'Armour left', 'Load', 'Coin · stash']) assert.match(marta, new RegExp(`<span>${label}</span>`), label);
     assert.match(marta, /<div class="meter" style="--n:9">(<i class="(on)?"><\/i>){9}<\/div>/);
-    assert.match(marta, /<span>Armour left<\/span><b>2 of 3<\/b>/);   // Marta's note has one armour box used
+    assert.match(marta, /<span>Armour left<\/span><b>1 of 1<\/b>/);   // nothing carried yet: special armour only
     assert.match(marta, /<span>Healing<\/span><b>\d \/ 4<\/b>/);
   });
   it('is the prototype\'s markup: section, heading, strip, grid', () => {
@@ -101,7 +101,9 @@ describe('the cards follow the saved blobs', () => {
     assert.match(c, /<span>Trauma<\/span><b>Cold<\/b>/);
     assert.match(c, /<span>Harm<\/span><b class="warn">2: Broken ribs<\/b>/);
     assert.match(c, /<span>Healing<\/span><b>2 \/ 4<\/b>/);
-    assert.match(c, /<span>Armour left<\/span><b>1 of 3<\/b>/);
+    assert.match(c, /<span>Armour left<\/span><b>0 of 1<\/b>/);   // special used, nothing carried
+    const carrying = card(draw(m(), { blobs: { 'marta-greaves': { ...blob, used: { 'st:armor': 1, 'st:-heavy': 1 } } } }), 'Marta');
+    assert.match(carrying, /<span>Armour left<\/span><b>1 of 3<\/b>/);   // armor and special used, heavy left
     assert.match(c, /<span>Load<\/span><b>normal<\/b>/);
     assert.match(c, /<span>Coin · stash<\/span><b>3 · 17<\/b>/);
     assert.match(c, /“Red”/);

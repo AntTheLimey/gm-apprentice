@@ -52,7 +52,10 @@
     const f = crew ? crewFigures(B, crew, crewState) : null;
     const E = S.effectsFor(B, s, f ? { type: crew.type, state: { mastery: f.st.mastery || 0, upgrades: f.st.upgrades } } : null, crew ? crew.name : '');
     const worst = [3, 2, 1].map((l) => [l, (obj(s.harm)[l] || []).filter(Boolean)]).find(([, t]) => t.length);
-    const armorLeft = ['armor', 'heavy', 'special'].filter((a) => !obj(s.armor)[a]).length;
+    // the armour the sheet lets them use now: armor and heavy only while carried (the sheet's load), special always
+    const used = obj(s.used), carried = { armor: !!used['st:armor'], heavy: !!used['st:-heavy'], special: true };
+    const armorHas = ['armor', 'heavy', 'special'].filter((a) => carried[a]);
+    const armorLeft = armorHas.filter((a) => !obj(s.armor)[a]).length;
     const trauma = Array.isArray(s.trauma) ? s.trauma : [];
     const max = E.stressMax;
     const who = [esc(pc.playbookName), s.alias ? '“' + esc(s.alias) + '”' : '', esc(pc.player)].filter(Boolean).join(' · ');
@@ -61,7 +64,7 @@
             <div class="ln"><span>Trauma</span><b>${trauma.length ? esc(trauma.join(', ')) : '—'}</b></div>
             <div class="ln"><span>Harm</span><b class="${worst ? 'warn' : ''}">${worst ? esc(worst[0]) + ': ' + esc(worst[1].join(', ')) : 'none'}</b></div>
             <div class="ln"><span>Healing</span><b>${esc(Math.min(4, s.healing + (E.healingFilled || 0)))} / 4</b></div>
-            <div class="ln"><span>Armour left</span><b>${armorLeft} of 3</b></div>
+            <div class="ln"><span>Armour left</span><b>${armorLeft} of ${armorHas.length}</b></div>
             <div class="ln"><span>Load</span><b>${esc(s.load || 'not chosen')}</b></div>
             <div class="ln"><span>Coin · stash</span><b>${esc(s.coin)} · ${esc(s.stash)}</b></div></div>`;
   }
@@ -88,7 +91,8 @@
   const core = root.__partyCore;
   if (!core || !core.mountBoard || !root.BLADES) return;
 
-  function setup(manifest) {
+  // `active()`: tells the board's poll the crew changed, so a crew-only change keeps it polling (party-core).
+  function setup(manifest, active) {
     const B = root.BLADES, host = document.querySelector('.bs-board');
     if (!host) return null;
     const hrefs = {};
@@ -105,7 +109,7 @@
       crew: { key: c.key, note: c.note, type: c.type, state: c.seed }, live: true, doc: null, storage: null,
       fetch: (...a) => window.fetch(...a),
       clean: (st) => ({ ...cleanCrewRecord(B, c.seed), ...cleanCrewRecord(B, st) }),
-      onCrew: (st) => { crewStates[c.key] = st; redraw(); },
+      onCrew: (st) => { const seen = c.key in crewStates; crewStates[c.key] = st; redraw(); if (seen && active) active(); },
     }));
     return function paint(states) {
       blobs = core.groupLatestByPc(states || {});
