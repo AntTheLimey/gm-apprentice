@@ -435,6 +435,27 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
     });
   });
 
+  it('a cohort\'s Weak, Impaired and Broken are one harm track: marking one clears the others; Armor stands apart', async () => {
+    const local = await serve(off.docs);
+    try {
+      await withPage({ width: 1300, height: 900 }, async (page) => {
+        await page.goto(local.base + PAGE);
+        await page.waitFor('!!window.BladesCrewLive && !!document.querySelector(".fitd-sheet > .bs")', 10000);
+        const flag = (v) => `.bs [data-k="cohflag"][data-i="0"][data-v="${v}"]`;
+        const on = () => page.evaluate(`['weak', 'impaired', 'broken', 'armor'].filter((v) => document.querySelector('.bs [data-k="cohflag"][data-i="0"][data-v="' + v + '"]').classList.contains('on'))`);
+        await press(page, flag('armor'));
+        await press(page, flag('weak'));
+        await page.waitFor(`document.querySelector(${JSON.stringify(flag('weak'))}).classList.contains('on')`, 3000);
+        await press(page, flag('impaired'));
+        await page.waitFor(`document.querySelector(${JSON.stringify(flag('impaired'))}).classList.contains('on')`, 3000);
+        assert.deepEqual(await on(), ['impaired', 'armor']);
+        await press(page, flag('impaired'));
+        await page.waitFor(`!document.querySelector(${JSON.stringify(flag('impaired'))}).classList.contains('on')`, 3000);
+        assert.deepEqual(await on(), ['armor']);
+      });
+    } finally { local.server.close(); }
+  });
+
   it('live stats off: no code bar, the taps kept in this browser across a reload, nothing sent', async () => {
     const local = await serve(off.docs);
     try {

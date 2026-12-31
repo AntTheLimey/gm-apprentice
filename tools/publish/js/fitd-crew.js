@@ -426,7 +426,8 @@
       else if (k === 'fstat') s.factions[i].status = Number(v);
       else if (k === 'cohadd') s.cohorts[i] = { name: '', type: '', kind: 'gang', weak: false, impaired: false, broken: false, armor: false };
       else if (k === 'cohkind') s.cohorts[i].kind = v;
-      else if (k === 'cohflag') s.cohorts[i][v] = !s.cohorts[i][v];
+      // Weak, Impaired and Broken are one harm track (a cohort has one of them at most); Armor stands apart
+      else if (k === 'cohflag') { const c = s.cohorts[i], to = !c[v]; if (to && v !== 'armor') c.weak = c.impaired = c.broken = false; c[v] = to; }
       else if (act === 'claimgo') {
         const [r, c] = s.sel.split('-').map(Number), cl = T.claims[r][c];
         if (s.claims[s.sel]) { delete s.claims[s.sel]; toast(`${cl.name}: given up`, undo); }
