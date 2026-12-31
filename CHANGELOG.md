@@ -16,11 +16,12 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - The Blades crew sheet is live: players tap it at the table with tonight's session code and every phone sees the change within 20 seconds; with live stats off it is saved in each player's browser.
 - The Blades party page shows the crew strip (tier, heat, wanted, coin, rep, crew XP) and a card for each scoundrel (stress, trauma, harm, healing, armour, load, coin and stash), and follows the sheets live.
 - The Blades scoundrel sheet is live: each player taps their own sheet at the table, advances included, and it is kept for them; the crew's Mastery and stress or trauma upgrades, and Mule, Survivor and Vigorous, change the sheet as the book says.
+- Campaign QA checks Blades sheets (`gma fitd-check`): action ratings and Mastery, starting dots, stress and trauma limits, load, coin and stash, crew coin, rep, heat and wanted, abilities that don't belong to the playbook, and claims not on the crew's map.
 - Wrap-up's `flush` writes the Blades sheets back into the notes: what each player tapped on their scoundrel and what the table changed on the crew, each field in its own line or cell, only where it changed; never the load or `## GM Notes`.
 
 ### Changed
 
-- Blades notes take the shapes the coming live sheets read: a scoundrel gains a healing clock and attribute XP, a crew is marked `sheet_kind: crew` (never counted as a PC) with one Crew Upgrades list, Claims and Faction Status (and, for a Cult, optional Deity and Features lines). The update converts older notes (`fitd-sheets`), keeping anything it cannot read as written and listing it.
+- Blades notes take the shapes the live sheets read: a scoundrel gains a healing clock and attribute XP, a crew is marked `sheet_kind: crew` (never counted as a PC) with one Crew Upgrades list, Claims and Faction Status (and, for a Cult, optional Deity and Features lines). The update converts older notes (`fitd-sheets`), keeping anything it cannot read as written and listing it.
 
 ## [1.14.3] - 2026-12-17
 
