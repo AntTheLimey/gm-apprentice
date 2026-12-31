@@ -312,7 +312,8 @@ function readNotes(html, m) {
     .replace(/<\/(p|li|h\d|blockquote|div|tr|pre)>/gi, '\n')
     .replace(/<[^>]+>/g, ''));
   m.notes = text.split('\n').map((l) => l.trim()).filter((l) => l && !isTemplateNote(l)).join('\n');
-  return '';
+  // A picture, a link or an embed has no place in the text box: the notes also show under the sheet as written.
+  return /<(img|a|iframe|video|audio|picture|svg|object|embed)\b/i.test(String(html || '')) ? String(html) : '';
 }
 
 // readPc(frontmatter, sections) -> { model, crew, playbookName, left: [{ title, html }], sheet }

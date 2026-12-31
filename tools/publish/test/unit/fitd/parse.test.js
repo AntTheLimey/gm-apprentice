@@ -131,6 +131,13 @@ describe('parsePc reads what it can and leaves the rest', () => {
     assert.deepStrictEqual(r.left, []);
   });
 
+  it('notes holding a picture or a link: the text box has the words, and the notes show under the sheet as written', () => {
+    const r = read('## Stat Sheet\n\n**Playbook:** Cutter\n\n## Notes\n\n![](map.png)\n\n[Route](https://example.com/route)\n');
+    assert.strictEqual(r.model.notes, 'Route');
+    const notes = r.left.find((x) => /notes/i.test(x.title));
+    assert.ok(notes && /<img/.test(notes.html) && /href="https:\/\/example\.com\/route"/.test(notes.html), JSON.stringify(r.left));
+    assert.ok(!read('## Stat Sheet\n\n## Notes\n\nOwes Bess.\n').left.some((x) => /notes/i.test(x.title)), 'plain notes stay in the box only');
+  });
   it('reads the player\'s notes as text and drops the template\'s placeholder', () => {
     assert.strictEqual(read('## Stat Sheet\n\n**Playbook:** Cutter\n\n## Notes\n\nOwes Bess.\n\n- a debt\n').model.notes, 'Owes Bess.\n- a debt');
     assert.strictEqual(read('## Stat Sheet\n\n## Notes\n\n{Player-facing notes. Protected — skills never modify.}\n').model.notes, '');
