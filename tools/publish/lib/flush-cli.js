@@ -213,9 +213,9 @@ async function runFlush(deps) {
   const vaultPath = deps.config ? rawConfig.vaultPath : path.resolve(configDir, rawConfig.vaultPath);
   const { config, publishConfig } = deps.publishConfig
     ? { config: rawConfig, publishConfig: deps.publishConfig }
-    // The settings' warnings are the build's and the doctor's to give, not flush's: its output is its report. A setting
-    // that stops the build stops a Blades flush, which says so with the build's own message (makeViews).
-    : resolveConfig(rawConfig, vaultPath, () => {});
+    // Each settings fault is said once, here, as a plain line; the in-memory build a Blades flush reads its notes with
+    // (makeViews) is silent, so none is said twice.
+    : resolveConfig(rawConfig, vaultPath);
   const campaignSystem = publishConfig.system;
   const campaignId = slugify(config.siteTitle || 'campaign');
 

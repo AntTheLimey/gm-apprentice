@@ -239,7 +239,7 @@ describe('fitd crew flush: the command', () => {
     assert.ok(at >= 0, r.lines.join('\n'));
     assert.deepEqual(r.lines.slice(at + 1, at + 3), ['      We owe', '      everyone.']);
   });
-  it('a flush prints nothing but its report: no settings or build warning reaches the console or the report', async () => {
+  it('a settings fault is said once, plainly; the in-memory build the flush reads with says nothing', async () => {
     const said = [];
     const saved = { log: console.log, warn: console.warn, error: console.error };
     console.log = console.warn = console.error = (...a) => said.push(a.join(' '));
@@ -248,9 +248,12 @@ describe('fitd crew flush: the command', () => {
       r = runCrew({ heat: 6 });
       assert.equal(await r.done, 0);
     } finally { Object.assign(console, saved); }
-    assert.deepEqual(said, []);
+    // The fixture's own hide lists lack built-in entries: the settings say so, once each, from flush's own read.
+    assert.equal(said.filter((l) => /hide\.sections is your own list/.test(l)).length, 1, said.join('\n'));
+    assert.equal(said.filter((l) => /hide\.fields is your own list/.test(l)).length, 1, said.join('\n'));
+    assert.equal(new Set(said).size, said.length, `no line twice: ${said.join('\n')}`);
+    assert.ok(!said.some((l) => /WARNING:|Scanning vault|Built link map|^\s*wrote /.test(l)), `nothing from the build: ${said.join('\n')}`);
     assert.ok(r.lines.some((l) => /Heat 3→6/.test(l)), r.lines.join('\n'));
-    assert.ok(!r.lines.some((l) => /WARNING|is your own list/.test(l)), r.lines.join('\n'));
   });
   it('a setting that stops the build stops a Blades flush, which says so in its report and writes nothing', async () => {
     const r = runCrew({ heat: 6 }, { after: (st) => {
