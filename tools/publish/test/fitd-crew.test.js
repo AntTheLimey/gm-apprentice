@@ -553,3 +553,23 @@ test('the page and the server keep the same crew field rules: names, ranges and 
     assert.ok(!takes({ [f]: word + 'x' }), f);
   }
 });
+
+test('a seed the server will not take (413) is said once and not sent again on later polls', async () => {
+  const dropped = [];
+  const t = makeSync({ onDropped: (st) => dropped.push(st) });
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[0].answer(200, {});
+  await settle();
+  assert.ok(t.fetch.puts()[0].body.seed, 'the seed goes');
+  t.fetch.puts()[0].answer(413, { error: 'big' });
+  await settle();
+  for (let k = 1; k <= 2; k++) {
+    t.sync.poll();
+    await settle();
+    t.fetch.gets()[k].answer(200, {});
+    await settle();
+  }
+  assert.equal(t.fetch.puts().length, 1, 'no seed again');
+  assert.deepEqual(dropped, [413], 'said once');
+});

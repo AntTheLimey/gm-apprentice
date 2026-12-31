@@ -174,6 +174,8 @@
     let inflight = null; // the patch out now
     let acked = {};     // path -> { t, v, at }: writes the server confirmed, watched for a loss
     let needSeed = false, seeding = false, triedSeed = false;
+    // The server refused this page's seed as too big or malformed: it is never sent again from this page load.
+    let seedRefused = false;
     // A newer build has seeded the crew: this page (from an older build) never seeds it, and shows the record.
     let older = false;
     let lastServer = null, timer = null;
@@ -234,7 +236,10 @@
           if (j.state) receive(j.state, null);
           flush();
         } else if (status === 403) refused();
-        else if (status >= 400 && status < 500) { needSeed = false; older = true; if (o.onDropped && (status === 400 || status === 413)) o.onDropped(status); }
+        else if (status >= 400 && status < 500) {
+          needSeed = false; older = true; seedRefused = true;
+          if (o.onDropped && (status === 400 || status === 413)) o.onDropped(status);
+        }
       }, () => { seeding = false; });
     }
 
@@ -254,7 +259,7 @@
           inflight = null; triedSeed = false;
           receive(j.state, stamps);
           flush();
-        } else if (status === 409 && j.error === 'noseed' && !triedSeed) {
+        } else if (status === 409 && j.error === 'noseed' && !triedSeed && !seedRefused) {
           back(); triedSeed = true; needSeed = true; flush();
         } else if (status === 403) refused();
         else if (status === 409) { // a conflict the seed flow did not settle: the page takes the server's state again
@@ -282,7 +287,7 @@
         .then((j) => {
           // No record yet, or one older than this page's note (a hand edit): the page's seed goes first,
           // and the record's older state is not shown.
-          if (!j || !j.state || (j.stale && !older)) needSeed = true;
+          if (!j || !j.state || (j.stale && !older)) needSeed = !seedRefused;
           else receive(j.state, j.stamps || {});
           flush();
         })
