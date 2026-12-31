@@ -115,12 +115,11 @@ class Note:
         """(name, Veteran source or None) for each ability line, one per circle."""
         out: list[tuple[str, str | None]] = []
         for line in self.section("special abilities").splitlines():
-            m = re.match(r"^\s*\*\*\s*([^*]+?)\s*\*\*\s*(?:\(\s*Veteran\s*,\s*([^)]+?)\s*\))?\s*:", line, re.I)
-            m2 = re.match(r"^\s*\*\*\s*([^*:]+?)\s*:\s*\*\*", line)
-            if m and m.group(2):
+            # `**Name:** text`, `**Name**: text` (the colon either side, as the sheet reads it) or a Veteran pick
+            m = re.match(r"^\s*\*\*\s*([^*:]+?)\s*(?::\s*\*\*|\*\*\s*(?:\(\s*Veteran\s*,\s*([^)]+?)\s*\))?\s*:)",
+                         line, re.I)
+            if m:
                 out.append((m.group(1), m.group(2)))
-            elif m2:
-                out.append((m2.group(1), None))
         return out
 
 
@@ -237,12 +236,15 @@ def check_ratings(note: Note, data: dict[str, Any], crew: Note | None, fx: dict[
         if total != 7 + bonus:
             out.append(("INFO", "ratings/creation",
                         f"at creation a scoundrel has 7 dots{' (8 with the crew ability that adds one)' if bonus else ''}; this sheet has {total} (Assign Four Action Dots, page 54)"))
+        names = sorted(a["name"] for c in data["crews"].values() for a in c["abilities"]
+                       if a.get("effects", {}).get("creationDotCap") == 3)
+        capped = ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else "".join(names)
         for k, v in ratings.items():
             cap = 3 if k in fx["dots"] else 2
             if v > cap:
                 out.append(("INFO", f"ratings/{k}",
                             f"{k.title()} is {v} at creation: none starts above {cap}"
-                            + ("" if cap == 3 else "; Deadly, Dangerous, Everyone Steals and Renegades allow 3 (pages 102, 106, 118, 122)")
+                            + ("" if cap == 3 else f"; {capped} allow 3")
                             + " (Assign Four Action Dots, page 54)"))
     return out
 
@@ -430,11 +432,17 @@ def find_crew(path: Path, note: Note) -> Note | None:
             continue
         if is_crew(n.fm):
             crews.append(n)
-    named = unlink(note.label("Crew")).strip()
+    # the link's target (its last path part, a `#` heading dropped) or the words, matched on the title or an alias;
+    # else the vault's only crew, as the sheet does (live-data.js crewFor)
+    raw = note.label("Crew").strip()
+    m = re.match(r"^\[\[([^\]|#]+)", raw)
+    named = (m.group(1).rsplit("/", 1)[-1] if m else unlink(raw)).strip()
     for n in crews:
-        if named and lower(n.title) == lower(named):
+        aliases = n.fm.get("aliases") or []
+        names = {lower(n.title), *(lower(a) for a in (aliases if isinstance(aliases, list) else [aliases]) if isinstance(a, str))}
+        if named and lower(named) in names:
             return n
-    return crews[0] if len(crews) == 1 and not named else None
+    return crews[0] if len(crews) == 1 else None
 
 
 def run_note(path: Path, wanted: str, data: dict[str, Any], heading: str) -> list[tuple[str, list[Finding]]] | None:

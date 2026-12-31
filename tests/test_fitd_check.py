@@ -64,6 +64,23 @@ def test_fourth_dot_with_full_mastery_is_quiet(tmp_path):
     assert findings(run(vault)) == []
 
 
+@pytest.mark.parametrize("crew_line", ["[[The Silk Lanterns|the Lanterns]]", "[[Characters/Crew/The Silk Lanterns]]",
+                                       "[[the Lanterns]]", "[[The Silk Lanterns#Claims]]", "[[Someone Else's Crew]]"])
+def test_the_crew_line_finds_the_crew_as_the_sheet_does(tmp_path, crew_line):
+    vault = changed(tmp_path, NYRA, "| Prowl | 3 |", "| Prowl | 4 |")
+    p = vault / NYRA
+    p.write_text(p.read_text(encoding="utf-8").replace("**Crew:** [[The Silk Lanterns]]", f"**Crew:** {crew_line}"), encoding="utf-8")
+    crew = vault / CREW
+    crew.write_text(crew.read_text(encoding="utf-8").replace("- Training: Prowess", "- Training: Prowess\n- Mastery (4 of 4)"), encoding="utf-8")
+    assert findings(run(vault)) == []
+
+
+def test_an_ability_line_with_its_colon_outside_the_bold_is_read(tmp_path):
+    assert findings(run(changed(tmp_path, MARTA, "**Veteran:** Choose", "**Veteran**: Choose"))) == []
+    got = findings(run(changed(tmp_path, MARTA, "**Battleborn:** You", "**Made Up**: You")))
+    assert any(f[0] == "WARNING" and f[1] == "abilities/Made Up" and "not on the Cutter list" in f[2] for f in got), got
+
+
 def test_creation_dots_info(tmp_path):
     vault = changed(tmp_path, NYRA, 'createdSession: ""', 'createdSession: "Session 1"')
     p = vault / NYRA
@@ -163,8 +180,23 @@ def test_crew_dot_abilities_carry_their_cap_in_the_data():
     import json
     crews = json.loads((FIXTURE.parents[2] / "lib/templates/fitd/data/crews.json").read_text(encoding="utf-8"))
     caps = {a["name"]: a["effects"] for c in crews.values() for a in c["abilities"] if "effects" in a}
-    for name in ("Deadly", "Dangerous", "Everyone Steals", "Renegades"):
-        assert caps[name]["creationDotCap"] == 3 and caps[name]["dotActions"], name
+    capped = sorted(n for n, fx in caps.items() if fx.get("creationDotCap") == 3)
+    # every crew type but one has an ability that lets a scoundrel start an action at 3
+    assert len(capped) == 6, capped
+    for name in capped:
+        assert caps[name]["dotActions"], name
+
+
+def test_the_creation_cap_message_names_every_ability_the_data_has(tmp_path):
+    import json
+    crews = json.loads((FIXTURE.parents[2] / "lib/templates/fitd/data/crews.json").read_text(encoding="utf-8"))
+    capped = [a["name"] for c in crews.values() for a in c["abilities"] if a.get("effects", {}).get("creationDotCap") == 3]
+    vault = changed(tmp_path, NYRA, 'createdSession: ""', 'createdSession: "Session 1"')
+    p = vault / NYRA
+    p.write_text(p.read_text(encoding="utf-8").replace('asOfSession: ""', 'asOfSession: "Session 1"').replace("| Study | 1 |", "| Study | 3 |"), encoding="utf-8")
+    (info,) = [f for f in findings(run(vault)) if f[1] == "ratings/study"]
+    for name in capped:
+        assert name in info[2], (name, info)
 
 
 def test_survivor_raises_the_stress_max(tmp_path):
