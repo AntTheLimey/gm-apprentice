@@ -131,7 +131,7 @@ function makeViews(deps, configPath, rawConfig) {
 // when a record could not be read.
 async function flushCrews(o) {
   const { crewPages, adapter, campaignId, readFile, writeFile, out, dryRun, views } = o;
-  const learn = [];   // [{ page, key, record, name }]: crews written, whose records learn the new note's hash
+  const learn = [];   // [{ page, key, name }]: crews written, whose records learn the new note's hash
   const core = await import('../templates-scaffold/functions/api/crew-core.mjs');
   const prefix = 'crew:' + campaignId + ':';
   const known = new Set();
@@ -163,7 +163,7 @@ async function flushCrews(o) {
     else {
       writeFile(page.sourcePath, res.markdown);
       out('✓ ' + name + ' — ' + summarize(res.changes));
-      learn.push({ page, key, record, name });
+      learn.push({ page, key, name });
     }
     if (res.skipped.length) out('  ' + name + ' — not written, no place in the note for: ' + res.skipped.join(', '));
     printHeld(out, name, res.held);
@@ -177,7 +177,10 @@ async function flushCrews(o) {
       const hash = v && v.crewNote();
       try {
         if (!hash) throw new Error('the note no longer reads as a crew');
-        await core.writeRecord(adapter, l.key, core.addKnownHash(l.record, hash));
+        // Read again: a tap that landed while the notes were built stays; only the hash is added.
+        const now = await core.readRecord(adapter, l.key);
+        if (!now) throw new Error('the record is gone');
+        await core.writeRecord(adapter, l.key, core.addKnownHash(now, hash));
       } catch (e) {
         out('  ' + l.name + ' — the note is written, but the crew record could not learn it (' + e.message + '): the rebuilt page will reseed the crew from the note.');
       }

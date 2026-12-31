@@ -174,7 +174,7 @@ function runCrew(patch, over = {}) {
     async get(k) { return k === 'roster:silkshore-debts' ? '[]' : store.has(k) ? store.get(k) : null; },
     async put(k, v) { store.set(k, v); },
     async list({ prefix }) { return { keys: [...store.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })) }; },
-    ...over.adapter,
+    ...(typeof over.adapter === 'function' ? over.adapter(store) : over.adapter),
   };
   const before = st.note(CREW);
   const done = runFlush({ configPath: st.configPath, adapter, out: (m) => lines.push(String(m)), dryRun: !!over.dryRun });
@@ -196,6 +196,25 @@ describe('fitd crew flush: the command', () => {
     assert.equal(stored.gen, r.rec.gen);
     assert.deepEqual(stored.fields, r.rec.fields);
     assert.ok(r.lines.some((l) => /✓ The Silk Lanterns — Heat 3→6/.test(l)), r.lines.join('\n'));
+  });
+  it('a tap that lands during the flush is kept: the record is read again before it learns the new hash', async () => {
+    let reads = 0;
+    const r = runCrew({ heat: 6 }, { adapter: (store) => ({
+      async get(k) {
+        if (k === 'roster:silkshore-debts') return '[]';
+        if (k !== KEY) return null;
+        // the first read is the flush's; by the second a phone has tapped Coin
+        if (reads++ === 1) store.set(KEY, JSON.stringify(core.applyPatch(JSON.parse(store.get(KEY)), { coin: 3 }, 3000)));
+        return store.get(KEY) || null;
+      },
+    }) });
+    assert.equal(await r.done, 0, r.lines.join('\n'));
+    assert.ok(reads >= 2, 'the record is read again');
+    const stored = JSON.parse(r.store.get(KEY));
+    assert.equal(core.toState(stored).coin, 3, 'the tap made during the flush survives');
+    assert.equal(core.toState(stored).heat, 6);
+    r.st.rebuild();
+    assert.deepEqual(stored.knownHashes, [r.rec.knownHashes[0], r.st.crewIsland().note]);
   });
   it('--dry-run writes nothing, stores nothing and prints the same lines', async () => {
     const real = runCrew({ heat: 6 });
