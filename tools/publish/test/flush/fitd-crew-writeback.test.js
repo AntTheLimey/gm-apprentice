@@ -232,6 +232,21 @@ describe('fitd crew flush: the command', () => {
     assert.equal(r.st.note(CREW), edited);
     assert.ok(r.lines.some((l) => /edited since/.test(l)), r.lines.join('\n'));
   });
+  it('a record the note was edited past prints where the table and the note differ, for the GM to copy across', async () => {
+    const r = runCrew({ heat: 6, coin: 4, notes: 'Owe the Crows.\nAnd Ilsa.', upgrades: { 'Thief Rigging': null } }, { after: (st) => st.write(CREW, st.note(CREW).replace('| Heat | 3 |', '| Heat | 4 |')) });
+    const edited = r.st.note(CREW);
+    assert.equal(await r.done, 0);
+    assert.equal(r.st.note(CREW), edited, 'still nothing written');
+    const at = r.lines.findIndex((l) => /The Silk Lanterns — the table's sheet differs from the note/.test(l));
+    assert.ok(at >= 0, r.lines.join('\n'));
+    const rest = r.lines.slice(at + 1);
+    assert.ok(rest.includes('      Heat: the table 6, the note 4'), r.lines.join('\n'));
+    assert.ok(rest.some((l) => /^      Coin: the table 4, the note \d+$/.test(l)), r.lines.join('\n'));
+    assert.ok(rest.includes('      Thief Rigging: in the note, not on the table\'s sheet'), r.lines.join('\n'));
+    const notes = rest.indexOf('      Notes, the table\'s text:');
+    assert.ok(notes >= 0, r.lines.join('\n'));
+    assert.deepEqual(rest.slice(notes + 1, notes + 3), ['        Owe the Crows.', '        And Ilsa.']);
+  });
   it('a record with no crew note is named, never made a note; a note with no record writes nothing', async () => {
     const r = runCrew(null, { adapter: { list: async () => ({ keys: [{ name: 'crew:silkshore-debts:the-old-crew' }] }) } });
     assert.equal(await r.done, 0);

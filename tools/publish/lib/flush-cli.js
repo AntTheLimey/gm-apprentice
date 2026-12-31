@@ -103,6 +103,31 @@ function printHeld(out, name, held) {
   }
 }
 
+// A crew note hand-edited since its sheet last read it is left, and the rebuilt page starts again from it, so what
+// the table changed would be lost unseen: each place the table's sheet and the note differ is printed (as a write
+// would have made it), for the GM to copy across by hand.
+const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ');
+function printCrewDiffs(out, name, res, state) {
+  const lines = [];
+  const text = (field, t) => {
+    lines.push('      ' + field + ', the table\'s text:');
+    for (const line of String(t).split('\n')) lines.push('        ' + clean(line));
+  };
+  for (const c of res.changes) {
+    if (c.text === 'Notes') text('Notes', state.notes);
+    else if (c.field) lines.push('      ' + clean(c.field) + ': the table ' + clean(c.to) + ', the note ' + clean(c.from == null ? '?' : c.from));
+    else if (/^[+]/.test(c.text)) lines.push('      ' + clean(c.text.slice(1)) + ': on the table\'s sheet, not in the note');
+    else if (/^[−]/.test(c.text)) lines.push('      ' + clean(c.text.slice(1)) + ': in the note, not on the table\'s sheet');
+    else if (c.text.includes('→')) { const [a, b] = c.text.split('→'); lines.push('      the note ' + clean(a) + ', the table ' + clean(b)); }
+    else lines.push('      ' + clean(c.text) + ' on the table\'s sheet');
+  }
+  for (const h of res.held || []) text(h.field, h.text);
+  if (res.skipped.length) lines.push('      changed at the table, with no place in the note: ' + clean(res.skipped.join(', ')));
+  if (!lines.length) return;
+  out('  ' + name + ' — the table\'s sheet differs from the note; the rebuilt page starts again from the note, so copy across by hand what you keep:');
+  for (const l of lines) out(l);
+}
+
 // The notes as the player site's pages read them, from a build in memory (build.js `pcView`): flush compares the live
 // sheets with what the pages showed, never with its own reading of a note. Built once per flush, and again after the
 // crew notes are written (their new hashes).
@@ -152,11 +177,13 @@ async function flushCrews(o) {
     const view = views.of(page);
     if (!view) { out(views.why(name, 'crew')); if (views.error) ok = false; continue; }
     if (!readCrewView(view).type) { out('⚠ ' + name + ' — the note names no crew type the sheet knows (skipped)'); continue; }
+    const raw = readFile(page.sourcePath);
     if (!core.isKnown(record, view.crewNote())) {
       out('· ' + name + ' — the note was edited since the crew sheet last read it; left as the note has it');
+      const state = core.toState(record);
+      printCrewDiffs(out, name, applyFitDCrewFlush(raw, state, { view }), state);
       continue;
     }
-    const raw = readFile(page.sourcePath);
     const res = applyFitDCrewFlush(raw, core.toState(record), { view });
     if (!res.changes.length) out('· ' + name + ' — no change');
     else if (dryRun) out('✓ ' + name + ' — ' + summarize(res.changes) + '  (would write)');

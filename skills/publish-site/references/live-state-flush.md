@@ -209,7 +209,9 @@ the favourite contact and Notes.
   and tried again at the next flush of the same saved sheet.
 - **The crew record and a hand-edited note.** If the crew's note was edited
   since the crew sheet last read it, flush leaves the note as it is (the
-  crew page will start again from the note). After writing a crew note,
+  crew page will start again from the note), and prints each place the
+  table's sheet and the note differ (`Heat: the table 6, the note 4`, the
+  table's Notes text) for the GM to copy across by hand. After writing a crew note,
   flush tells the crew record the note's new form, so the rebuilt page
   carries on from it.
 - **A crew record with no crew note** (a renamed or deleted crew) is named
