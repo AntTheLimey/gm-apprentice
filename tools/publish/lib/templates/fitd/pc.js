@@ -10,16 +10,27 @@ const { readPc, leftHtml, isFitDConsumedTitle } = require('./parse');
 const { renderCrewInterim, isCrewInterimConsumedTitle } = require('./crew-interim');
 const { renderPc, pcState, noCrewEffects } = require('../../../js/fitd-sheet.js');
 
+// One read of a note per page: the build hands the renderer and the page template the same sections array, so the
+// page's header (fitdPage) reuses the sheet's read. Held only as long as the array is.
+const reads = new WeakMap();
+function readOnce(frontmatter, allSections) {
+  const key = Array.isArray(allSections) ? allSections : null;
+  if (key && reads.has(key)) return reads.get(key);
+  const { sections, notes } = splitWidened(allSections, isFitDConsumedTitle);
+  const read = { ...readPc(frontmatter, sections), notes };
+  if (key) reads.set(key, read);
+  return read;
+}
+
 // The sheet's HTML, or null when the note has nothing a sheet is made from. What the sheet cannot
 // place follows it as written; a cell beyond a table's header is listed in "Notes on rows".
 function renderFitDSheet(frontmatter, allSections) {
   if (isCrew(frontmatter)) return renderCrewInterim(frontmatter, allSections);
-  const { sections, notes } = splitWidened(allSections, isFitDConsumedTitle);
-  const read = readPc(frontmatter, sections);
+  const read = readOnce(frontmatter, allSections);
   if (!read.sheet) return null;
   const html = renderPc(pcState(read.model), blades(), { effects: noCrewEffects(read.crew), playbookName: read.playbookName });
   const left = read.left.length ? `<div class="fitd-left">\n${leftHtml(read.left)}\n</div>` : '';
-  return withRowNotes(`<div class="fitd-sheet">${html}${left}</div>`, notes);
+  return withRowNotes(`<div class="fitd-sheet">${html}${left}</div>`, read.notes);
 }
 
 // The sections a note's sheet takes over, for pc.js: the scoundrel sheet's, or a crew's old ones.
@@ -29,7 +40,7 @@ const fitdConsumedTitleMatcher = (frontmatter) => (isCrew(frontmatter) ? isCrewI
 // Null for a crew, whose page is not a scoundrel's.
 function fitdPage(frontmatter, sections) {
   if (isCrew(frontmatter)) return null;
-  return { alias: readPc(frontmatter, sections).model.alias };
+  return { alias: readOnce(frontmatter, sections).model.alias };
 }
 
 module.exports = { renderFitDSheet, isFitDConsumedTitle, fitdConsumedTitleMatcher, fitdPage };

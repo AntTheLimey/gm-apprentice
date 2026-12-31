@@ -48,3 +48,26 @@ describe('build integration — FitD PC', () => {
   });
   it('withholds GM Notes', () => assert.ok(!out.html.includes('GM-SECRET')));
 });
+
+// A gm-only fence inside a section the Blades sheet takes (Stat Sheet, Notes) never reaches the player page: not
+// on the sheet, not in what it shows under itself as written.
+describe('build integration — FitD PC with gm-only fences in sheet sections', () => {
+  let out;
+  before(() => {
+    let b = cutterBody();
+    b = b.replace('**Playbook:** Cutter', '**Playbook:** Cutter\n\n<!-- gm-only -->\nGMFENCE-TOP she is a Bluecoat informant.\n<!-- /gm-only -->');
+    b = b.replace('| Trauma | Cold, Haunted |', '| Trauma | Cold, Haunted |\n\nA <!-- gm-only -->GMFENCE-INLINE the ribs are faked<!-- /gm-only --> note.');
+    b = b.replace('{Player-facing notes. Protected — skills never modify.}', 'Owes Bess.\n\n<!-- gm-only -->\nGMFENCE-NOTES Bess is dead.\n<!-- /gm-only -->');
+    out = buildPc('fitd', b);
+  });
+  after(() => fs.rmSync(out.root, { recursive: true, force: true }));
+
+  it('shows the sheet and the player\'s notes, never the fenced text', () => {
+    assert.ok(out.html.includes('<div class="bs v3">'));
+    assert.ok(out.html.includes('>Owes Bess.</textarea>'), 'the notes outside the fence are on the sheet');
+    for (const s of ['GMFENCE-TOP', 'GMFENCE-INLINE', 'GMFENCE-NOTES', 'Bluecoat informant', 'Bess is dead', 'ribs are faked']) {
+      assert.ok(!out.html.includes(s), s);
+    }
+  });
+});
+

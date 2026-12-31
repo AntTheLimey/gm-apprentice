@@ -88,6 +88,9 @@ describe('renderFitDSheet from the real template body', () => {
   it('does not repeat the Playbook line under the header', () => {
     const html = render(cutterBody());
     assert.ok(!html.includes('Playbook:') && !html.includes('fitd-left'));
+    // The name, pinned: the prototype's sheet says it in four places (heading, items, abilities, start note), and the
+    // Stat Sheet's Playbook line adds none (the old sheet said it once, in its identity block).
+    assert.strictEqual(html.split('Cutter').length - 1, 4);
   });
 
   it('renders action ratings as dots, grouped by attribute', () => {

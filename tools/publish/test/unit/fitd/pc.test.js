@@ -270,3 +270,24 @@ describe('a Blades PC page', () => {
     assert.strictEqual(fitdPage(crew.fm, crew.sections), null);
   });
 });
+
+describe('one read per page', () => {
+  it('fitdPage reuses the sheet\'s read of the same sections', () => {
+    const parse = require('../../../lib/templates/fitd/parse');
+    const n = note('PCs/Marta Greaves');
+    const real = parse.readPc;
+    let calls = 0;
+    parse.readPc = (...a) => { calls++; return real(...a); };
+    try {
+      // fitd/pc.js holds its own reference to readPc, so count through a fresh copy of the module
+      delete require.cache[require.resolve('../../../lib/templates/fitd/pc')];
+      const fresh = require('../../../lib/templates/fitd/pc');
+      fresh.renderFitDSheet(n.fm, n.sections);
+      assert.deepStrictEqual(fresh.fitdPage(n.fm, n.sections), { alias: 'Hob' });
+      assert.strictEqual(calls, 1);
+    } finally {
+      parse.readPc = real;
+      delete require.cache[require.resolve('../../../lib/templates/fitd/pc')];
+    }
+  });
+});
