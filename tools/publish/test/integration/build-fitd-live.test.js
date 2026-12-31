@@ -137,7 +137,7 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
     assert.ok(Number.isInteger(island.gen) && island.gen > Date.now() - 3600e3, 'the build\'s time');
     const at = (f) => html.indexOf(`js/${f}"`);
     assert.ok(at('fitd-data.js') > 0 && at('fitd-data.js') < at('fitd-sheet.js') && at('fitd-sheet.js') < at('fitd-crew-sheet.js') && at('fitd-crew-sheet.js') < at('fitd-crew.js'));
-    assert.match(fs.readFileSync(path.join(on.docs, 'js', 'fitd-data.js'), 'utf8'), /^window\.BLADES=\{/);
+    assert.match(fs.readFileSync(path.join(on.docs, 'js', 'fitd-data.js'), 'utf8'), /^\/\* Blades in the Dark .*Creative Commons Attribution 3\.0.*\*\/\nwindow\.BLADES=\{/);
     assert.ok(html.includes('<div class="bs v3 locked">'));
   });
 

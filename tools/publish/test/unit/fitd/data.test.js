@@ -79,7 +79,8 @@ describe('fitd data loader', () => {
 
   it('browserScript round-trips the three files into window.BLADES', () => {
     const text = data.browserScript();
-    assert.ok(text.startsWith('window.BLADES='));
+    assert.ok(text.startsWith('/* Blades in the Dark playbook and crew data. This work is based on Blades in the Dark'));
+    assert.ok(text.includes('Creative Commons Attribution 3.0 Unported license (https://creativecommons.org/licenses/by/3.0/). */\nwindow.BLADES='));
     assert.ok(text.endsWith(';'));
     const win = {};
     vm.runInNewContext(text, { window: win });

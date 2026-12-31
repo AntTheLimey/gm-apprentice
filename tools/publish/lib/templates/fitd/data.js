@@ -39,11 +39,16 @@ function turfSquare(crewTypeId, n) {
   return turfSquares(crewTypeId)[n - 1] || null;
 }
 
-// The text a Blades site serves as js/fitd-data.js. "<" is escaped so the
+// The CC-BY 3.0 notice the data carries wherever it goes (ATTRIBUTION.md, the fitd NOTICE.md).
+const NOTICE = 'This work is based on Blades in the Dark (found at https://www.bladesinthedark.com/), product of One Seven '
+  + 'Design, developed and authored by John Harper, and licensed for our use under the Creative Commons Attribution 3.0 '
+  + 'Unported license (https://creativecommons.org/licenses/by/3.0/).';
+
+// The text a Blades site serves as js/fitd-data.js, headed by the data's licence notice. "<" is escaped so the
 // data can never close a script tag it is inlined in.
 function browserScript() {
   const json = JSON.stringify(blades()).replace(/</g, '\\u003c');
-  return `window.BLADES=${json};`;
+  return `/* Blades in the Dark playbook and crew data. ${NOTICE} */\nwindow.BLADES=${json};`;
 }
 
-module.exports = { playbook, crewType, common, blades, abilityByName, turfNumber, turfSquare, browserScript };
+module.exports = { playbook, crewType, common, blades, abilityByName, turfNumber, turfSquare, browserScript, NOTICE };
