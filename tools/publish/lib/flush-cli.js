@@ -143,8 +143,9 @@ async function flushCrews(o) {
   if (typeof adapter.list === 'function') {
     try {
       const { keys } = await adapter.list({ prefix });
+      // Only this campaign's crew records: a store's list is not trusted to have kept to the prefix.
       for (const k of keys || []) {
-        if (!known.has(k.name)) out('⚠ ' + safeSlug(String(k.name).slice(prefix.length)) + ' — a crew record in KV with no matching crew note (skipped)');
+        if (String(k && k.name).startsWith(prefix) && !known.has(k.name)) out('⚠ ' + safeSlug(String(k.name).slice(prefix.length)) + ' — a crew record in KV with no matching crew note (skipped)');
       }
     } catch (e) {
       out('⚠ Could not list the crew records in KV, so a record with no crew note is not named: ' + e.message);

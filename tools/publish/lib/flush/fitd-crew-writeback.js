@@ -84,13 +84,12 @@ function writeUpgrades(e, sec, T, C, n, L, changes, skipped) {
   const adds = [];
   for (const s of slots) {
     const item = items.get(s.id);
-    const from = s.have ? s.text(s.have) : '—', to = s.want ? s.text(s.want) : '—';
     if (item) {
       if (s.want) e.set(item.i, item.bullet + s.text(s.want));
       else e.del(item.i);
     } else if (s.want) adds.push(`- ${s.text(s.want)}`);
     else { skipped.push(`${s.name} (the crew type starts with it)`); continue; }
-    changes.push({ field: s.name, from, to });
+    changes.push({ text: !s.want ? `−${s.text(s.have)}` : !s.have ? `+${s.text(s.want)}` : `${s.text(s.have)}→${s.text(s.want)}` });
   }
   if (!adds.length) return;
   if (last >= 0) e.after(last, adds);

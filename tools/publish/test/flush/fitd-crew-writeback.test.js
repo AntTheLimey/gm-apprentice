@@ -189,6 +189,19 @@ describe('fitd crew flush: the command', () => {
     assert.ok(again.lines.some((l) => /the-old-crew/.test(l) && /no matching crew note/.test(l)), again.lines.join('\n'));
     assert.ok(again.lines.some((l) => /The Silk Lanterns — no live crew record yet/.test(l)));
   });
+  it('only the campaign\'s crew records are named, whatever the store\'s list gives back', async () => {
+    const keys = ['loadout:silkshore:marta:ABCD', 'roster:silkshore', 'crew:other:the-silk-lanterns', 'crew:silkshore:the-silk-lanterns', 'crew:silkshore:gone'];
+    const r = runCrew(null, { adapter: { list: async () => ({ keys: keys.map((name) => ({ name })) }) } });
+    await r.done;
+    const named = r.lines.filter((l) => /no matching crew note/.test(l));
+    assert.deepEqual(named, ['⚠ gone — a crew record in KV with no matching crew note (skipped)']);
+  });
+  it('upgrade changes say what the list now holds', async () => {
+    const rec = core.applyPatch(recordOf(TEXT), { upgrades: { 'Thief Rigging': null }, lairUp: { secure: 2 }, mastery: 1 }, 2000);
+    const r = runCrew(rec);
+    await r.done;
+    assert.ok(r.lines.some((l) => l.includes('−Thief Rigging, Lair: Secure (1 of 2)→Lair: Secure, +Mastery (1 of 4)')), r.lines.join('\n'));
+  });
   it('a crew record that cannot be read fails the run', async () => {
     const r = runCrew(null, { adapter: { get: async (k) => { if (k.startsWith('crew:')) throw new Error('Authentication error [code: 10000]'); return '[]'; } } });
     assert.equal(await r.done, 1);
