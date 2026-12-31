@@ -17,7 +17,7 @@ const { isTemplateNote } = require('../placeholders');
 const { splitWidened, normalizeTitle } = require('../templates/gurps/tables');
 const { splitTableRow } = require('../wikilink');
 const { outlineNote, plain } = require('./dnd-writeback');
-const { readPc, isFitDConsumedTitle, findIn, idByName } = require('../templates/fitd/parse');
+const { readPc, isFitDConsumedTitle, findIn, idByName, loose } = require('../templates/fitd/parse');
 const { clockId } = require('../templates/fitd/clocks');
 const { blades } = require('../templates/fitd/data');
 const { cleanBlob } = require('../../js/fitd-live.js');
@@ -203,8 +203,11 @@ function writeAbilities(e, sec, own, sources, have, want, changes, skipped, retr
   if (retry && skipped.length > before) { retry.add('abilities'); retry.add('veteran'); }
 }
 function abilitiesInto(e, sec, own, sources, have, want, changes, skipped) {
-  const vetRe = /^\s*\*\*\s*(.+?)\s*\*\*\s*\(\s*Veteran\s*,\s*([^)]+?)\s*\)\s*:/i;
+  const vetRe = /^\s*\*\*\s*(.+?)\s*\*\*\s*\(\s*Veteran\s*,\s*([^)]+?)\s*\)\s*:(.*)$/i;
   const ownLines = new Map(), vetLines = [];
+  // A line whose text is not the data's (the GM rewrote it, as the parser keeps it) is never removed: it is named.
+  const custom = new Set();
+  const rewritten = (i, body, a) => { const t = plain(body).trim(); if (t && loose(t) !== loose(a.text)) custom.add(i); };
   let last = -1, placeholder = -1;
   if (sec) {
     for (let i = sec.start; i < sec.end; i++) {
@@ -215,15 +218,16 @@ function abilitiesInto(e, sec, own, sources, have, want, changes, skipped) {
       if (v) {
         const from = idByName(sources, plain(v[2]));
         const a = from && sources[from].abilities.find((x) => lower(x.name) === lower(plain(v[1])));
-        if (a && a.name !== 'Veteran') vetLines.push({ i, key: `${from}|${a.name}` });
+        if (a && a.name !== 'Veteran') { vetLines.push({ i, key: `${from}|${a.name}` }); rewritten(i, v[3], a); }
         last = i;
         continue;
       }
-      const f = line.match(/^\s*\*\*\s*(.+?)\s*(?::\s*\*\*|\*\*\s*:)/);
+      const f = line.match(/^\s*\*\*\s*(.+?)\s*(?::\s*\*\*|\*\*\s*:)(.*)$/);
       if (!f) continue;
       last = i;
       const a = own && own.find((x) => lower(x.name) === lower(plain(f[1])));
       if (!a) continue;
+      rewritten(i, f[2], a);
       if (!ownLines.has(a.name)) ownLines.set(a.name, []);
       ownLines.get(a.name).push(i);
     }
@@ -237,7 +241,15 @@ function abilitiesInto(e, sec, own, sources, have, want, changes, skipped) {
       const h = Math.min(have.abilities[a.name] || 0, lines.length);
       const w = want.abilities[a.name] || 0;
       if (w > h) { for (let k = h; k < w; k++) adds.push(`**${a.name}:** ${a.text}`); said.push({ text: `+${a.name}${w - h > 1 ? ` ×${w - h}` : ''}` }); }
-      if (w < h) { for (const i of lines.slice(w, h)) removes.push(i); said.push({ text: `−${a.name}${h - w > 1 ? ` ×${h - w}` : ''}` }); }
+      if (w < h) {
+        // the lines in the data's words go first; a rewritten one stays and is named
+        const held = lines.slice(0, h);
+        const out = [...held.filter((i) => !custom.has(i)).reverse(), ...held.filter((i) => custom.has(i)).reverse()].slice(0, h - w);
+        const gone = out.filter((i) => !custom.has(i));
+        removes.push(...gone);
+        if (gone.length) said.push({ text: `−${a.name}${gone.length > 1 ? ` ×${gone.length}` : ''}` });
+        if (gone.length < out.length) skipped.push(`${shown(a.name)} (its line holds the GM's own words: remove it by hand)`);
+      }
     }
   }
   if (want.veteran) {
@@ -247,6 +259,7 @@ function abilitiesInto(e, sec, own, sources, have, want, changes, skipped) {
     for (const l of vetLines) {
       const k = left.indexOf(l.key);
       if (k >= 0) left.splice(k, 1);
+      else if (custom.has(l.i)) skipped.push(`${shown(l.key.split('|')[1])} (Veteran) (its line holds the GM's own words: remove it by hand)`);
       else { removes.push(l.i); said.push({ text: `−${shown(l.key.split('|')[1])} (Veteran)` }); }
     }
     for (const key of left) {

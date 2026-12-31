@@ -172,6 +172,15 @@ describe('fitd flush: special abilities and Veteran picks', () => {
     assert.deepEqual(diff(md, dropped.markdown).added, []);
     assert.ok(dropped.changes.some((c) => /Ambush/.test(c.text)));
   });
+  it('a line whose text the GM rewrote is never removed: it is named for the GM', () => {
+    const st = variant('rewritten', 'Marta Greaves', (t) => t.replace(/\*\*Battleborn:\*\* .*/, '**Battleborn:** GM-added limitation: only after midnight.')
+      .replace(/(\*\*Ambush\*\* \(Veteran, Lurk\):) .*/, '$1 Only from rooftops, in this campaign.'));
+    const { md, res } = tapped('Marta Greaves', (b) => { delete b.abilities.Battleborn; b.veteran = []; }, st);
+    assert.equal(res.markdown, md);
+    assert.ok(res.skipped.some((x) => /^Battleborn .*GM's own words/.test(x)), res.skipped.join('; '));
+    assert.ok(res.skipped.some((x) => /^Ambush \(Veteran\) .*GM's own words/.test(x)), res.skipped.join('; '));
+    assert.ok(!res.changes.some((c) => /Battleborn|Ambush/.test(c.text || '')));
+  });
   it('a pick the data does not know is never written', () => {
     const res = flush(siteFor(), 'Marta Greaves', Object.assign(blobFor(siteFor(), 'Marta Greaves'), { abilities: { Battleborn: 1, Veteran: 2 }, veteran: [{ from: 'lurk', name: 'Ambush' }, { from: 'lurk', name: 'Made up' }] }));
     assert.ok(!res.markdown.includes('Made up'));

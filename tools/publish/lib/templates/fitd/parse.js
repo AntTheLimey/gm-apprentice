@@ -380,5 +380,5 @@ function leftHtml(left) {
 module.exports = {
   parsePc, readPc, leftHtml, isFitDConsumedTitle,
   // shared with the crew sheet (crew-parse.js)
-  lower, findIn, fieldOf, takeLines, leftOf, idByName, choiceAndDetail, readAbilities, readNotes,
+  lower, loose, findIn, fieldOf, takeLines, leftOf, idByName, choiceAndDetail, readAbilities, readNotes,
 };
