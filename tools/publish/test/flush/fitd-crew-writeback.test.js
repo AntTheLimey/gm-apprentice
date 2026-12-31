@@ -239,6 +239,28 @@ describe('fitd crew flush: the command', () => {
     assert.ok(at >= 0, r.lines.join('\n'));
     assert.deepEqual(r.lines.slice(at + 1, at + 3), ['      We owe', '      everyone.']);
   });
+  it('a flush prints nothing but its report: no settings or build warning reaches the console or the report', async () => {
+    const said = [];
+    const saved = { log: console.log, warn: console.warn, error: console.error };
+    console.log = console.warn = console.error = (...a) => said.push(a.join(' '));
+    let r;
+    try {
+      r = runCrew({ heat: 6 });
+      assert.equal(await r.done, 0);
+    } finally { Object.assign(console, saved); }
+    assert.deepEqual(said, []);
+    assert.ok(r.lines.some((l) => /Heat 3→6/.test(l)), r.lines.join('\n'));
+    assert.ok(!r.lines.some((l) => /WARNING|is your own list/.test(l)), r.lines.join('\n'));
+  });
+  it('a setting that stops the build stops a Blades flush, which says so in its report and writes nothing', async () => {
+    const r = runCrew({ heat: 6 }, { after: (st) => {
+      const cfg = require('node:path').join(st.vault, '_meta', 'vault-config.yaml');
+      require('node:fs').writeFileSync(cfg, require('node:fs').readFileSync(cfg, 'utf8').replace('  features:\n', '  bogus_setting: 1\n  features:\n'));
+    } });
+    assert.equal(await r.done, 1);
+    assert.equal(r.st.note(CREW), r.before);
+    assert.ok(r.lines.some((l) => /could not read the notes as the site shows them \(build stopped/.test(l)), r.lines.join('\n'));
+  });
   it('a crew record that cannot be read fails the run', async () => {
     const r = runCrew(null, { adapter: { get: async (k) => { if (k.startsWith('crew:')) throw new Error('Authentication error [code: 10000]'); return '[]'; } } });
     assert.equal(await r.done, 1);
