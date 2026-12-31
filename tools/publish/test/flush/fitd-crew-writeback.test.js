@@ -61,7 +61,7 @@ describe('fitd crew flush: note -> seed -> state -> note is identity', () => {
   });
   it('the written note reads back as the state it was written from', () => {
     const state = stateWith((s) => {
-      s.heat = 6; s.tier = 2; s.claims['0-1'] = true; delete s.claims['1-4']; s.upgrades['Elite Rooks'] = 1; s.mastery = 2;
+      s.heat = 6; s.tier = 2; s.claims['0-1'] = true; s.upgrades['Elite Rooks'] = 1; s.mastery = 2;
       s.cohorts[1] = null; s.cohorts[2] = { name: 'Gaddoc', type: 'Thugs', kind: 'gang', weak: false, impaired: true, broken: false, armor: true };
       s.factions = s.factions.filter((f) => f.id !== 'the-bluecoats').concat([{ id: 'the-crows', faction: 'The Crows', status: -1 }]);
       s.contacts = { 'Laroze, a bluecoat': 'favourite' }; s.notes = 'New words.'; s.reputation = 'Daring';
@@ -92,10 +92,23 @@ describe('fitd crew flush: each field to its own place, nothing else changed', (
     expectOnly((s) => { s.hunting = 'robbery'; },
       ['**Hunting Grounds:** Burglary — the merchant houses along the Silkshore canals'], ['**Hunting Grounds:** Robbery — the merchant houses along the Silkshore canals']);
   });
-  it('claims: Turf n or the claim\'s name; a held claim\'s Where is kept; a lost one\'s row goes', () => {
+  it('claims: Turf n or the claim\'s name; a held claim\'s Where is kept', () => {
     expectOnly((s) => { s.claims['0-1'] = true; }, [], ['| Turf 1 | |']);
     expectOnly((s) => { s.claims['0-4'] = true; }, [], ['| Tavern | |']);
-    expectOnly((s) => { delete s.claims['1-4']; }, ['| Lookouts | the old bell tower over Lantern Row |'], []);
+  });
+  // R21: a claim given up live loses its row only when the GM wrote nothing under Where; otherwise the row stays, named.
+  it('a claim given up live: its row goes when Where is empty, and stays (named) when Where has the GM\'s words', () => {
+    const md = TEXT_OF();
+    const kept = applyFitDCrewFlush(md, stateWith((s) => { delete s.claims['1-4']; }), { view: plainSite.view(CREW) });
+    assert.equal(kept.markdown, md, 'the Lookouts row, with its Where note, stays');
+    assert.deepEqual(kept.changes, []);
+    assert.deepEqual(kept.kept, ['Lookouts']);
+    const added = flushText(md, stateWith((s) => { s.claims['0-1'] = true; }));
+    assert.ok(added.markdown.includes('| Turf 1 | |'));
+    const gone = flushText(added.markdown, core.toState(recordOfSite(plainSite)));
+    assert.equal(gone.markdown, md, 'the empty-Where row goes');
+    assert.deepEqual(gone.changes, [{ text: '−Turf 1' }]);
+    assert.deepEqual(gone.kept, []);
   });
   it('upgrades: the one list, Lair/Training/Quality/Mastery as the note has them', () => {
     expectOnly((s) => { s.lairUp.secure = 2; }, ['- Lair: Secure (1 of 2)'], ['- Lair: Secure']);
@@ -259,6 +272,12 @@ describe('fitd crew flush: the command', () => {
     const r = runCrew(null, { adapter: { list: async () => ({ keys: keys.map((name) => ({ name })) }) } });
     await r.done;
     assert.deepEqual(r.lines.filter((l) => /no matching crew note/.test(l)), ['⚠ gone — a crew record in KV with no matching crew note (skipped)']);
+  });
+  it('a claim given up live whose row keeps a Where note is named for the GM', async () => {
+    const r = runCrew({ claims: { '1-4': null } });
+    assert.equal(await r.done, 0, r.lines.join('\n'));
+    assert.equal(r.st.note(CREW), r.before);
+    assert.ok(r.lines.includes('  The Silk Lanterns — Lookouts: given up at the table; its row keeps your Where note, delete it by hand if you want'), r.lines.join('\n'));
   });
   it('upgrade changes say what the list now holds', async () => {
     const r = runCrew({ upgrades: { 'Thief Rigging': null }, lairUp: { secure: 2 }, mastery: 1 });

@@ -191,6 +191,9 @@ the favourite contact and Notes.
   list does not know stays in the cell.
 - **Deleted live, deleted in the note:** an ability, a Veteran pick, a
   claim, a cohort or a faction removed on the sheet loses its line or row.
+  A claim given up whose row has words under Where keeps the row, and
+  flush names it (`Lookouts: given up at the table; its row keeps your
+  Where note, delete it by hand if you want`).
 - **A project the note no longer has is named**, never added back. A
   project row the sheet could not read is left as it is.
 - **GM material is never overwritten.** A text field (Notes, the look, the

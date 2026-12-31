@@ -121,6 +121,7 @@ function printCrewDiffs(out, name, res, state) {
     else if (c.text.includes('→')) { const [a, b] = c.text.split('→'); lines.push('      the note ' + clean(a) + ', the table ' + clean(b)); }
     else lines.push('      ' + clean(c.text) + ' on the table\'s sheet');
   }
+  for (const claim of res.kept || []) lines.push('      ' + clean(claim) + ': in the note, not on the table\'s sheet');
   for (const h of res.held || []) text(h.field, h.text);
   if (res.skipped.length) lines.push('      changed at the table, with no place in the note: ' + clean(res.skipped.join(', ')));
   if (!lines.length) return;
@@ -193,6 +194,7 @@ async function flushCrews(o) {
       learn.push({ page, key, name });
     }
     if (res.skipped.length) out('  ' + name + ' — not written, no place in the note for: ' + res.skipped.join(', '));
+    for (const claim of res.kept) out('  ' + name + ' — ' + claim + ': given up at the table; its row keeps your Where note, delete it by hand if you want');
     printHeld(out, name, res.held);
   }
   // Each written crew's record learns its note's new hash, read as the rebuilt page will read it.

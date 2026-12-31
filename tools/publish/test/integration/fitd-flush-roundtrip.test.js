@@ -106,7 +106,10 @@ describe('fitd flush round trip: build, tap, flush, rebuild', () => {
     // The crew page starts from the record: its seed is the record's state, and the record knows its note.
     const after = crewIsland();
     const want = core.toState(record);
-    for (const k of ['heat', 'xp', 'claims', 'upgrades', 'lairUp', 'factions', 'notes']) assert.deepEqual(after.seed[k], want[k], k);
+    for (const k of ['heat', 'xp', 'upgrades', 'lairUp', 'factions', 'notes']) assert.deepEqual(after.seed[k], want[k], k);
+    // R21: Lookouts, given up live, keeps its row for the Where words in it (named for the GM); the rest is the record's
+    assert.deepEqual(after.seed.claims, { ...want.claims, '1-4': true });
+    assert.ok(lines.some((l) => /The Silk Lanterns — Lookouts: given up at the table; its row keeps your Where note/.test(l)), lines.join('\n'));
     assert.deepEqual(after.seed.cohorts.filter(Boolean), want.cohorts.filter(Boolean));
     const stored = JSON.parse(store.get(ci.key));
     assert.deepEqual(stored.knownHashes, [ci.note, after.note]);

@@ -115,7 +115,7 @@ function claimKeyOfRow(name, type, T) {
   return at ? `${at[0]}-${at[1]}` : null;
 }
 
-function writeClaims(e, sec, type, T, n, L, changes, skipped) {
+function writeClaims(e, sec, type, T, n, L, changes, skipped, kept) {
   const lair = (k) => k === '1-2';
   const want = new Set(Object.keys(L.claims).filter((k) => L.claims[k] && !lair(k)));
   const have = new Set(Object.keys(n.claims).filter((k) => n.claims[k] && !lair(k)));
@@ -137,6 +137,8 @@ function writeClaims(e, sec, type, T, n, L, changes, skipped) {
   for (const k of lost) {
     const r = rows.get(k);
     if (r && e.hiding(r.i)) skipped.push(`claim ${name(k)} (its row holds GM material)`);
+    // R21: a Where the GM wrote keeps the row (named for the GM to delete by hand); an empty one goes with the claim
+    else if (r && cellWords(r.cells[1] || '').trim()) kept.push(name(k));
     else if (r) { e.del(r.i); changes.push({ text: `−${name(k)}` }); }
   }
   for (const k of gained) {
@@ -242,14 +244,15 @@ function writeContacts(e, sec, T, n, L, changes, skipped) {
   }
 }
 
-// applyFitDCrewFlush(markdown, state, { view }) -> { markdown, changes, skipped, held }
+// applyFitDCrewFlush(markdown, state, { view }) -> { markdown, changes, skipped, held, kept }
+//   kept: claims given up live whose row stays for the Where words the GM wrote in it.
 //   state: the record's crew state (crew-core toState); view: the build's reading of the crew's note (pcView.of).
 function applyFitDCrewFlush(markdown, state, opts = {}) {
-  const changes = [], skipped = [], held = [];
+  const changes = [], skipped = [], held = [], kept = [];
   const B = blades(), C = B.common;
-  if (!opts.view) return { markdown, changes, skipped, held };
+  if (!opts.view) return { markdown, changes, skipped, held, kept };
   const { type, model: n } = readCrewView(opts.view);
-  if (!type || !state || typeof state !== 'object') return { markdown, changes, skipped, held };
+  if (!type || !state || typeof state !== 'object') return { markdown, changes, skipped, held, kept };
   const T = B.crews[type];
   const L = cleanState(state, { reputations: C.reputations, huntingOptions: T.huntingOptions, crewTypes: Object.keys(B.crews) });
   const e = noteEditor(markdown, opts.view.rules);
@@ -315,14 +318,14 @@ function applyFitDCrewFlush(markdown, state, opts = {}) {
       { abilities: has('abilities') ? L.abilities : null, veteran: has('veteran') ? L.veteran : null }, changes, skipped);
   }
 
-  if (has('claims')) writeClaims(e, e.section('claims'), type, T, n, L, changes, skipped);
+  if (has('claims')) writeClaims(e, e.section('claims'), type, T, n, L, changes, skipped, kept);
   if (has('cohorts')) writeCohorts(e, e.section('cohorts'), n, L, changes, skipped, held);
   writeUpgrades(e, e.section('crew upgrades'), T, C, n, L, changes, skipped);
   if (has('factions')) writeFactions(e, e.section('faction status'), n, L, changes, skipped);
   if (has('contacts')) writeContacts(e, e.section('contacts'), T, n, L, changes, skipped);
   if (has('notes')) writeNotes(e, e.section('notes'), n.notes, String(L.notes).replace(/\r\n?/g, '\n'), changes, skipped, held);
 
-  return { markdown: e.changed() ? e.result() : markdown, changes, skipped, held };
+  return { markdown: e.changed() ? e.result() : markdown, changes, skipped, held, kept };
 }
 
 module.exports = { applyFitDCrewFlush, readCrewView };
