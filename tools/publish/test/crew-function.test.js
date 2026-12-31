@@ -235,8 +235,8 @@ test('a lost write shows in GET: the field is back at its old value with a stamp
   const kv = withCode(fakeKV());
   await send(kv, { seed: { heat: 1, coin: 1 }, note: 'h1' });
   const stale = JSON.parse(kv.store.get(KEY));
-  const a = core.applyPatch(stale, { heat: 4 }, 100); // phone A's PUT, computed from the stale record
-  const b = core.applyPatch(stale, { coin: 9 }, 101); // phone B's PUT, same stale record, written last
+  const a = core.applyPatch(stale, { heat: 4 }, stale.fields.heat.t + 100); // phone A's PUT, computed from the stale record
+  const b = core.applyPatch(stale, { coin: 9 }, stale.fields.heat.t + 101); // phone B's PUT, same stale record, written last
   kv.store.set(KEY, JSON.stringify(a));
   const reportedByA = core.stamps(a).heat;
   kv.store.set(KEY, JSON.stringify(b));
