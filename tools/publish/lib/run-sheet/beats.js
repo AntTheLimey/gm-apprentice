@@ -575,7 +575,7 @@ function readBeats(planBody, index) {
     const isHub = /\(hub\)/i.test(heading) || hasWhere;
     if (isHub) {
       const found = [];
-      const taken = (note, name) => (note && typeOf(note) === 'pc') || inWho(note, name);
+      const taken = (note, name) => (note && ['pc', 'crew'].includes(typeOf(note))) || inWho(note, name);
       // Spot groups: a bare bold head with no field slot, one spot per top-level bullet under it.
       lines.forEach((line, i) => {
         // a scene with a Where they can go block takes its places from that block alone: other bold

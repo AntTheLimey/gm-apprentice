@@ -127,6 +127,19 @@ describe('run sheet beats', () => {
     assert.match(b.extra, /\*\*Who:\*\* \[\[Sister Fen\]\], \[\[The Silk Lanterns\]\]/);
   });
 
+  it('crew is not a person at a hub place: its bullet stays in extra, as a PC\'s does', () => {
+    const dir = copy();
+    const CREW = 'Characters/Crew/The Silk Lanterns.md';
+    fs.mkdirSync(path.join(dir, 'Characters', 'Crew'), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, 'fixtures', 'fitd-vault', CREW), path.join(dir, CREW));
+    const p = path.join(dir, PLAN);
+    fs.writeFileSync(p, readText(p).replace('- Nobody is there.', '- **[[The Silk Lanterns]]:** planning the next score'));
+    const index = buildIndex(dir);
+    const b = byTitle(readBeats(index.read(PLAN).body, index).beats, 'Dawn (hub)');
+    assert.deepStrictEqual(b.who.map((w) => w.name), ['Lucan Grey', 'Sister Fen']);
+    assert.match(b.extra, /\*\*\[\[The Silk Lanterns\]\]:\*\* planning the next score/);
+  });
+
   it('a Who line with a connective keeps its line, not a residue', () => {
     const { beats } = read((t) => t.replace('**Who:** [[Sister Fen]], [[Ada Moss]] and the bell-ringer',
       '**Who:** [[Sister Fen]], [[Brother Venn]] or [[Abbot Rime]].'));
