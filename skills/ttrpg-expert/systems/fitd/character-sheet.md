@@ -115,7 +115,7 @@ Choose load level at the start of each score:
 - A Blade or Two (1 load)
 - Throwing Knives (1 load)
 - A Pistol (1 load)
-- A 2nd Pistol (2 load)
+- A 2nd Pistol (1 load; 2 with the first)
 - A Large Weapon (2 load)
 - An Unusual Weapon (1 load)
 - Armor (2 load; enables standard armor box)
