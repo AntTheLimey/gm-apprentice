@@ -557,8 +557,18 @@ structure; its tests build a PC from the real template.
 
 Consumed sections: all of the above but Background. Current Status and
 Background stay accordions; the page has no Equipment tab (the items
-are on the sheet). A crew note keeps its older sheet until the crew
-sheet is built.
+are on the sheet).
+
+A crew note (below) gets the crew sheet instead: `fitd/crew-parse.js`
+reads it, `js/fitd-crew-sheet.js` draws it, read-only on the static
+page. It takes Stat Sheet, Background (Lair, Reputation, Hunting
+Grounds), Special Abilities, Claims, Cohorts, Crew Upgrades, Faction
+Status, Contacts and Notes; Prison Claims stays an accordion. The sheet
+shows the page title as the crew's name. A claim's Where column has no
+place on the sheet, so a claim with one is marked on the map and its
+row is also shown under the sheet. A cohort's Quality is not read (the
+crew's tier sets it). A note naming no crew type the tool knows has no
+sheet.
 
 ### The note shapes (1.14.4)
 

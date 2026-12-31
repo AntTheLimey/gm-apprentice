@@ -1,7 +1,7 @@
-/* The Blades in the Dark scoundrel sheet (#1064), ported from the approved prototype's proto.css (v4),
-   scoped under .bs as there. Loaded only by Blades PC pages that show the sheet (templates/pc.js); the
-   build writes it on Blades sites (lib/build.js). Left out until their tasks: the crew sheet's rules
-   (Task 5) and the party board's (Task 9); the prototype's own panel never. Two additions for a page
+/* The Blades in the Dark scoundrel and crew sheets (#1064), ported from the approved prototype's
+   proto.css (v4), scoped under .bs as there. Loaded only by Blades PC and crew pages that show a sheet
+   (templates/pc.js); the build writes it on Blades sites (lib/build.js). Left out until its task: the
+   party board's rules (Task 9); the prototype's own panel never. Two additions for a page
    with no script yet: textarea.auto sizes to its text (field-sizing), and the pinned vitals sit under
    the site's sticky header (3.5rem) until the live client measures it into --vt. */
 .bs { --bar: var(--bg-header); --bar-ink: var(--text-on-header); --band: color-mix(in srgb, var(--accent) 7%, var(--bg-card));
@@ -279,3 +279,63 @@
 .bs .vetopt:hover, .bs .vetopt.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--bg-card)); }
 .bs .vetopt[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
 .bs.playing .ab.vet.empty, .bs.playing .vetpick { display: none; }
+
+/* ===================== Crew sheet (proto.css, in its order) ===================== */
+.bs .bx.turf { background: repeating-linear-gradient(45deg, var(--dot) 0 3px, transparent 3px 6px); cursor: default; }
+.bs .locked :is(.bx, .dot, .tick, .circ, .seg, .opts button, .tri, .chip) { cursor: not-allowed; }
+.bs .claims { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; position: relative; }
+.bs .claim { position: relative; background: color-mix(in srgb, var(--line) 30%, var(--bg-card)); border: 2px solid transparent; min-height: 74px; padding: 4px; text-align: center; font-size: 0.68rem; line-height: 1.2; cursor: pointer; }
+.bs .claim b { display: block; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 2px; }
+.bs .claim.held { background: var(--accent); color: #fff; }
+.bs .claim.lair { background: var(--bar); color: var(--bar-ink); display: flex; align-items: center; justify-content: center; font-weight: 800; letter-spacing: 0.1em; cursor: default; }
+.bs .claim.reach { border-color: var(--accent); }
+@media (max-width: 560px) { .bs .claim { min-height: 58px; font-size: 0.6rem; padding: 2px; } .bs .claim span { display: none; } .bs .claims { gap: 7px; } }
+.bs .claimtip { font-size: 0.82rem; min-height: 1.3em; margin-top: 6px; }
+.bs .cohort { border-top: 1px solid var(--line); padding: 6px 0; }
+.bs .cohort .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bs .tierc { display: inline-flex; gap: 3px; }
+.bs .codebar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 10px; background: var(--bg-card); }
+.bs .codebar input { font: inherit; font-size: 16px; width: 7rem; min-height: 36px; padding: 2px 8px; text-transform: uppercase; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-card); color: var(--text); }
+.bs .codebar.open { border-color: var(--accent); }
+.bs .nudge { animation: bs-nudge .4s; }
+@keyframes bs-nudge { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .bs .nudge { animation: none; outline: 3px solid var(--warn); } }
+.bs .fscale { display: inline-flex; gap: 2px; }
+.bs .fscale button { width: 30px; min-height: 30px; border: 1px solid var(--line); background: var(--bg-card); border-radius: 3px; cursor: pointer; font-size: 0.78rem; padding: 0; }
+.bs .fscale button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.bs .fscale button.on.neg { background: var(--warn); border-color: var(--warn); }
+.bs .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.bs .chk { display: flex; align-items: center; gap: 6px; min-height: 28px; }
+
+/* Crew sheet: the claims map needs room, as on paper */
+.bs .claim { hyphens: auto; overflow-wrap: normal; word-break: normal; }
+.bs .claim b { font-size: 0.6rem; letter-spacing: 0; }
+.bs .coins16 .track .bx:nth-child(4), .bs .coins16 .track .bx:nth-child(8) { margin-right: 10px; }
+
+/* v3 crew bands */
+.bs .crow { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 0.85fr); }
+@media (max-width: 1150px) and (min-width: 761px) { .bs .crow { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); } }
+@media (max-width: 760px) {
+  .bs .crewv3 .blk[data-a="claims"] { order: 1; } .bs .crewv3 .blk[data-a="rep"] { order: 2; } .bs .crewv3 .blk[data-a="heat"] { order: 3; }
+  .bs .crewv3 .blk[data-a="abil"] { order: 1; } .bs .crewv3 .blk[data-a="xp"] { order: 2; } .bs .crewv3 .blk[data-a="contup"] { order: 3; } .bs .crewv3 .blk[data-a="lairq"] { order: 4; } .bs .crewv3 .blk[data-a="train"] { order: 5; } .bs .crewv3 .blk[data-a="head"] { order: 0; }
+  .bs .crewv3 .blk[data-a="id"] { order: 1; } .bs .crewv3 .blk[data-a="hunt"] { order: 2; } .bs .crewv3 .blk[data-a="fac"] { order: 3; } .bs .crewv3 .blk[data-a="notes"] { order: 4; }
+  .bs .crewv3 .blk[data-a="head"].blk { display: none; }
+  .bs .crewv3 .blk[data-tab="upgrades"].cur[data-a="head"] { display: block; }
+}
+
+/* claims map as a grid with connector cells */
+.bs .claims.g9 { display: grid; gap: 0; grid-template-columns: minmax(0, 1fr) 12px minmax(0, 1fr) 12px minmax(0, 1fr) 12px minmax(0, 1fr) 12px minmax(0, 1fr); grid-template-rows: auto 12px auto 12px auto; }
+.bs .claims.g9 .cx { position: static; display: block; background: none; }
+.bs .claims.g9 .cx.h.on { align-self: center; height: 10px; background: color-mix(in srgb, var(--line) 45%, var(--bg-card)); }
+.bs .claims.g9 .cx.v.on { justify-self: center; width: 10px; background: color-mix(in srgb, var(--line) 45%, var(--bg-card)); }
+.bs .claims.g9 .cx.lit { background: var(--accent); }
+.bs .claim.sel { outline: 3px solid var(--warn); outline-offset: 1px; }
+.bs .claimtip { min-height: 2.4em; margin-top: 8px; font-size: 0.88rem; }
+@media (max-width: 560px) { .bs .claims.g9 { grid-template-columns: minmax(0, 1fr) 8px minmax(0, 1fr) 8px minmax(0, 1fr) 8px minmax(0, 1fr) 8px minmax(0, 1fr); grid-template-rows: auto 8px auto 8px auto; } .bs .claims.g9 .cx.h.on { height: 7px; } .bs .claims.g9 .cx.v.on { width: 7px; } }
+.bs .claims.g9 .cx.h.on, .bs .claims.g9 .cx.v.on { background: color-mix(in srgb, var(--line) 85%, var(--bg-card)); }
+.bs .claims.g9 .cx.on.lit { background: var(--accent); }
+.bs .claims.g9 .claim { align-self: stretch; height: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+.bs .claims.g9 .claim.lair { flex-direction: row; }
+.bs .claims.g9 .cx.v.on { min-height: 8px; height: 100%; align-self: stretch; }
+.bs .claims.g9 .cx { margin: 0 !important; padding: 0 !important; }
+@media (max-width: 760px) { .bs .crewv3 .blk[data-a="contacts"] { order: 2; } }

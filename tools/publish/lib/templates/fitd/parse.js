@@ -63,10 +63,12 @@ function blankModel(playbookId, P, C) {
   };
 }
 
-function playbookIdByName(B, name) {
-  const id = Object.keys(B.playbooks).find((k) => lower(B.playbooks[k].name) === lower(name));
+// The id of the entry (playbook or crew type) a name names, or null.
+function idByName(list, name) {
+  const id = Object.keys(list).find((k) => lower(list[k].name) === lower(name));
   return id || null;
 }
+const playbookIdByName = (B, name) => idByName(B.playbooks, name);
 
 // --- Stat Sheet ---------------------------------------------------------------------------------
 
@@ -225,22 +227,24 @@ function readBackground(html, m, C) {
 
 // --- Special Abilities ---------------------------------------------------------------------------
 
-function readAbilities(html, m, P, B) {
-  const body = stripTemplatePlaceholders(html, ['Selected special abilities from playbook list.']);
-  const keep = [];   // lines read but worded unlike the playbook: on the sheet, and kept as the GM wrote them
+// `own`: the playbook's or crew type's abilities (null when unknown); `sources`: every playbook or
+// crew type, where a Veteran pick comes from. Shared with the crew sheet (crew-parse.js).
+function readAbilities(html, m, own, sources, placeholder) {
+  const body = stripTemplatePlaceholders(html, [placeholder]);
+  const keep = [];   // lines read but worded unlike the data: on the sheet, and kept as the GM wrote them
   const left = takeLines(body, (line) => {
-    // `**Ambush** (Veteran, Lurk): text`: a pick from another playbook.
+    // `**Ambush** (Veteran, Lurk): text`: a pick from another playbook (or crew type).
     const vet = line.match(/^\s*<strong>\s*([^<]+?)\s*<\/strong>\s*\(\s*Veteran\s*,\s*([^)]+?)\s*\)\s*:\s*([\s\S]*)$/i);
     if (vet) {
-      const from = playbookIdByName(B, cellText(vet[2]));
-      const a = from && B.playbooks[from].abilities.find((x) => lower(x.name) === lower(cellText(vet[1])));
+      const from = idByName(sources, cellText(vet[2]));
+      const a = from && sources[from].abilities.find((x) => lower(x.name) === lower(cellText(vet[1])));
       if (!a || a.name === 'Veteran') return false;
       m.veteran.push({ from, name: a.name });
       if (cellText(vet[3]) && loose(cellText(vet[3])) !== loose(a.text)) keep.push(line);
       return true;
     }
     const f = fieldOf(line);
-    const a = f && P && P.abilities.find((x) => lower(x.name) === lower(f[0]));
+    const a = f && own && own.find((x) => lower(x.name) === lower(f[0]));
     if (!a || (m.abilities[a.name] || 0) >= a.circles) return false;
     m.abilities[a.name] = (m.abilities[a.name] || 0) + 1;
     if (cellText(f[1]) && loose(cellText(f[1])) !== loose(a.text)) keep.push(line);
@@ -344,7 +348,7 @@ function readPc(frontmatter, sections) {
   if (background) readBackground(background.html, m, C);
 
   const readers = [
-    ['special abilities', (h) => readAbilities(h, m, P, B)],
+    ['special abilities', (h) => readAbilities(h, m, P && P.abilities, B.playbooks, 'Selected special abilities from playbook list.')],
     ['friends & rivals', (h) => readFriends(h, m, P)],
     ['long-term projects', (h) => readProjects(h, m)],
     ['stash & coin', (h) => readStash(h, m)],
@@ -373,4 +377,8 @@ function leftHtml(left) {
   return left.map(({ title, html }) => `<h3>${escapeHtml(title)}</h3>\n${html}`).join('\n');
 }
 
-module.exports = { parsePc, readPc, leftHtml, isFitDConsumedTitle };
+module.exports = {
+  parsePc, readPc, leftHtml, isFitDConsumedTitle,
+  // shared with the crew sheet (crew-parse.js)
+  lower, findIn, fieldOf, takeLines, leftOf, idByName, choiceAndDetail, readAbilities, readNotes,
+};

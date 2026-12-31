@@ -219,12 +219,12 @@ describe('which sections the sheet takes', () => {
     assert.ok(getConsumedTitleMatcher('blades', { type: 'pc' })('Notes'));
   });
 
-  it('a crew note keeps its sheet as it was until the crew sheet comes (Task 5)', () => {
+  it('a crew note gets the crew sheet, which takes the crew sections (crew.test.js)', () => {
     const crew = note('Crew/The Silk Lanterns');
     const matcher = getConsumedTitleMatcher('fitd', crew.fm);
-    assert.ok(matcher('Stat Sheet') && !matcher('Notes'));
-    const html = getRenderer('fitd')(crew.fm, crew.sections);
-    assert.ok(!html.includes('class="bs v3"'));
+    assert.ok(matcher('Stat Sheet') && matcher('Claims') && !matcher('Friends & Rivals'));
+    const html = getRenderer('fitd')(crew.fm, crew.sections, { title: 'The Silk Lanterns' });
+    assert.ok(html.includes('<div class="pcgrid crewv3">'));
   });
 });
 
@@ -264,10 +264,10 @@ describe('a Blades PC page', () => {
     assert.ok(other.includes('<span class="label">Age</span>'));
   });
 
-  it('fitdPage reads the alias, and nothing for a crew', () => {
+  it('fitdPage reads the alias, and a crew\'s crew type', () => {
     assert.deepStrictEqual(fitdPage(n.fm, n.sections), { alias: 'Hob' });
     const crew = note('Crew/The Silk Lanterns');
-    assert.strictEqual(fitdPage(crew.fm, crew.sections), null);
+    assert.deepStrictEqual(fitdPage(crew.fm, crew.sections), { crewType: 'Shadows' });
   });
 });
 

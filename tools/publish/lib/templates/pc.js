@@ -391,7 +391,8 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
 
   // A Blades scoundrel's page (#1064), as the prototype has it: the alias heads the header, which
   // leaves age and nationality out; the sheet carries the items, so there is no Equipment tab; the
-  // sheet's own stylesheet, and the page marked a sheet page for it. Not a crew's page.
+  // sheet's own stylesheet, and the page marked a sheet page for it. A crew's page (bladesPage.crewType)
+  // has the stylesheet too, its crew type for a header and the Crew Sheet as its only tab.
   const bladesPage = !sheetsOff && (context || {}).systemSheetHtml && getSheetFamily(publishConfig.system) === 'fitd'
     ? fitdPage(fm, sections) : null;
   const aliasSpan = bladesPage && bladesPage.alias
@@ -400,6 +401,14 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   // --- Cinematic Hero Banner ---
   const hasPortrait = fm.portrait && imageMap && imageMap[String(fm.portrait).split('/').pop()];
   const metaSpans = renderMetaSpans(fm, publishConfig.header_facts, bladesPage ? BLADES_DROPPED : null);
+
+  // A crew's page heads with its crew type alone, as the prototype has it.
+  const crewPage = !!(bladesPage && bladesPage.crewType);
+  const metaHtml = crewPage
+    ? `<span><span class="label">Crew</span> ${escapeHtml(bladesPage.crewType)}</span>`
+    : `${aliasSpan}<span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
+      ${metaSpans}
+      <span><span class="label">Status</span> ${escapeHtml(fm.status || 'active')}</span>`;
 
   let imgUrl = '';
   if (hasPortrait) {
@@ -418,9 +427,7 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   <div class="hero-cinematic-overlay">
     <h1>${escapeHtml(page.displayTitle)}</h1>
     <div class="meta">
-      ${aliasSpan}<span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
-      ${metaSpans}
-      <span><span class="label">Status</span> ${escapeHtml(fm.status || 'active')}</span>
+      ${metaHtml}
     </div>
   </div>
 </div>`;
@@ -430,9 +437,7 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   <div class="hero-cinematic-overlay">
     <h1>${escapeHtml(page.displayTitle)}</h1>
     <div class="meta">
-      ${aliasSpan}<span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
-      ${metaSpans}
-      <span><span class="label">Status</span> ${escapeHtml(fm.status || 'active')}</span>
+      ${metaHtml}
     </div>
   </div>
 </div>`;
@@ -443,9 +448,7 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
   <div class="hero-cinematic-overlay">
     <h1>${escapeHtml(page.displayTitle)}</h1>
     <div class="meta">
-      ${aliasSpan}<span><span class="label">Player</span> ${escapeHtml(fm.player_name || '')}</span>
-      ${metaSpans}
-      <span><span class="label">Status</span> ${escapeHtml(fm.status || 'active')}</span>
+      ${metaHtml}
     </div>
   </div>
 </div>`;
@@ -672,7 +675,17 @@ function pcTemplate(page, processedContent, sections, navFor, config, imageMap, 
     });
   }
 
-  const body = `${crWidget}
+  // A crew's page is its sheet: one tab, the Crew Sheet (the prototype's).
+  const body = crewPage ? `${crWidget}
+${heroBanner}
+${epithet}
+${statusPanel ? statusPanel + '\n' : ''}${systemVitalsHtml ? systemVitalsHtml + '\n' : ''}<div class="tab-bar">
+  <button class="pc-tab active" data-tab="sheet" onclick="switchTab('sheet')">Crew Sheet</button>
+</div>
+<div class="tab-panel active" id="tab-sheet">
+${sheetContent}
+</div>
+${tabScript(['sheet'])}` : `${crWidget}
 ${heroBanner}
 ${epithet}
 ${statusPanel ? statusPanel + '\n' : ''}${systemVitalsHtml ? systemVitalsHtml + '\n' : ''}<div class="tab-bar">

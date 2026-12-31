@@ -2264,6 +2264,8 @@ function buildSite(options) {
         const systemRenderer = sheetsOff ? null : getRenderer(system);
         const meta = {
           system,
+          // The page's title (a Blades crew sheet shows it as the crew's name).
+          title: page.displayTitle || page.title,
           campaignId: require('./scanner').slugify(config.siteTitle || 'campaign'),
           pcSlug: pcLiveKey(page.sourceFrontmatter || page.frontmatter, page.title),
           buildVersion: require('crypto').createHash('sha1')
