@@ -246,6 +246,8 @@
   .bs .field .opts button:not(.on) { display: none; }
   .bs .field .opts button.on::before { content: none; }
   .bs .field .opts.editing button:not(.on) { display: inline-block; }
+  /* nothing chosen yet: every choice shows, so the first one can be picked */
+  .bs .field .opts:not(:has(button.on)) button { display: inline-block; }
 }
 
 /* v3 layout: two bands of three stacked columns (no grid gaps) */

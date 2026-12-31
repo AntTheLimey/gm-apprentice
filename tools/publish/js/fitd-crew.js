@@ -393,6 +393,11 @@
       if (act === 'lock') { store.del(CODE_KEY); draw(); return; }
       if (act === 'ctab') { s.tab = v; store.set(viewKey, v); draw(); scrollToTabs(host); return; }
       if (k === 'claim') { s.sel = s.sel === v ? null : v; draw(); return; }
+      // a phone opens a Reputation or Features list with a choice made first, as the scoundrel sheet does
+      if ((k === 'reputation' || k === 'feature') && matchMedia('(max-width: 760px)').matches) {
+        const grp = b.closest('.opts');
+        if (grp && grp.querySelector('button.on') && !grp.classList.contains('editing')) { grp.classList.add('editing'); return; }
+      }
       if (!codeOk()) { nudge(host.querySelector('.codebar')); host.querySelector('#bs-code').focus(); return; }
       if (b.getAttribute('aria-disabled') === 'true') return;
       const before = clone(s);

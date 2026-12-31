@@ -219,8 +219,8 @@
       else if (k === 'alch') s.alch = s.alch.includes(v) ? s.alch.filter((x) => x !== v) : [...s.alch, v];
       else if (k === 'heritage' || k === 'background' || k === 'vice') {
         const grp = b.closest('.opts');
-        // a phone opens the list first: a tap on the closed list shows its choices
-        if (matchMedia('(max-width: 760px)').matches && !grp.classList.contains('editing')) { grp.classList.add('editing'); return; }
+        // a phone opens a list with a choice made first: a tap on the closed list shows its choices
+        if (matchMedia('(max-width: 760px)').matches && grp.querySelector('button.on') && !grp.classList.contains('editing')) { grp.classList.add('editing'); return; }
         s[k] = s[k] === v ? null : v;
       } else if (k === 'friend') s.friends[v] = s.friends[v] === b.dataset.m ? null : b.dataset.m;
       else if (k === 'ab') {

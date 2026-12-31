@@ -456,6 +456,25 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
     } finally { local.server.close(); }
   });
 
+  it('a phone (390 px): the crew\'s Reputation, once chosen, opens on a tap and takes another', async () => {
+    const local = await serve(off.docs);
+    try {
+      await withPage({ width: 390, height: 844 }, async (page) => {
+        await page.goto(local.base + PAGE);
+        await page.waitFor('!!window.BladesCrewLive && !!document.querySelector(".fitd-sheet > .bs")', 10000);
+        await press(page, '.bs .ptabs [data-v="contacts"]');
+        const rep = (v) => `.bs [data-k="reputation"][data-v="${v}"]`;
+        const seen = () => page.evaluate('[...document.querySelectorAll(".bs [data-k=reputation]")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.v)');
+        assert.deepEqual(await seen(), ['Subtle']);
+        await press(page, rep('Subtle'));
+        assert.ok((await seen()).length > 1, 'the list opened');
+        await press(page, rep('Daring'));
+        await page.waitFor(`document.querySelector(${JSON.stringify(rep('Daring'))}).classList.contains('on')`, 3000);
+        assert.deepEqual(await seen(), ['Daring']);
+      });
+    } finally { local.server.close(); }
+  });
+
   it('live stats off: no code bar, the taps kept in this browser across a reload, nothing sent', async () => {
     const local = await serve(off.docs);
     try {
@@ -673,6 +692,26 @@ describe('the Blades scoundrel sheet, live in a browser', { skip: browserSkip() 
       assert.equal(codeKey, 'loadout:silkshore-debts:marta-greaves:ABCD');
       assert.equal(JSON.parse(api.store.get(codeKey)).stress, 5);
     });
+  });
+
+  it('a phone (390 px): a choice list with nothing chosen shows every choice, and a tap picks one', async () => {
+    const local = await servePc(off.docs);
+    try {
+      await withPage({ width: 390, height: 844 }, async (page) => {
+        await openPc(page, 'marta-greaves', local.base);
+        await press(page, '.bs .ptabs [data-v="life"]');
+        const her = (v) => `.bs [data-k="heritage"][data-v="${v}"]`;
+        const seen = () => page.evaluate('[...document.querySelectorAll(".bs [data-k=heritage]")].filter((b) => getComputedStyle(b).display !== "none").map((b) => b.dataset.v)');
+        assert.deepEqual(await seen(), ['Skovlan'], 'the choice made, alone');
+        await press(page, her('Skovlan'));        // opens the list
+        await press(page, her('Skovlan'));        // and unpicks it
+        await page.waitFor(`!document.querySelector(${JSON.stringify(her('Skovlan'))}).classList.contains('on')`, 3000);
+        assert.equal((await seen()).length, 6, 'nothing chosen: every choice shows');
+        await press(page, her('Iruvia'));
+        await page.waitFor(`document.querySelector(${JSON.stringify(her('Iruvia'))}).classList.contains('on')`, 3000);
+        assert.deepEqual(await seen(), ['Iruvia']);
+      });
+    } finally { local.server.close(); }
   });
 
   it('with no live backend the sheet saves in this browser: kept across a reload, nothing sent', async () => {
