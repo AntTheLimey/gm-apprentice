@@ -10,9 +10,12 @@ const { writeSettings } = require('../helpers/vault-files');
 const roots = [];
 after(() => roots.forEach((r) => fs.rmSync(r, { recursive: true, force: true })));
 
-const LIVE = ['api/loadout-core.mjs', 'api/loadout-list.js', 'api/loadout.js'];
+// crew.js checks the session code, so inbox-core.mjs is a file live stats and the inbox share.
+const LIVE_ONLY = ['api/crew-core.mjs', 'api/crew.js', 'api/loadout-core.mjs', 'api/loadout-list.js', 'api/loadout.js'];
+const LIVE = [...LIVE_ONLY, 'api/inbox-core.mjs'];
 const INBOX = ['api/inbox-core.mjs', 'api/request.js'];
 const SHARED = ['api/package.json'];
+const ALL = [...new Set([...LIVE, ...INBOX, ...SHARED])];
 
 // The settings file's text for old-style switch lines ('  live_stats: true\n').
 const NEW_HOME = { live_stats: ['features', 'live_stats'], inbox: ['features', 'inbox'], character_sheets: ['sheets', 'show'] };
@@ -61,15 +64,16 @@ describe('functions: each feature follows its own switch (#285)', () => {
   it('the file-to-feature map is derived from the scaffold imports', () => {
     const map = featuresByFile();
     const of = (f) => [...map.get(f)].sort().join('+');
-    for (const f of LIVE) assert.strictEqual(of(f), 'liveStats', f);
-    for (const f of INBOX) assert.strictEqual(of(f), 'inbox', f);
+    for (const f of LIVE_ONLY) assert.strictEqual(of(f), 'liveStats', f);
+    assert.strictEqual(of('api/request.js'), 'inbox');
+    assert.strictEqual(of('api/inbox-core.mjs'), 'inbox+liveStats');
     for (const f of SHARED) assert.strictEqual(of(f), 'inbox+liveStats', f);
   });
 
   it('both on: every file is copied', () => {
     const s = makeSite('  live_stats: true\n  inbox: true\n');
     run(s);
-    assert.deepStrictEqual(listed(s.root), [...LIVE, ...INBOX, ...SHARED].sort());
+    assert.deepStrictEqual(listed(s.root), ALL.sort());
   });
 
   it('inbox only: the live-stats files are not copied', () => {
@@ -86,24 +90,24 @@ describe('functions: each feature follows its own switch (#285)', () => {
 
   it('nothing set: nothing is copied and nothing is removed', () => {
     const s = makeSite('');
-    putAll(s.root, [...LIVE, ...INBOX, ...SHARED]);
+    putAll(s.root, ALL);
     const r = run(s);
-    assert.deepStrictEqual(listed(s.root), [...LIVE, ...INBOX, ...SHARED].sort());
+    assert.deepStrictEqual(listed(s.root), ALL.sort());
     assert.deepStrictEqual(r.removed, []);
     assert.deepStrictEqual(r.warns, []);
   });
 
   it('both explicitly off after being on: the scaffold files go, other files stay, a modified file stays with a warning', () => {
     const s = makeSite('  live_stats: false\n  inbox: false\n');
-    putAll(s.root, [...LIVE, ...INBOX, ...SHARED]);
+    putAll(s.root, ALL);
     put(s.root, 'api/mine.js', 'export const x = 1;\n');
     put(s.root, 'other/thing.txt', 'keep\n');
     put(s.root, 'api/request.js', `${scaffold('api/request.js')}// local change\n`);
     const r = run(s);
     assert.deepStrictEqual(listed(s.root), ['api/mine.js', 'api/request.js', 'other/thing.txt']);
-    assert.deepStrictEqual(r.removed.sort(), [...LIVE, 'api/inbox-core.mjs', ...SHARED].sort());
+    assert.deepStrictEqual(r.removed.sort(), ALL.filter((f) => f !== 'api/request.js').sort());
     assert.ok(r.logs.some((l) => l.includes('removed functions/api/loadout.js: player_site.features.live_stats is off')), r.logs.join('\n'));
-    assert.ok(r.logs.some((l) => l.includes('removed functions/api/inbox-core.mjs: player_site.features.inbox is off')), r.logs.join('\n'));
+    assert.ok(r.logs.some((l) => l.includes('removed functions/api/inbox-core.mjs: player_site.features.live_stats is off and player_site.features.inbox is off')), r.logs.join('\n'));
     assert.strictEqual(r.warns.length, 1);
     assert.ok(r.warns[0].includes('WARNING') && r.warns[0].includes('functions/api/request.js'), r.warns[0]);
     assert.strictEqual(fs.readFileSync(path.join(s.root, 'functions', 'api', 'request.js'), 'utf8'), `${scaffold('api/request.js')}// local change\n`);
@@ -111,7 +115,7 @@ describe('functions: each feature follows its own switch (#285)', () => {
 
   it('sheets off with the inbox on: the live-stats files go, the inbox files stay', () => {
     const s = makeSite('  character_sheets: false\n  live_stats: true\n  inbox: true\n');
-    putAll(s.root, [...LIVE, ...INBOX, ...SHARED]);
+    putAll(s.root, ALL);
     const r = run(s);
     assert.deepStrictEqual(listed(s.root), [...INBOX, ...SHARED].sort());
     assert.ok(r.logs.some((l) => l.startsWith('  removed functions/api/loadout-list.js: player_site.sheets.show is off')), r.logs.join('\n'));
@@ -193,7 +197,7 @@ describe('the function step as the building commands run it', () => {
 describe('the file-to-feature lookup on Windows-style paths', () => {
   it('keys are forward-slashed, and a backslash-separated path finds the same owners', () => {
     for (const rel of featuresByFile(SCAFFOLD_FUNCTIONS_DIR).keys()) assert.ok(!rel.includes('\\'), rel);
-    for (const rel of [...LIVE, ...INBOX, ...SHARED]) {
+    for (const rel of ALL) {
       const win = rel.split('/').join('\\');
       assert.deepStrictEqual([...featuresOfFile(win)].sort(), [...featuresOfFile(rel)].sort(), win);
       assert.ok(featuresOfFile(win).size > 0, win);

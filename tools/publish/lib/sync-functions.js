@@ -33,7 +33,7 @@ function listFilesRelative(dir) {
 // feature serves; every file a root imports (followed through `from './x'`) belongs to it
 // too, and a file no root reaches (the api/package.json both need) belongs to every feature.
 const FEATURE_ROOTS = {
-  liveStats: ['api/loadout.js', 'api/loadout-list.js'],
+  liveStats: ['api/loadout.js', 'api/loadout-list.js', 'api/crew.js'],
   inbox: ['api/request.js'],
 };
 
