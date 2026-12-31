@@ -217,3 +217,31 @@ test('sync-functions: crew.js and crew-core.mjs (with the cores they import) fol
     assert.ok(map.get(f) && map.get(f).has('liveStats'), `${f} follows liveStats`);
   }
 });
+
+test('GET and every PUT response carry stamps: path -> t for every entry, deletions included', async () => {
+  const kv = withCode(fakeKV());
+  const seeded = await (await send(kv, { seed: { heat: 1, upgrades: { Steady: 1 }, claims: { '1-3': true }, cohorts: [{ name: 'M' }], factions: [{ id: 'the-red-sashes', faction: 'R', status: 1 }], veteran: [null, { from: 'a', name: 'b' }], features: ['Tough'] }, note: 'h1' })).json();
+  const paths = ['heat', 'upgrades.Steady', 'claims.1-3', 'cohorts.0', 'factions.the-red-sashes', 'veteran.1', 'features.Tough'];
+  for (const p of paths) assert.equal(typeof seeded.stamps[p], 'number', p);
+  const res = await (await send(kv, { patch: { upgrades: { Steady: null }, features: { Tough: null } } })).json();
+  assert.ok(res.stamps['upgrades.Steady'] >= seeded.stamps['upgrades.Steady']);
+  assert.equal(typeof res.stamps['features.Tough'], 'number', 'a deleted entry keeps its stamp');
+  const got = await (await get(kv, KEY, 'h1')).json();
+  assert.deepStrictEqual(got.stamps, res.stamps);
+  assert.equal(core.stamps(JSON.parse(kv.store.get(KEY)))['upgrades.Steady'], res.stamps['upgrades.Steady']);
+});
+
+test('a lost write shows in GET: the field is back at its old value with a stamp older than the PUT reported', async () => {
+  const kv = withCode(fakeKV());
+  await send(kv, { seed: { heat: 1, coin: 1 }, note: 'h1' });
+  const stale = JSON.parse(kv.store.get(KEY));
+  const a = core.applyPatch(stale, { heat: 4 }, 100); // phone A's PUT, computed from the stale record
+  const b = core.applyPatch(stale, { coin: 9 }, 101); // phone B's PUT, same stale record, written last
+  kv.store.set(KEY, JSON.stringify(a));
+  const reportedByA = core.stamps(a).heat;
+  kv.store.set(KEY, JSON.stringify(b));
+  const got = await (await get(kv, KEY, 'h1')).json();
+  assert.equal(got.state.heat, 1);
+  assert.equal(got.state.coin, 9);
+  assert.ok(got.stamps.heat < reportedByA, 'the client sees heat older than the stamp it was told: resend');
+});

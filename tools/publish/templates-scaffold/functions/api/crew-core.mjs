@@ -140,6 +140,21 @@ export function toState(record) {
   return state;
 }
 
+// path -> arrival time for every entry, deleted ones too (a client tells a newer deletion from its
+// own write, and a lost write from a kept one): scalars `heat`, map entries `upgrades.Steady`,
+// list entries `cohorts.0` / `factions.<id>` / `veteran.1`, set members `features.<name>`.
+export function stamps(record) {
+  const out = {};
+  if (!record) return out;
+  for (const [f, e] of Object.entries(record.fields)) out[f] = e.t;
+  for (const group of [record.maps, record.lists]) {
+    for (const [name, entries] of Object.entries(group || {})) {
+      for (const [k, e] of Object.entries(entries)) out[`${name}.${k}`] = e.t;
+    }
+  }
+  return out;
+}
+
 // True when `note` (the hash of the page's own seed) is one this record has seen.
 export const isKnown = (record, note) => !!record && record.knownHashes.includes(note);
 

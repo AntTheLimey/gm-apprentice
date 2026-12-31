@@ -1,6 +1,6 @@
 // Cloudflare Pages Function: /api/crew
-//   GET  ?key=crew:<campaign>:<crew>&note=<hash>   → { state, stale } | {}
-//   PUT  { key, code, patch }                       → { ok, state }   (field-by-field, server-stamped)
+//   GET  ?key=crew:<campaign>:<crew>&note=<hash>   → { state, stamps, stale } | {}
+//   PUT  { key, code, patch }                       → { ok, state, stamps }   (field-by-field, server-stamped)
 //   PUT  { key, code, seed, note }                  → { ok, state }   (only with no record or an unknown note)
 // KV namespace bound as env.INBOX. Logic lives in crew-core.mjs; the session code is inbox-core's.
 import * as core from './crew-core.mjs';
@@ -18,7 +18,7 @@ export async function onRequestGet(context) {
   const record = await core.readRecord(env.INBOX, key);
   if (!record) return json({});
   const note = url.searchParams.get('note');
-  return json({ state: core.toState(record), stale: !!note && !core.isKnown(record, note) });
+  return json({ state: core.toState(record), stamps: core.stamps(record), stale: !!note && !core.isKnown(record, note) });
 }
 
 export async function onRequestPut(context) {
@@ -48,5 +48,5 @@ export async function onRequestPut(context) {
     next = core.applyPatch(record, body.patch, now);
   }
   await core.writeRecord(kv, body.key, next);
-  return json({ ok: true, state: core.toState(next) });
+  return json({ ok: true, state: core.toState(next), stamps: core.stamps(next) });
 }
