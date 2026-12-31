@@ -14,6 +14,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 ### Added
 
 - The Blades crew sheet is live: players tap it at the table with tonight's session code and every phone sees the change within 20 seconds; with live stats off it is saved in each player's browser.
+- The Blades party page shows the crew strip (tier, heat, wanted, coin, rep, crew XP) and a card for each scoundrel (stress, trauma, harm, healing, armour, load, coin and stash), and follows the sheets live.
 - The Blades scoundrel sheet is live: each player taps their own sheet at the table, advances included, and it is kept for them; the crew's Mastery and stress or trauma upgrades, and Mule, Survivor and Vigorous, change the sheet as the book says.
 
 ### Changed

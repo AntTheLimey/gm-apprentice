@@ -1,7 +1,7 @@
 const { renderCoCSheet } = require('./coc/index');
 const { renderGURPSSheet } = require('./gurps/index');
 const { renderDnDSheet, isDndConsumedTitle } = require('./dnd/index');
-const { renderFitDSheet, fitdConsumedTitleMatcher } = require('./fitd/pc');
+const { renderFitDSheet, fitdConsumedTitleMatcher, fitdBoardData } = require('./fitd/pc');
 const { renderPF2eSheet, isPF2eConsumedTitle } = require('./pc-pf2e');
 
 const { systemId } = require('../shared-lists');
@@ -47,6 +47,13 @@ function getSheetFamily(system) {
   return families.get(getRenderer(system)) || null;
 }
 
+// What a system's PC gives the party board when its renderer returns the sheet as a string (the renderer cannot
+// carry it): (frontmatter, sections, meta) => the board's data, or null. Null for a system whose renderer does.
+const boardData = new Map([[renderFitDSheet, fitdBoardData]]);
+function getBoardData(system) {
+  return boardData.get(getRenderer(system)) || null;
+}
+
 function getRenderer(system) {
   const id = systemId(system);
   return (id && renderers[id]) || null;
@@ -55,4 +62,4 @@ function getRenderer(system) {
 // The system ids that have a sheet renderer (every game system does; a test holds it).
 const RENDERER_IDS = Object.keys(renderers);
 
-module.exports = { RENDERER_IDS, getRenderer, getConsumedTitleMatcher, getSheetFamily };
+module.exports = { RENDERER_IDS, getRenderer, getBoardData, getConsumedTitleMatcher, getSheetFamily };

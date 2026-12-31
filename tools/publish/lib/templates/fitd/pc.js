@@ -39,6 +39,24 @@ function renderFitDSheet(frontmatter, allSections, meta) {
   return withRowNotes(`<div class="fitd-sheet">${html}${left}</div>`, read.notes) + (live ? '\n' + pcIsland(live) : '');
 }
 
+// What a scoundrel gives the party board (js/fitd-party.js; the board's manifest, party-board.js): who they are, and the
+// note's values for what a card shows, so the board has them before any live state. `meta.fitdBoardCrews`: the
+// campaign's crews as the board knows them (crew.js crewBoardOf, with the page's outputPath). Null for a crew note, a
+// note with no sheet, or a build with no campaign or live key (the crew is never on the board).
+const BOARD_MODEL = ['alias', 'stress', 'trauma', 'harm', 'healing', 'armor', 'abilities', 'veteran', 'load', 'coin', 'stash', 'playbook'];
+function fitdBoardData(frontmatter, allSections, meta) {
+  if (isCrew(frontmatter) || !meta || !meta.campaignId || !meta.pcSlug) return null;
+  const read = readOnce(frontmatter, allSections);
+  if (!read.sheet) return null;
+  const state = pcState(read.model);
+  const crew = crewFor(meta.fitdBoardCrews, read.crew);
+  return {
+    pcSlug: meta.pcSlug, playbook: read.model.playbook, playbookName: read.playbookName || '',
+    player: String((frontmatter && frontmatter.player_name) || ''), crewKey: crew ? crew.key : null, crew,
+    model: Object.fromEntries(BOARD_MODEL.filter((k) => state[k] !== undefined).map((k) => [k, state[k]])),
+  };
+}
+
 // The sections a note's sheet takes over, for pc.js: the scoundrel sheet's, or the crew sheet's.
 const fitdConsumedTitleMatcher = (frontmatter) => (isCrew(frontmatter) ? isCrewConsumedTitle : isFitDConsumedTitle);
 
@@ -50,4 +68,4 @@ function fitdPage(frontmatter, sections, title) {
   return { alias: readOnce(frontmatter, sections).model.alias };
 }
 
-module.exports = { renderFitDSheet, isFitDConsumedTitle, fitdConsumedTitleMatcher, fitdPage };
+module.exports = { renderFitDSheet, fitdBoardData, isFitDConsumedTitle, fitdConsumedTitleMatcher, fitdPage };

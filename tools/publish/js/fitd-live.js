@@ -104,12 +104,14 @@
   }
 
   // The crew watch. o: crew (the island's: { key, note, type, state } or null), live, fetch, storage, onCrew(figures)
-  // (called when they change), doc; for tests setInterval, clearInterval. Reads only.
+  // (called when they change), doc; clean (the cleaning of a record's state; default cleanCrew: Mastery and the
+  // upgrades; the party board gives its own, js/fitd-party.js); for tests setInterval, clearInterval. Reads only.
   function createCrewWatch(o) {
     const si = o.setInterval || ((f, ms) => setInterval(f, ms));
     const ci = o.clearInterval || ((id) => clearInterval(id));
     const crew = o.crew;
-    const seed = () => cleanCrew(crew && crew.state);
+    const clean = o.clean || cleanCrew;
+    const seed = () => clean(crew && crew.state);
     let last = crew ? JSON.stringify(seed()) : null, timer = null;
     const give = (st) => { const j = JSON.stringify(st); if (j === last) return; last = j; o.onCrew(st); };
     function poll() {
@@ -117,12 +119,12 @@
       if (!o.live) {
         let kept = null;
         try { kept = JSON.parse(o.storage.getItem('fitd-crew:' + crew.key)); } catch (e) { kept = null; }
-        give(isObj(kept) && kept.note === crew.note && isObj(kept.state) ? cleanCrew(kept.state) : seed());
+        give(isObj(kept) && kept.note === crew.note && isObj(kept.state) ? clean(kept.state) : seed());
         return;
       }
       Promise.resolve().then(() => o.fetch(`/api/crew?key=${encodeURIComponent(crew.key)}&note=${encodeURIComponent(crew.note)}`))
         .then((res) => res.json())
-        .then((j) => give(isObj(j) && isObj(j.state) && !j.stale ? cleanCrew(j.state) : seed()))
+        .then((j) => give(isObj(j) && isObj(j.state) && !j.stale ? clean(j.state) : seed()))
         .catch(() => {});
     }
     // Every 20 s while the page is visible; none while hidden; one at once on coming back.

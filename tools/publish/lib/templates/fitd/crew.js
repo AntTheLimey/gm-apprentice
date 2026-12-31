@@ -49,4 +49,15 @@ function crewInfoOf(frontmatter, allSections, meta) {
   return read.sheet ? crewInfo(read.model, read.type, meta) : null;
 }
 
-module.exports = { renderCrewSheet, crewPage, crewInfoOf, crewSeed, seedHash, isCrewConsumedTitle };
+// The crew as the party board knows it (js/fitd-party.js): the record's key and note hash (the crew page's own), type
+// and name, and the seed's figures the strip and the cards read (not the notes, cohorts or contacts). Null without a
+// sheet or a campaign.
+const BOARD_SEED = ['tier', 'hold', 'heat', 'wanted', 'coin', 'rep', 'xp', 'mastery', 'upgrades', 'lairUp', 'claims'];
+function crewBoardOf(frontmatter, allSections, meta) {
+  const read = readOnce(frontmatter, allSections, (meta && meta.title) || '');
+  const live = read.sheet ? crewLiveData(read.model, read.type, meta) : null;
+  if (!live) return null;
+  return { key: live.key, note: live.note, type: live.type, name: live.name, seed: Object.fromEntries(BOARD_SEED.filter((k) => k in live.seed).map((k) => [k, live.seed[k]])) };
+}
+
+module.exports = { renderCrewSheet, crewPage, crewInfoOf, crewBoardOf, crewSeed, seedHash, isCrewConsumedTitle };

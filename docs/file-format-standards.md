@@ -587,6 +587,14 @@ scoundrel's own Mule (loads 5/7/8), Survivor (a stress box) and Vigorous
 (a healing segment filled for good) count too, taken directly or through
 Veteran. Load and the items in use are tonight's only.
 
+The party page shows the crew strip (tier and hold, heat, wanted, coin of its
+cap, rep of its turf-adjusted maximum, crew XP) and a card per scoundrel
+(stress of its maximum, trauma, worst harm, healing, armour left, load, coin
+and stash), as `js/fitd-party.js` draws them. The build writes the notes'
+values; with live stats on the board repaints from each scoundrel's saved
+state and the crew's record (read only) on its own poll, never while the page
+is hidden. The crew is never a card.
+
 ### The note shapes (1.14.4)
 
 The templates write these shapes, and the `fitd-sheets` update step

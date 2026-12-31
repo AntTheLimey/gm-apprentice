@@ -449,6 +449,13 @@ async function servePc(docs) {
   api.server.removeAllListeners('request');
   api.server.on('request', async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
+    if (url.pathname === '/api/loadout-list') {
+      const listFn = await import('../../templates-scaffold/functions/api/loadout-list.js');
+      const response = await listFn.onRequestGet({ request: new Request(url), env: { INBOX: api.kv } });
+      api.requests.push({ method: 'GET', path: '/api/loadout-list', url: url.search, status: response.status });
+      res.writeHead(response.status, { 'content-type': 'application/json' });
+      return res.end(Buffer.from(await response.arrayBuffer()));
+    }
     if (url.pathname !== '/api/loadout') return crewHandler(req, res);
     const chunks = [];
     for await (const c of req) chunks.push(c);
@@ -648,5 +655,89 @@ describe('the Blades scoundrel sheet, live in a browser', { skip: browserSkip() 
         assert.equal(local.requests.length, 0);
       });
     } finally { local.server.close(); }
+  });
+});
+
+const BOARD = '/characters/pcs/index.html';
+describe('the Blades party board', () => {
+  it('the build: the board, its island and its scripts and styles on the party page; no island with live stats off', () => {
+    const on = site(true), off = site(false);
+    try {
+      const html = fs.readFileSync(path.join(on.docs, BOARD), 'utf8');
+      assert.match(html, /<section class="bs bs-board" aria-label="Party status">/);
+      assert.equal((html.match(/<div class="pc">/g) || []).length, 3, 'a card per scoundrel, none for the crew');
+      assert.match(html, /<div class="strip"><a href="\.\.\/crew\/the-silk-lanterns\.html" data-crew="crew:silkshore-debts:the-silk-lanterns">The Silk Lanterns<\/a>/);
+      const m = JSON.parse(html.match(/<script type="application\/json" id="fitd-party-data">([\s\S]*?)<\/script>/)[1].replace(/\\u003c/g, '<'));
+      assert.deepEqual(m.pcs.map((p) => p.pcSlug), ['marta-greaves', 'nyra-vale', 'tobin-fell']);
+      assert.equal(m.crews.length, 1);
+      const at = (f) => html.indexOf(`js/${f}"`);
+      const order = ['party-core.js', 'fitd-data.js', 'fitd-sheet.js', 'fitd-crew-sheet.js', 'fitd-client.js', 'fitd-live.js', 'fitd-crew.js', 'fitd-party.js'].map(at);
+      assert.ok(order.every((n, i) => n > 0 && (i === 0 || n > order[i - 1])), JSON.stringify(order));
+      assert.match(html, /<link rel="stylesheet" href="\.\.\/\.\.\/css\/fitd-sheet\.css">/);
+      for (const f of ['fitd-party.js', 'party-core.js']) assert.ok(fs.existsSync(path.join(on.docs, 'js', f)), f);
+      const dead = fs.readFileSync(path.join(off.docs, BOARD), 'utf8');
+      assert.match(dead, /<section class="bs bs-board"/);
+      assert.doesNotMatch(dead, /fitd-party-data|fitd-party\.js/);
+      assert.match(dead, /css\/fitd-sheet\.css/);
+    } finally { for (const s of [on, off]) fs.rmSync(s.work, { recursive: true, force: true, maxRetries: 3 }); }
+  });
+});
+
+describe('the Blades party board, live in a browser', { skip: browserSkip() }, () => {
+  let on, api;
+  before(async () => { on = site(true); api = await servePc(on.docs); });
+  after(() => { if (api) api.server.close(); if (on) fs.rmSync(on.work, { recursive: true, force: true, maxRetries: 3 }); });
+  const reset = async () => { api.store.clear(); api.requests.length = 0; await api.kv.put('config:code', CODE); };
+  const press = async (page, sel) => {
+    await page.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ behavior: 'instant', block: 'center' })`);
+    const r = await page.click(sel);
+    assert.ok(r.inView && r.hit, `click ${sel}: ${JSON.stringify(r)}`);
+  };
+  const card = (name) => `[...document.querySelectorAll('.bs-board .pc')].find(c => c.textContent.includes(${JSON.stringify(name)}))`;
+  const line = (name, label) => `(${card(name)}.querySelector('.ln:nth-of-type(${label})') || {}).textContent`;
+  // a real click on the board page is the reader's touch: the poller asks at once
+  const nudge = async (page) => { await page.click('.bs-board h2'); };
+
+  it('follows a scoundrel\'s sheet and the crew sheet, each in its own tab, within a poll', async () => {
+    await reset();
+    await withPage({ width: 1300, height: 900 }, async (boardTab) => {
+      await boardTab.goto(api.base + BOARD);
+      await boardTab.waitFor('!!window.BladesParty && api_ready()'.replace('api_ready()', 'document.querySelectorAll(".bs-board .pc").length === 3'), 10000);
+      await boardTab.sleep(500);
+      // from the notes: Marta's stress, no one has tapped anything
+      assert.match(await boardTab.evaluate(`${card('Marta')}.textContent`), /Stress2 \/ 9/);
+      const heat0 = await boardTab.evaluate('document.querySelector(".bs-board .strip").textContent');
+      assert.match(heat0, /Heat3 \/ 9/);
+
+      const sheet = await boardTab.newTab(api.base + PC('marta-greaves'));
+      await sheet.waitFor('!!window.BladesLive && document.documentElement.classList.contains("fitd-live-active")', 10000);
+      await press(sheet, '.bs [data-k="stress"][data-i="6"]');
+      const t0 = Date.now();
+      while (!api.loadoutPuts().some((q) => q.body.state.stress === 7)) {
+        if (Date.now() - t0 > 8000) throw new Error('the sheet never saved stress 7');
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      await nudge(boardTab);
+      await boardTab.waitFor(`/Stress7 \\/ 9/.test(${card('Marta')}.textContent)`, 8000);
+      assert.equal(await boardTab.evaluate(`${card('Marta')}.querySelectorAll('.meter i.on').length`), 7);
+      assert.match(await boardTab.evaluate(`${card('Nyra')}.textContent`), /Stress4 \/ 9/);
+
+      const crewTab = await boardTab.newTab(api.base + PAGE);
+      await crewTab.waitFor('!!window.BladesCrewLive && !!document.querySelector(".fitd-sheet > .bs")', 10000);
+      await press(crewTab, '#bs-code');
+      await crewTab.type('abcd');
+      await press(crewTab, '[data-act="unlock"]');
+      await crewTab.waitFor('/Unlocked on this phone/.test(document.querySelector(".codebar").textContent)', 5000);
+      await press(crewTab, '.bs [data-k="heat"][data-i="6"]');
+      await crewTab.waitFor('document.querySelector(".vitals b").textContent === "7/9"', 5000);
+      await new Promise((r) => setTimeout(r, 400));
+      await nudge(boardTab);
+      await boardTab.waitFor('/Heat7 \\/ 9/.test(document.querySelector(".bs-board .strip").textContent)', 8000);
+
+      // the board only reads: no PUT came from it, no list() was called, and the roster answered
+      assert.ok(api.requests.filter((q) => q.path === '/api/loadout-list').every((q) => q.status === 200));
+      assert.ok(api.requests.filter((q) => q.path === '/api/loadout-list').length >= 2);
+      assert.equal(api.requests.filter((q) => q.method === 'GET' && q.url.startsWith('?key=crew')).length > 0, true);
+    });
   });
 });

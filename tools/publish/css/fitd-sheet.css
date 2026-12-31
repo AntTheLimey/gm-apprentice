@@ -1,7 +1,7 @@
 /* The Blades in the Dark scoundrel and crew sheets (#1064), ported from the approved prototype's
    proto.css (v4), scoped under .bs as there. Loaded only by Blades PC and crew pages that show a sheet
-   (templates/pc.js); the build writes it on Blades sites (lib/build.js). Left out until its task: the
-   party board's rules (Task 9); the prototype's own panel never. Two additions for a page
+   (templates/pc.js); the build writes it on Blades sites (lib/build.js). The party board's rules are at
+   the end (the party page links it too); the prototype's own panel never. Two additions for a page
    with no script yet: textarea.auto sizes to its text (field-sizing), and the pinned vitals sit under
    the site's sticky header (3.5rem) until the live client measures it into --vt. */
 .bs { --bar: var(--bg-header); --bar-ink: var(--text-on-header); --band: color-mix(in srgb, var(--accent) 7%, var(--bg-card));
@@ -341,3 +341,18 @@
 .bs .claims.g9 .cx.v.on { min-height: 8px; height: 100%; align-self: stretch; }
 .bs .claims.g9 .cx { margin: 0 !important; padding: 0 !important; }
 @media (max-width: 760px) { .bs .crewv3 .blk[data-a="contacts"] { order: 2; } }
+
+/* Party board (the party page, js/fitd-party.js) */
+.bs-board { margin: 1rem 0 2rem; }
+.bs-board .strip { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; padding: 8px 12px; background: var(--bar); color: var(--bar-ink); margin-bottom: 8px; }
+.bs-board .strip a { color: var(--accent-on-header); font-weight: 800; text-decoration: none; }
+.bs-board .strip .k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted-on-header); margin-right: 4px; }
+.bs-board .pcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 8px; }
+.bs-board .pc { background: var(--bg-card); border: 1px solid var(--line); padding: 8px 10px; }
+.bs-board .pc h4 { margin: 0; } .bs-board .pc h4 a { color: inherit; text-decoration: none; }
+.bs-board .meter { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 2px; margin: 2px 0 6px; }
+.bs-board .meter i { height: 8px; background: color-mix(in srgb, var(--line) 45%, transparent); }
+.bs-board .meter i.on { background: var(--accent); }
+.bs-board .ln { display: flex; justify-content: space-between; gap: 8px; font-size: 0.88rem; }
+.bs-board .warn { color: var(--warn); }
+.bs-board.bs { width: auto; margin-left: 0; }

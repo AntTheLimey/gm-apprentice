@@ -51,6 +51,7 @@ const { isSessionStory, sessionLines } = require('./story-sessions');
 const { backgroundParts } = require('./pc-background');
 const { partyDataScript } = require('./party-manifest');
 const { boardFor } = require('./party-board-registry');
+const { getBoardData } = require('./templates/pc-registry');
 const { hasRealKvId, detectInbox, detectStatusBar } = require('./backend-flags');
 const { publishesPage, autoExcludeCode, isHousekeepingNote, ALWAYS_EXCLUDE_DIRS } = require('./publish-decision');
 const { WORKSPACE_DIRS } = require('./excluding-values');
@@ -2255,14 +2256,21 @@ function buildSite(options) {
   }
   // A Blades campaign's crews, as its scoundrels' pages know them (fitd/crew.js crewInfoOf): each crew page's record
   // key and note hash, read the way the crew page reads its note, so the two agree. Read once, on first need.
-  let fitdCrewList = null;
-  function fitdCrews() {
-    if (fitdCrewList) return fitdCrewList;
-    const { crewInfoOf } = require('./templates/fitd/crew');
-    fitdCrewList = pages.filter((p) => p.frontmatter.type === 'pc' && !isFolded(p) && isCrew(p.sourceFrontmatter || p.frontmatter))
-      .map((p) => crewInfoOf(p.frontmatter, pcSectionsOf(p, new Set()), sheetMeta(p))).filter(Boolean);
-    return fitdCrewList;
+  // The party board's crews (fitd/crew.js crewBoardOf, with each crew page's outputPath), read with the same pass.
+  let fitdCrewList = null, fitdBoardCrewList = null;
+  function fitdCrewLists() {
+    if (fitdCrewList) return;
+    const { crewInfoOf, crewBoardOf } = require('./templates/fitd/crew');
+    fitdCrewList = []; fitdBoardCrewList = [];
+    for (const p of pages.filter((q) => q.frontmatter.type === 'pc' && !isFolded(q) && isCrew(q.sourceFrontmatter || q.frontmatter))) {
+      const sections = pcSectionsOf(p, new Set()), meta = sheetMeta(p);
+      const info = crewInfoOf(p.frontmatter, sections, meta), board = crewBoardOf(p.frontmatter, sections, meta);
+      if (info) fitdCrewList.push(info);
+      if (board) fitdBoardCrewList.push({ ...board, outputPath: p.outputPath });
+    }
   }
+  function fitdCrews() { fitdCrewLists(); return fitdCrewList; }
+  function fitdBoardCrews() { fitdCrewLists(); return fitdBoardCrewList; }
 
   function renderPage(page, fx) {
     const usedImages = fx.usedImages;
@@ -2312,7 +2320,7 @@ function buildSite(options) {
           buildVersion: require('crypto').createHash('sha1')
             .update(JSON.stringify({ f: page.frontmatter, s: sections })).digest('hex').slice(0, 12),
           // A Blades scoundrel's sheet reads its crew's record for what the crew changes on it.
-          ...(systemRenderer && systemId(system) === 'fitd' ? { fitdCrews: fitdCrews() } : {}),
+          ...(systemRenderer && systemId(system) === 'fitd' ? { fitdCrews: fitdCrews(), fitdBoardCrews: fitdBoardCrews() } : {}),
           tohit: publishConfig.tohit_calculator === 'on',
           // The tool's own rules lists on the sheet: each on unless the vault turned it off.
           gurpsReference: !publishConfig.rules_lists || publishConfig.rules_lists.gurpsReference !== false,
@@ -2324,6 +2332,9 @@ function buildSite(options) {
         const systemOut = (rendered && typeof rendered === 'object')
           ? rendered
           : { sheetHtml: rendered || null, sheetless: !!rendered && !hasSheetStructure(rendered) };
+        // A renderer that returns the sheet as a string (Blades) cannot carry the party board's data: the registry has it.
+        const boardData = !systemOut.liveData && !systemOut.boardOnly && systemOut.sheetHtml ? getBoardData(system) : null;
+        if (boardData) systemOut.boardOnly = boardData(page.frontmatter, sections, meta) || undefined;
         // A PC page with no sheet says nothing on its Character Sheet tab, and
         // nothing else would tell the GM. A renderer reports it by returning no
         // sheetHtml, or `sheetless` when (CoC) its frame renders regardless.
@@ -2470,8 +2481,8 @@ function buildSite(options) {
     if (!party.board || !party.partyManifest) return {};
     const boardHtml = party.board.renderBoard(party.partyManifest, outputPath, { live: party.live });
     const onBoard = party.partyManifest.pcs.map((pc) => pc.outputPath);
-    if (!party.live) return { boardHtml, onBoard };
-    return { boardHtml, onBoard, dataScript: partyDataScript(party.partyManifest, party.board.scriptId), clientScripts: party.board.clientScripts };
+    if (!party.live) return { boardHtml, onBoard, css: party.board.css };
+    return { boardHtml, onBoard, dataScript: partyDataScript(party.partyManifest, party.board.scriptId), clientScripts: party.board.clientScripts, css: party.board.css };
   }
 
   const liveFx = {
