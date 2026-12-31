@@ -182,12 +182,11 @@ site shows (`gma tones shown`) as one Info line, and walks them with the GM
 D&D 5e (2024) vaults only: slips in every PC's numbers (levels, hit
 dice, slots, attunement, more spent than owned), from one call.
 
-### Blades Sheets
+### Blades Sheets — `references/checks/blades-sheets.md`
 
-Blades in the Dark vaults only: `gma fitd-check "<vault>"` reads every
-scoundrel and crew note against the rules (ratings and Mastery, stress,
-trauma, load, stash and coin, rep, heat, claims, abilities) and prints
-findings with their book pages; none is written for the GM.
+Blades in the Dark vaults only: every scoundrel and crew note against
+the rules (ratings and Mastery, stress, trauma, load, stash and coin,
+rep, heat, claims, abilities), from one call.
 
 ### Site Faults — `references/checks/site-faults.md`
 
@@ -259,7 +258,8 @@ deferred-flag review.
 
 Run in order, reading each check file as you go: Canon Audit →
 Timeline Validation → Name Similarity → Clue Redundancy → Graph
-Health → Tone Words → D&D Sheets (D&D vaults only) → Legacy Canon
+Health → Tone Words → D&D Sheets (D&D vaults only) → Blades Sheets
+(Blades vaults only) → Legacy Canon
 Field Repair → Stale DRAFT Detection → Wrap-Up Conformance → Chapter Notes
 → NPC/PC Pairs → NPC Stats → Scene Status → Site Faults (vaults with a site only) → Settings → World Consistency (if
 `_World/` exists) → Open Spoilers. Deduplicate across checks; present one report
