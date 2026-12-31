@@ -158,9 +158,12 @@ function writeCohorts(e, sec, n, L, changes, skipped, held) {
   if (same(L.cohorts, n.cohorts)) return;
   const table = tableOf(sec, COHORT_COLUMNS);
   if (!table) { skipped.push('cohorts'); return; }
-  // The rows the crew parser placed, in order: slot k is the k-th.
+  // The rows the crew parser placed, in order: slot k is the k-th. The parser reads the page, so a row the page does
+  // not show is never a slot, and a row is read with any gm-only part cut, as the page has it.
   const placed = table.rows.filter((r) => {
-    const c = r.cells.map((x) => cellWords(x || ''));
+    const cells = e.pageCells(r.i);
+    if (!cells) return false;
+    const c = cells.map((x) => cellWords(x || ''));
     if (!c[0] && !c[1]) return false;
     return ['gang', 'expert'].includes(lower(c[4] || '')) && STATUSES.includes(lower(c[3] || '')) && yesNo(c[5] || '') !== null;
   }).slice(0, 4);

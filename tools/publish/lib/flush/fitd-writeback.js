@@ -62,13 +62,17 @@ function noteEditor(markdown, rules) {
   // A line the player page never shows (a gm-only or spoiler block, a hidden callout, a comment, a withheld section):
   // never read, never edited. The body is cut as the page's is; the front matter is never a field.
   const shown = lines.map(() => false);
+  const onPage = lines.map(() => null);   // each line as the page has it (a part cut), or null (cut whole, withheld)
   try {
     const text = lines.join('\n');
     const body = parseNote(text).content;
     if (text.endsWith(body)) {
       const off = text.slice(0, text.length - body.length).split('\n').length - 1;
       const { cut, withheldBy } = cutLines(body, rules || undefined);
-      cut.forEach((line, k) => { shown[off + k] = line === lines[off + k] && !(withheldBy && withheldBy[k]); });
+      cut.forEach((line, k) => {
+        shown[off + k] = line === lines[off + k] && !(withheldBy && withheldBy[k]);
+        if (line != null && !(withheldBy && withheldBy[k])) onPage[off + k] = line;
+      });
     }
   } catch (err) { /* nothing is open: nothing is written */ }
   const open = (i) => shown[i] === true;
@@ -76,6 +80,13 @@ function noteEditor(markdown, rules) {
   const touched = new Set();
   const e = {
     lines, sections, inCode, open,
+    // A table row's cells as the page has them (a gm-only part cut), or null when the page does not show the row.
+    pageCells: (i) => {
+      const l = onPage[i];
+      if (l == null) return null;
+      const segs = splitTableRow(l);
+      return (/\|\s*$/.test(l) ? segs.slice(1, -1) : segs.slice(1)).map((c) => c.trim());
+    },
     section: (title) => sections.find((s) => s.norm === normalizeTitle(title)),
     sub: (sec, key) => (sec ? sec.subs.find((s) => s.key === key) : undefined),
     // A line's text with the edits made to it so far: several cells of one row compose into one line.

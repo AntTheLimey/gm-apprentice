@@ -134,6 +134,10 @@ describe('fitd crew flush: each field to its own place, nothing else changed', (
     expectOnly((s) => { s.cohorts[2] = { name: 'Gaddoc', type: 'Thugs', kind: 'gang', weak: false, impaired: false, broken: true, armor: true }; },
       [], ['| Gaddoc | Thugs | | Broken | Gang | Yes |']);
   });
+  it('cohort slots are the rows as the page reads them: a gm-only word in a cell does not move them', () => {
+    const st = make({ [CREW]: (t) => t.replace('| The Moths | Skulks | 1 | Healthy | Gang | No |', '| Old crew | Thugs | 2 | Healthy | Gang <!-- gm-only -->(retired)<!-- /gm-only --> | No |\n| The Moths | Skulks | 1 | Healthy | Gang | No |') });
+    expectOnly((s) => { assert.equal(s.cohorts[1].name, 'The Moths'); s.cohorts[1].impaired = true; }, ['| The Moths | Skulks | 1 | Healthy | Gang | No |'], ['| The Moths | Skulks | 1 | Impaired | Gang | No |'], st);
+  });
   it('factions: the status signed, a deleted row removed, a new one added; a linked name kept', () => {
     expectOnly((s) => { s.factions.find((f) => f.id === 'the-lampblacks').status = -3; }, ['| [[The Lampblacks]] | -2 |'], ['| [[The Lampblacks]] | -3 |']);
     expectOnly((s) => { s.factions.find((f) => f.id === 'the-bluecoats').status = 0; }, ['| [[The Bluecoats]] | -1 |'], ['| [[The Bluecoats]] | 0 |']);
