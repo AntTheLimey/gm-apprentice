@@ -9,8 +9,6 @@ const os = require('node:os');
 const path = require('node:path');
 const { build } = require('../../lib/build');
 const { runFlush } = require('../../lib/flush-cli');
-const { readCrewNote } = require('../../lib/flush/fitd-crew-writeback');
-const { crewSeed, seedHash } = require('../../lib/templates/fitd/crew-live-data');
 const { blades } = require('../../lib/templates/fitd/data');
 const { blobOf, stateFrom } = require('../../js/fitd-live.js');
 
@@ -48,7 +46,8 @@ describe('fitd flush round trip: build, tap, flush, rebuild', () => {
   after(() => fs.rmSync(work, { recursive: true, force: true }));
 
   it('the flush reads a crew note to the very hash its page was built with', () => {
-    assert.equal(crewIsland().note, seedHash(crewSeed(readCrewNote(note(CREW_FILE), 'The Silk Lanterns').model)));
+    const view = quiet(() => build({ configPath, inMemory: true, pcView: true, assumeKv: true })).pcView.of(path.join(vault, CREW_FILE));
+    assert.equal(crewIsland().note, view.crewNote());
   });
 
   it('writes what was tapped, leaves an untouched sheet byte for byte, and the rebuild starts from it', async () => {
@@ -120,5 +119,42 @@ describe('fitd flush round trip: build, tap, flush, rebuild', () => {
     for (const s of Object.keys(PC_FILES)) assert.equal(pcNote(s), snapshot[s], s);
     assert.equal(note(CREW_FILE), crewNow);
     assert.ok(again.some((l) => /The Silk Lanterns — no change/.test(l)), again.join('\n'));
+  });
+});
+
+// Round 1 (review): flush reads a note as its page does. A hidden callout and a picture in the Notes are the page's
+// business: a sheet nobody tapped is left byte for byte, and the crew's note hash is the page's, so its record is
+// written (never "edited since").
+describe('fitd flush round trip: notes holding a hidden callout and a picture', () => {
+  const { site, GM_EDITS, CREW } = require('../helpers/fitd-site');
+  let s, core;
+  before(async () => { core = await import('../../templates-scaffold/functions/api/crew-core.mjs'); s = site(GM_EDITS); });
+  after(() => s.cleanup());
+
+  it('only Tobin\'s load tapped and the crew\'s heat: Tobin untouched, the crew written, its Notes kept', async () => {
+    const B = blades();
+    const tobin = s.pcIsland('tobin-fell');
+    const t = stateFrom(tobin.model, {}, B);
+    t.load = 'heavy';
+    const marta = s.pcIsland('marta-greaves');
+    const ci = s.crewIsland();
+    const record = core.applyPatch(core.seedRecord(ci.seed, 1000, ci.note, null, ci.gen), { heat: 6 }, 2000);
+    const store = new Map([
+      [`roster:${tobin.campaignId}`, JSON.stringify([`loadout:${tobin.campaignId}:tobin-fell:ABCD`, `loadout:${tobin.campaignId}:marta-greaves:ABCD`])],
+      [`loadout:${tobin.campaignId}:tobin-fell:ABCD`, JSON.stringify({ ...blobOf(t), updatedAt: 5 })],
+      [`loadout:${tobin.campaignId}:marta-greaves:ABCD`, JSON.stringify({ ...blobOf(stateFrom(marta.model, {}, B)), updatedAt: 5 })],
+      [ci.key, JSON.stringify(record)],
+    ]);
+    const adapter = { async get(k) { return store.has(k) ? store.get(k) : null; }, async put(k, v) { store.set(k, v); } };
+    const before = { tobin: s.pcNote('Tobin Fell'), marta: s.pcNote('Marta Greaves'), crew: s.note(CREW) };
+    const lines = [];
+    assert.equal(await runFlush({ configPath: s.configPath, adapter, out: (l) => lines.push(l) }), 0, lines.join('\n'));
+    assert.equal(s.pcNote('Tobin Fell'), before.tobin, lines.join('\n'));
+    assert.equal(s.pcNote('Marta Greaves'), before.marta, lines.join('\n'));
+    const crew = s.note(CREW);
+    assert.equal(crew, before.crew.replace('| Heat | 3 |', '| Heat | 6 |'), lines.join('\n'));
+    assert.ok(crew.includes('> [!secret] Keeper') && crew.includes('![[crest.png]]'));
+    s.rebuild();
+    assert.deepEqual(JSON.parse(store.get(ci.key)).knownHashes, [ci.note, s.crewIsland().note]);
   });
 });

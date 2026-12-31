@@ -14,8 +14,7 @@ const { applyCoCFlush } = require('./flush/coc-writeback');
 const { applyDnDFlush } = require('./flush/dnd-writeback');
 const { applyGURPSFlush } = require('./flush/gurps-writeback');
 const { applyFitDFlush } = require('./flush/fitd-writeback');
-const { applyFitDCrewFlush, readCrewNote } = require('./flush/fitd-crew-writeback');
-const { crewSeed, seedHash } = require('./templates/fitd/crew-live-data');
+const { applyFitDCrewFlush, readCrewView } = require('./flush/fitd-crew-writeback');
 const { deriveGurpsMax } = require('./flush/gurps-max');
 const { resolveConfig, loadVaultConfig } = require('./config');
 const { systemId } = require('./shared-lists');
@@ -91,8 +90,39 @@ const WRITERS = {
   },
   dnd: function (raw, rec, page, out, options) { return applyDnDFlush(raw, rec, options); },
   coc: function (raw, rec) { return applyCoCFlush(raw, rec); },
-  fitd: function (raw, rec) { return applyFitDFlush(raw, rec); },
+  // A Blades sheet is compared with its note as the page reads it: `options.view` (the build's pcView.of).
+  fitd: function (raw, rec, page, out, options) { return applyFitDFlush(raw, rec, options); },
 };
+
+// A text field changed at the table that was not written because the note holds GM material there (R17): said, with
+// the player's text, so the GM can paste it. The record is public: no control character is printed.
+function printHeld(out, name, held) {
+  for (const h of held || []) {
+    out('  ' + name + ' — ' + h.field + ': changed at the table, but the note has GM material; not written. The player\'s text:');
+    for (const line of String(h.text).split('\n')) out('      ' + line.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' '));
+  }
+}
+
+// The notes as the player site's pages read them, from a build in memory (build.js `pcView`): flush compares the live
+// sheets with what the pages showed, never with its own reading of a note. Built once per flush, and again after the
+// crew notes are written (their new hashes).
+function makeViews(deps, configPath, rawConfig) {
+  const make = deps.buildViews || function () {
+    return require('./build').build({ configPath, rawConfig: Object.assign({}, rawConfig), inMemory: true, pcView: true, assumeKv: true }).pcView;
+  };
+  let views = null;
+  const api = {
+    error: null,
+    // null with `error` set when the notes could not be read (a build that stops): nothing of that system is written.
+    of(page) {
+      if (!views && !api.error) { try { views = make(); } catch (e) { api.error = e.message; } }
+      return views ? views.of(page.sourcePath) : null;
+    },
+    fresh() { views = make(); return views; },
+    why: (name, what) => (api.error ? '✖ ' + name + ' — could not read the notes as the site shows them (' + api.error + '); nothing written' : '⚠ ' + name + ' — the player site has no page for this ' + what + ' (skipped)'),
+  };
+  return api;
+}
 
 // The Blades crews: each crew note's record (/api/crew's, `crew:<campaign>:<crew>`) written into the note, after the
 // PCs. A record the note was hand-edited past (its hash not one the record knows) is left: the note wins, as the crew
@@ -100,7 +130,8 @@ const WRITERS = {
 // than reseeding; nothing else in it changes. A record with no crew note is named, never made a note. Returns false
 // when a record could not be read.
 async function flushCrews(o) {
-  const { crewPages, adapter, campaignId, readFile, writeFile, out, dryRun } = o;
+  const { crewPages, adapter, campaignId, readFile, writeFile, out, dryRun, views } = o;
+  const learn = [];   // [{ page, key, record, name }]: crews written, whose records learn the new note's hash
   const core = await import('../templates-scaffold/functions/api/crew-core.mjs');
   const prefix = 'crew:' + campaignId + ':';
   const known = new Set();
@@ -118,27 +149,39 @@ async function flushCrews(o) {
       continue;
     }
     if (!record) { out('· ' + name + ' — no live crew record yet'); continue; }
-    const raw = readFile(page.sourcePath);
-    const note = readCrewNote(raw, name);
-    if (!note.type) { out('⚠ ' + name + ' — the note names no crew type the sheet knows (skipped)'); continue; }
-    if (!core.isKnown(record, seedHash(crewSeed(note.model)))) {
+    const view = views.of(page);
+    if (!view) { out(views.why(name, 'crew')); if (views.error) ok = false; continue; }
+    if (!readCrewView(view).type) { out('⚠ ' + name + ' — the note names no crew type the sheet knows (skipped)'); continue; }
+    if (!core.isKnown(record, view.crewNote())) {
       out('· ' + name + ' — the note was edited since the crew sheet last read it; left as the note has it');
       continue;
     }
-    const res = applyFitDCrewFlush(raw, core.toState(record), { title: name });
+    const raw = readFile(page.sourcePath);
+    const res = applyFitDCrewFlush(raw, core.toState(record), { view });
     if (!res.changes.length) out('· ' + name + ' — no change');
     else if (dryRun) out('✓ ' + name + ' — ' + summarize(res.changes) + '  (would write)');
     else {
       writeFile(page.sourcePath, res.markdown);
       out('✓ ' + name + ' — ' + summarize(res.changes));
-      const written = readCrewNote(res.markdown, name);
-      try {
-        await core.writeRecord(adapter, key, core.addKnownHash(record, seedHash(crewSeed(written.model))));
-      } catch (e) {
-        out('  ' + name + ' — the note is written, but the crew record could not learn it (' + e.message + '): the rebuilt page will reseed the crew from the note.');
-      }
+      learn.push({ page, key, record, name });
     }
     if (res.skipped.length) out('  ' + name + ' — not written, no place in the note for: ' + res.skipped.join(', '));
+    printHeld(out, name, res.held);
+  }
+  // Each written crew's record learns its note's new hash, read as the rebuilt page will read it.
+  if (learn.length) {
+    let fresh = null;
+    try { fresh = views.fresh(); } catch (e) { out('  The crew notes are written, but could not be read back (' + e.message + '): the rebuilt pages will reseed the crews from their notes.'); }
+    for (const l of fresh ? learn : []) {
+      const v = fresh.of(l.page.sourcePath);
+      const hash = v && v.crewNote();
+      try {
+        if (!hash) throw new Error('the note no longer reads as a crew');
+        await core.writeRecord(adapter, l.key, core.addKnownHash(l.record, hash));
+      } catch (e) {
+        out('  ' + l.name + ' — the note is written, but the crew record could not learn it (' + e.message + '): the rebuilt page will reseed the crew from the note.');
+      }
+    }
   }
   if (typeof adapter.list === 'function') {
     try {
@@ -207,8 +250,9 @@ async function runFlush(deps) {
   const crewPages = [];
   const pages = Object.keys(latest).length || resolveSystem(null, campaignSystem) === 'fitd' ? scan() : [];
   for (const p of pages) if (p.frontmatter && p.frontmatter.type === 'pc' && isCrew(p.sourceFrontmatter || p.frontmatter)) crewPages.push(p);
+  const views = makeViews(deps, configPath, rawConfig);
   const crewPass = () => (crewPages.length || resolveSystem(null, campaignSystem) === 'fitd'
-    ? flushCrews({ crewPages, adapter, campaignId, readFile, writeFile, out, dryRun }) : true);
+    ? flushCrews({ crewPages, adapter, campaignId, readFile, writeFile, out, dryRun, views }) : true);
   if (!Object.keys(latest).length) {
     out('No live state to flush for campaign ' + campaignId + ' — no players have saved sheet state yet.');
     return (await crewPass()) ? 0 : 1;
@@ -254,7 +298,13 @@ async function runFlush(deps) {
       const raw = readFile(page.sourcePath);
       const writer = resolveSystem(page.frontmatter, campaignSystem);
       if (!writer) { out('⚠ ' + name + ' — this system has no live sheet to write back (skipped)'); continue; }
-      const res = WRITERS[writer](raw, latest[slug].blob, page, out, seenMarker === marker ? { only: retry } : undefined);
+      const options = seenMarker === marker ? { only: retry } : undefined;
+      let res;
+      if (writer === 'fitd') {
+        const view = views.of(page);
+        if (!view) { out(views.why(name, 'sheet')); continue; }
+        res = WRITERS.fitd(raw, latest[slug].blob, page, out, { ...options, view });
+      } else res = WRITERS[writer](raw, latest[slug].blob, page, out, options);
       if (!res) continue;
       if (res.changes.length) {
         if (dryRun) {
@@ -267,6 +317,7 @@ async function runFlush(deps) {
         out('· ' + name + ' — no change');
       }
       if (res.skipped && res.skipped.length) out('  ' + name + ' — not written, no cell in the note can hold: ' + res.skipped.join(', '));
+      printHeld(out, name, res.held);
       if (!dryRun) {
         const left = res.skippedFields || [];
         written[slug] = left.length ? { marker, skipped: left } : marker;
@@ -276,7 +327,7 @@ async function runFlush(deps) {
   } finally {
     if (markersChanged) saveState(vaultPath, { flush_written: written });
   }
-  return (await crewPass()) ? 0 : 1;
+  return (await crewPass()) && !views.error ? 0 : 1;
 }
 
 module.exports = { runFlush, resolveSystem, summarize, WRITERS, defaultRunWrangler, WRANGLER_TIMEOUT_MS };

@@ -1627,6 +1627,32 @@ function buildSite(options) {
   }
   for (const page of pages) if (isPcPage(page)) publishView(page);
 
+  // `options.pcView` (in memory, for flush): no page is rendered. The result's `pcView.of(sourcePath)` is a published PC
+  // note as its page reads it: its sections (pcSectionsOf, the page's own), the page's frontmatter and title, the rules
+  // the strips ran with, and for a Blades crew `crewNote()`, the note hash its page's live sheet carries. Null for a
+  // note the site has no PC page for.
+  if (dry && options.pcView) {
+    const byPath = new Map(pages.filter(isPcPage).map((p) => [path.resolve(p.sourcePath), p]));
+    return {
+      pcView: {
+        of(sourcePath) {
+          const page = byPath.get(path.resolve(sourcePath));
+          if (!page) return null;
+          const fm = page.sourceFrontmatter || page.frontmatter;
+          const sections = pcSectionsOf(page, new Set());
+          return {
+            title: page.displayTitle || page.title, frontmatter: page.frontmatter, sections,
+            rules: { excludeSections, excludeCallouts, pcKeepSections, storyMoments, frontmatter: fm },
+            crewNote() {
+              const info = require('./templates/fitd/crew').crewInfoOf(page.frontmatter, sections, sheetMeta(page));
+              return info ? info.note : null;
+            },
+          };
+        },
+      },
+    };
+  }
+
   // Whether a Story section will exist. Computed early (pure function of pages) so the
   // top nav — threaded into every page, including story pages built later — can point
   // the Story group at story.html. Must match what buildStory() emits below.

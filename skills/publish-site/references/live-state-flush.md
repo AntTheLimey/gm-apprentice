@@ -155,9 +155,11 @@ report until the cell is fixed.
 ## Blades in the Dark: what is written
 
 Players keep their own sheets, so a field is written only when what was
-tapped live differs from what the note says now. Only that field's line,
-cell, row or list item changes; the rest of the note stays exactly as it
-was.
+tapped live differs from what the note says now. "What the note says" is
+what its page on the player site says: flush reads every note through the
+site's own build (in memory, nothing written), with the site's hiding
+rules, pictures and links. Only that field's line, cell, row or list item
+changes; the rest of the note stays exactly as it was.
 
 | Live value | Where in a scoundrel's note |
 |---|---|
@@ -191,7 +193,20 @@ the favourite contact and Notes.
   claim, a cohort or a faction removed on the sheet loses its line or row.
 - **A project the note no longer has is named**, never added back. A
   project row the sheet could not read is left as it is.
-- **Notes holding a gm-only block are not rewritten**; flush names them.
+- **GM material is never overwritten.** A text field (Notes, the look, the
+  alias, a heritage, background or vice detail, a harm cell; for the crew
+  the lair, the hunting grounds, a Cult's deity, a cohort's name, Notes) is
+  written only when its text in the note is the player's words alone. If
+  it holds anything the page hides or shows differently (a hidden callout,
+  a gm-only block, a picture, a link, bold or italics, raw HTML, a heading
+  or a numbered list in Notes), flush leaves it and prints the player's
+  new text under the PC's line, for the GM to paste in:
+  `Marta Greaves — Notes: changed at the table, but the note has GM
+  material; not written. The player's text:` and the text, indented.
+  A line or row holding something the page hides is never removed either;
+  flush names it.
+- **A value with no place in the note** (a row or line missing) is named
+  and tried again at the next flush of the same saved sheet.
 - **The crew record and a hand-edited note.** If the crew's note was edited
   since the crew sheet last read it, flush leaves the note as it is (the
   crew page will start again from the note). After writing a crew note,

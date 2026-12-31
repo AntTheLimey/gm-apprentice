@@ -1,22 +1,26 @@
 // The Blades scoundrel write-back (#1064 Task 10): what a player tapped live, put into their note at wrap-up. Each
 // live field goes to its own line or cell and nothing else in the note changes (a byte compare outside it); a value
 // the note already holds writes nothing; load, items in use, the bandolier and the alchemicals are never written.
-const { describe, it } = require('node:test');
+const { describe, it, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const { applyFitDFlush, noteSections } = require('../../lib/flush/fitd-writeback');
-const { readPc, isFitDConsumedTitle } = require('../../lib/templates/fitd/parse');
+const { applyFitDFlush } = require('../../lib/flush/fitd-writeback');
 const { blades } = require('../../lib/templates/fitd/data');
-const { pcState } = require('../../js/fitd-sheet.js');
-const { blobOf } = require('../../js/fitd-live.js');
+const { blobOf, stateFrom } = require('../../js/fitd-live.js');
+const { site, PCS, GM_EDITS, GM_NOTES } = require('../helpers/fitd-site');
 
-const PCS = path.join(__dirname, '..', 'fixtures', 'fitd-vault', 'Characters', 'PCs');
-const TEXT = (name) => fs.readFileSync(path.join(PCS, `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
-const modelOf = (md) => { const { fm, sections } = noteSections(md, isFitDConsumedTitle); return readPc(fm, sections).model; };
-// The blob a page saves for the note as it stands: the note's own state, nothing tapped.
-const blobFor = (md) => blobOf(pcState(modelOf(md)));
 const B = blades();
+const slugOf = (name) => name.toLowerCase().replace(/ /g, '-');
+const relOf = (name) => path.join(PCS, `${name}.md`);
+// Sites are built once each: the fixture as it is, and each variant a test edits its notes into.
+const sites = new Map();
+const siteFor = (key = 'plain', edits = {}) => { if (!sites.has(key)) sites.set(key, site(edits)); return sites.get(key); };
+after(() => { for (const st of sites.values()) st.cleanup(); });
+const variant = (key, name, edit) => siteFor(key, { [relOf(name)]: edit });
+// The blob a page saves before anything is tapped: the built page's own island, as the live sheet starts from it.
+const blobFor = (st, name) => blobOf(stateFrom(st.pcIsland(slugOf(name)).model, {}, B));
+const flush = (st, name, blob, opts = {}) => applyFitDFlush(st.pcNote(name), blob, { view: st.view(relOf(name)), ...opts });
+const TEXT = (name, st = siteFor()) => st.pcNote(name);
 
 // The lines that differ: [before, after] pairs, in order (a line added or removed has null on its other side).
 function diff(a, b) {
@@ -28,28 +32,31 @@ function diff(a, b) {
   return { removed: x.slice(s, ex), added: y.slice(s, ey) };
 }
 
-// One tap: the note's blob with `change` applied, flushed. The lines that changed must be exactly these.
-function tapped(name, change, md = TEXT(name)) {
-  const blob = blobFor(md);
+// One tap: the page's blob with `change` applied, flushed. The lines that changed must be exactly these.
+function tapped(name, change, st = siteFor()) {
+  const blob = blobFor(st, name);
   change(blob);
-  return { md, res: applyFitDFlush(md, blob) };
+  return { md: st.pcNote(name), res: flush(st, name, blob) };
 }
-function expectOnly(name, change, removed, added, md) {
-  const { md: before, res } = tapped(name, change, md);
+function expectOnly(name, change, removed, added, st) {
+  const { md: before, res } = tapped(name, change, st);
   assert.deepEqual(diff(before, res.markdown), { removed, added });
   assert.ok(res.changes.length >= 1, 'a change is reported');
   return res;
 }
 
-describe('fitd flush: a note its own blob matches', () => {
-  for (const name of ['Marta Greaves', 'Nyra Vale', 'Tobin Fell']) {
-    it(`${name}: nothing written, nothing named`, () => {
-      const md = TEXT(name);
-      const res = applyFitDFlush(md, blobFor(md));
-      assert.equal(res.markdown, md);
-      assert.deepEqual(res.changes, []);
-      assert.deepEqual(res.skipped, []);
-    });
+describe('fitd flush: a note its built page\'s blob matches', () => {
+  for (const [key, edits] of [['plain', {}], ['gm', GM_EDITS]]) {
+    for (const name of ['Marta Greaves', 'Nyra Vale', 'Tobin Fell']) {
+      it(`${name}${key === 'gm' ? ', Notes holding a hidden callout and a picture' : ''}: nothing written, nothing named`, () => {
+        const st = siteFor(key, edits);
+        const res = flush(st, name, blobFor(st, name));
+        assert.equal(res.markdown, st.pcNote(name));
+        assert.deepEqual(res.changes, []);
+        assert.deepEqual(res.skipped, []);
+        assert.deepEqual(res.held, []);
+      });
+    }
   }
 });
 
@@ -83,8 +90,8 @@ describe('fitd flush: each field to its own line or cell, nothing else changed',
   });
   it('a missing alias line goes under the Playbook line', () => {
     const full = TEXT('Marta Greaves');
-    const md = full.replace('**Alias:** Hob\n\n', '');
-    const { res } = tapped('Marta Greaves', (b) => { b.alias = 'Hob'; }, md);
+    const st = variant('no-alias', 'Marta Greaves', (t) => t.replace('**Alias:** Hob\n\n', ''));
+    const { res } = tapped('Marta Greaves', (b) => { b.alias = 'Hob'; }, st);
     assert.equal(res.markdown, full);
   });
   it('heritage, background and vice: the choice and its detail', () => {
@@ -111,9 +118,9 @@ describe('fitd flush: each field to its own line or cell, nothing else changed',
   });
   it('a project the note no longer has is named, never added back; the unreadable row is left as it is', () => {
     const md = TEXT('Nyra Vale');
-    const blob = blobFor(md);
+    const blob = blobFor(siteFor(), 'Nyra Vale');
     blob.projects.push({ kind: 'project', id: 'forge-papers', label: 'Forge papers', size: 6, filled: 2 });
-    const res = applyFitDFlush(md, blob);
+    const res = flush(siteFor(), 'Nyra Vale', blob);
     assert.equal(res.markdown, md);
     assert.ok(res.skipped.some((s) => /Forge papers/.test(s) && /not in the note/.test(s)), res.skipped.join('; '));
     assert.ok(md.includes('| Learn the Old Tongue | ongoing | |'));
@@ -139,19 +146,18 @@ describe('fitd flush: special abilities and Veteran picks', () => {
     const md = TEXT('Marta Greaves');
     const { res } = tapped('Marta Greaves', (b) => { b.abilities.Veteran = 2; b.veteran = [b.veteran[0], { from: 'lurk', name: 'Infiltrator' }]; });
     assert.equal(res.markdown, md.replace('+1d.\n', `+1d.\n\n**Veteran:** ${text('Veteran')}\n\n**Infiltrator** (Veteran, Lurk): ${lurk.text}\n`));
-    const dropped = applyFitDFlush(md, Object.assign(blobFor(md), { veteran: [] }));
+    const dropped = flush(siteFor(), 'Marta Greaves', Object.assign(blobFor(siteFor(), 'Marta Greaves'), { veteran: [] }));
     assert.ok(!dropped.markdown.includes('Ambush'));
     assert.deepEqual(diff(md, dropped.markdown).added, []);
     assert.ok(dropped.changes.some((c) => /Ambush/.test(c.text)));
   });
   it('a pick the data does not know is never written', () => {
-    const md = TEXT('Marta Greaves');
-    const res = applyFitDFlush(md, Object.assign(blobFor(md), { abilities: { Battleborn: 1, Veteran: 2 }, veteran: [{ from: 'lurk', name: 'Ambush' }, { from: 'lurk', name: 'Made up' }] }));
+    const res = flush(siteFor(), 'Marta Greaves', Object.assign(blobFor(siteFor(), 'Marta Greaves'), { abilities: { Battleborn: 1, Veteran: 2 }, veteran: [{ from: 'lurk', name: 'Ambush' }, { from: 'lurk', name: 'Made up' }] }));
     assert.ok(!res.markdown.includes('Made up'));
   });
   it('a line the GM wrote that the data does not know is never removed', () => {
-    const md = TEXT('Marta Greaves').replace('## Special Abilities\n\n', '## Special Abilities\n\n**Old Wound:** aches in the rain.\n\n');
-    const { res } = tapped('Marta Greaves', (b) => { b.abilities = {}; b.veteran = []; }, md);
+    const st = variant('old-wound', 'Marta Greaves', (t) => t.replace('## Special Abilities\n\n', '## Special Abilities\n\n**Old Wound:** aches in the rain.\n\n'));
+    const { res } = tapped('Marta Greaves', (b) => { b.abilities = {}; b.veteran = []; }, st);
     assert.ok(res.markdown.includes('**Old Wound:** aches in the rain.'));
     assert.ok(!res.markdown.includes('**Battleborn:**') && !res.markdown.includes('**Veteran:**') && !res.markdown.includes('Ambush'));
   });
@@ -160,27 +166,28 @@ describe('fitd flush: special abilities and Veteran picks', () => {
 describe('fitd flush: what is never written', () => {
   it('load, items in use, bandolier and alchemicals', () => {
     const md = TEXT('Marta Greaves');
-    const res = applyFitDFlush(md, Object.assign(blobFor(md), { load: 'heavy', used: { 'pb:Fine fighting weapon': 2 }, bandolier: [2, 1], alch: ['Alcahest'] }));
+    const res = flush(siteFor(), 'Marta Greaves', Object.assign(blobFor(siteFor(), 'Marta Greaves'), { load: 'heavy', used: { 'pb:Fine fighting weapon': 2 }, bandolier: [2, 1], alch: ['Alcahest'] }));
     assert.equal(res.markdown, md);
     assert.deepEqual(res.changes, []);
   });
   it('Notes: written when the player changed them; GM Notes never', () => {
     const md = TEXT('Marta Greaves');
-    const res = applyFitDFlush(md, Object.assign(blobFor(md), { notes: 'Owes Lark a knife.\n## GM Notes\nnot a heading' }));
+    const res = flush(siteFor(), 'Marta Greaves', Object.assign(blobFor(siteFor(), 'Marta Greaves'), { notes: 'Owes Lark a knife.\n## GM Notes\nnot a heading' }));
     const d = diff(md, res.markdown);
     assert.deepEqual(d.removed, ['{Player-facing notes. Protected — skills never modify.}']);
     assert.deepEqual(d.added, ['Owes Lark a knife.', '\\## GM Notes', 'not a heading']);
     assert.ok(res.markdown.endsWith('## GM Notes\n\n{Keeper-only notes. Protected — skills never modify.}\n'));
   });
-  it('Notes holding a gm-only block are not rewritten', () => {
-    const md = TEXT('Marta Greaves').replace('{Player-facing notes. Protected — skills never modify.}', 'Mine.\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->');
-    const res = applyFitDFlush(md, Object.assign(blobFor(md), { notes: 'Changed.' }));
+  it('Notes holding a gm-only block are not rewritten: the player\'s text is handed back (R17)', () => {
+    const st = variant('gm-only', 'Marta Greaves', (t) => t.replace('{Player-facing notes. Protected — skills never modify.}', 'Mine.\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->'));
+    const md = st.pcNote('Marta Greaves');
+    const res = flush(st, 'Marta Greaves', Object.assign(blobFor(st, 'Marta Greaves'), { notes: 'Changed.' }));
     assert.equal(res.markdown, md);
-    assert.ok(res.skipped.some((s) => /notes/.test(s)));
+    assert.deepEqual(res.held, [{ field: 'Notes', text: 'Changed.' }]);
+    assert.ok(res.skippedFields.includes('notes'));
   });
   it('a hostile blob: unknown words, out-of-range numbers and stray keys write nothing they would not', () => {
-    const md = TEXT('Marta Greaves');
-    const res = applyFitDFlush(md, Object.assign(blobFor(md), { stress: 999, trauma: ['<b>x</b>'], heritage: 'Mars', dots: { hunt: 9 }, __proto__: { coin: 4 } }));
+    const res = flush(siteFor(), 'Marta Greaves', Object.assign(blobFor(siteFor(), 'Marta Greaves'), { stress: 999, trauma: ['<b>x</b>'], heritage: 'Mars', dots: { hunt: 9 }, __proto__: { coin: 4 } }));
     assert.ok(res.markdown.includes('| Stress | 12 / 12 |'));
     assert.ok(res.markdown.includes('| Trauma | |'));
     assert.ok(res.markdown.includes('**Heritage:** a mining town that is now a crater'));
@@ -188,8 +195,40 @@ describe('fitd flush: what is never written', () => {
     assert.ok(!res.markdown.includes('<b>'));
   });
   it('a CRLF note keeps its line ends', () => {
-    const md = TEXT('Marta Greaves').replace(/\n/g, '\r\n');
-    const res = applyFitDFlush(md, Object.assign(blobFor(md), { coin: 0 }));
+    const st = variant('crlf', 'Marta Greaves', (t) => t.replace(/\n/g, '\r\n'));
+    const md = st.pcNote('Marta Greaves');
+    assert.ok(md.includes('\r\n'));
+    const res = flush(st, 'Marta Greaves', Object.assign(blobFor(st, 'Marta Greaves'), { coin: 0 }));
     assert.equal(res.markdown, md.replace('| Coin | 4 |', '| Coin | 0 |'));
+  });
+});
+
+describe('fitd flush: GM material is never overwritten (R17)', () => {
+  it('Notes holding a hidden callout and a picture: a change at the table is handed back, the note kept', () => {
+    const st = siteFor('gm', GM_EDITS);
+    const md = st.pcNote('Tobin Fell');
+    const res = flush(st, 'Tobin Fell', Object.assign(blobFor(st, 'Tobin Fell'), { notes: 'My own words now.' }));
+    assert.equal(res.markdown, md);
+    assert.ok(md.includes(GM_NOTES));
+    assert.deepEqual(res.held, [{ field: 'Notes', text: 'My own words now.' }]);
+  });
+  it('a look holding a link, a harm cell in italics: held; a plain cell beside it is written', () => {
+    const st = variant('shaped', 'Nyra Vale', (t) => t.replace('a grey scarf she will not take off.', 'a grey scarf from [[Coalridge]].')
+      .replace('| 1 (Minor) | Bruised ribs | |', '| 1 (Minor) | *Bruised ribs* | |'));
+    const md = st.pcNote('Nyra Vale');
+    const res = flush(st, 'Nyra Vale', (() => { const b = blobFor(st, 'Nyra Vale'); b.look = 'Tall now.'; b.harm[1] = ['Healed', 'Sprained wrist']; return b; })());
+    assert.deepEqual(res.held.map((h) => h.field).sort(), ['Harm 1', 'Look']);
+    assert.ok(res.held.some((h) => h.text === 'Tall now.'));
+    assert.deepEqual(diff(md, res.markdown), { removed: ['| 1 (Minor) | *Bruised ribs* | |'], added: ['| 1 (Minor) | *Bruised ribs* | Sprained wrist |'] });
+    assert.ok(res.skippedFields.includes('look') && res.skippedFields.includes('harm'));
+  });
+  it('a value with no place is kept for a retry, and a retry writes only the fields named', () => {
+    const st = variant('no-coin', 'Marta Greaves', (t) => t.replace('| Coin | 4 |\n', ''));
+    const md = st.pcNote('Marta Greaves');
+    const first = flush(st, 'Marta Greaves', Object.assign(blobFor(st, 'Marta Greaves'), { coin: 2, stress: 5 }));
+    assert.deepEqual(first.skippedFields, ['coin']);
+    const retry = flush(siteFor(), 'Marta Greaves', Object.assign(blobFor(siteFor(), 'Marta Greaves'), { coin: 2, stress: 5 }), { only: ['coin'] });
+    assert.deepEqual(diff(TEXT('Marta Greaves'), retry.markdown), { removed: ['| Coin | 4 |'], added: ['| Coin | 2 |'] });
+    assert.ok(md.includes('| Stress | 2 / 9 |'));
   });
 });

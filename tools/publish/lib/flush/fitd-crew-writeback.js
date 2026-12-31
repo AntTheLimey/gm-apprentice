@@ -4,14 +4,16 @@
 // item, and only where the record differs from what the note says now; every other byte stays as it was. A claim's
 // Where text is kept; a cohort, faction or claim deleted live loses its row; `## GM Notes` is never written. The
 // record is public: it is cleaned as the crew page cleans it (cleanState), and only names the data knows are added,
-// apart from a faction (a name the table typed). No KV, no fs, no config.
+// apart from a faction (a name the table typed). The note is read as its page reads it (the build's `view`), and GM
+// material is never overwritten (R17): a text field whose note text the page hides or reshapes is handed back in
+// `held`, and a row or line that holds something the page hides is never removed. No KV, no fs, no config.
 const { blades, turfNumber, turfSquare } = require('../templates/fitd/data');
 const { readCrew, isCrewConsumedTitle } = require('../templates/fitd/crew-parse');
 const { findIn } = require('../templates/fitd/parse');
 const { yesNo } = require('../templates/sheet-parse');
 const { cleanState } = require('../../js/fitd-crew.js');
 const {
-  noteSections, noteEditor, fieldLine, lastFieldLine, rowOf, setCell, swapFirst, tableOf, addRow, cellWords, cellValue,
+  viewSections, noteEditor, fieldLine, lastFieldLine, rowOf, setCell, swapFirst, tableOf, addRow, cellWords, cellValue,
   oneLine, shown, choice, writeAbilities, writeNotes,
 } = require('./fitd-writeback');
 const { plain } = require('./dnd-writeback');
@@ -27,10 +29,10 @@ const signed = (n) => (n > 0 ? `+${n}` : String(n));
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// The crew's note read as its page reads it: { type, model } (model null when the note names no crew type).
-function readCrewNote(markdown, title) {
-  const { fm, sections } = noteSections(markdown, isCrewConsumedTitle);
-  const read = readCrew(fm, sections, title || '');
+// The crew's note read as its page reads it (the build's view): { type, model } (model null when the note names no
+// crew type).
+function readCrewView(view) {
+  const read = readCrew(view.frontmatter, viewSections(view, isCrewConsumedTitle), view.title || '');
   return read.sheet ? { type: read.type, model: read.model } : { type: null, model: null };
 }
 
@@ -122,8 +124,8 @@ function writeClaims(e, sec, type, T, n, L, changes, skipped) {
   const table = tableOf(sec, CLAIM_COLUMNS);
   if (!table) { skipped.push('claims'); return; }
   const rows = new Map();
+  // Every row the parser placed, shown or not: one that holds GM material is reported, never removed.
   for (const r of table.rows) {
-    if (!e.open(r.i)) continue;
     const k = claimKeyOfRow(cellWords(r.cells[0]), type, T);
     if (k && !rows.has(k)) rows.set(k, r);
   }
@@ -132,7 +134,11 @@ function writeClaims(e, sec, type, T, n, L, changes, skipped) {
     const n2 = turfNumber(type, r, c);
     return n2 ? `Turf ${n2}` : T.claims[r][c].name;
   };
-  for (const k of lost) { const r = rows.get(k); if (r) { e.del(r.i); changes.push({ text: `−${name(k)}` }); } }
+  for (const k of lost) {
+    const r = rows.get(k);
+    if (r && e.hiding(r.i)) skipped.push(`claim ${name(k)} (its row holds GM material)`);
+    else if (r) { e.del(r.i); changes.push({ text: `−${name(k)}` }); }
+  }
   for (const k of gained) {
     const [r, c] = k.split('-').map(Number);
     if (!T.claims[r] || !T.claims[r][c]) continue;
@@ -146,13 +152,12 @@ function writeClaims(e, sec, type, T, n, L, changes, skipped) {
 const STATUSES = ['healthy', 'weak', 'impaired', 'broken', ''];
 const statusOf = (c) => (c.broken ? 'Broken' : c.impaired ? 'Impaired' : c.weak ? 'Weak' : 'Healthy');
 
-function writeCohorts(e, sec, n, L, changes, skipped) {
+function writeCohorts(e, sec, n, L, changes, skipped, held) {
   if (same(L.cohorts, n.cohorts)) return;
   const table = tableOf(sec, COHORT_COLUMNS);
   if (!table) { skipped.push('cohorts'); return; }
   // The rows the crew parser placed, in order: slot k is the k-th.
   const placed = table.rows.filter((r) => {
-    if (!e.open(r.i)) return false;
     const c = r.cells.map((x) => cellWords(x || ''));
     if (!c[0] && !c[1]) return false;
     return ['gang', 'expert'].includes(lower(c[4] || '')) && STATUSES.includes(lower(c[3] || '')) && yesNo(c[5] || '') !== null;
@@ -161,9 +166,17 @@ function writeCohorts(e, sec, n, L, changes, skipped) {
     const want = L.cohorts[k] || null, have = n.cohorts[k] || null, row = have ? placed[k] : null;
     if (same(want, have)) continue;
     const label = shown((want || have).name || (want || have).type || `cohort ${k + 1}`);
-    if (!want) { if (row) { e.del(row.i); changes.push({ text: `−${label}` }); } continue; }
+    if (!want) {
+      if (row && e.hiding(row.i)) skipped.push(`cohort ${label} (its row holds GM material)`);
+      else if (row) { e.del(row.i); changes.push({ text: `−${label}` }); }
+      continue;
+    }
     const cells = [cellValue(want.name), cellValue(want.type), null, statusOf(want), cap(want.kind), want.armor ? 'Yes' : 'No'];
+    if (row && !e.open(row.i)) { skipped.push(`cohort ${label} (its row holds GM material)`); continue; }
     if (row) {
+      // A name or type that changed, over note text the page hides or reshapes, is the GM's (R17).
+      const textOk = [0, 1].every((i) => cellWords(row.cells[i] || '') === oneLine(i ? want.type : want.name) || e.plain([row.i], row.cells[i] || ''));
+      if (!textOk) { held.push({ field: `Cohort ${label}`, text: `${oneLine(want.name)} (${oneLine(want.type)})` }); continue; }
       cells.forEach((v, i) => {
         if (v === null) return;
         // A name or type that reads the same (a link, emphasis) is left as written.
@@ -189,7 +202,6 @@ function writeFactions(e, sec, n, L, changes, skipped) {
   if (!table) { skipped.push('faction status'); return; }
   const rows = new Map();
   for (const r of table.rows) {
-    if (!e.open(r.i)) continue;
     const name = cellWords(r.cells[0]);
     if (name && /^[+-]?[0-3]$/.test(cellWords(r.cells[1] || '')) && !rows.has(keyOf(name))) rows.set(keyOf(name), r);
   }
@@ -197,12 +209,14 @@ function writeFactions(e, sec, n, L, changes, skipped) {
   for (const f of n.factions) {
     if (ids.has(f.id)) continue;
     const r = rows.get(f.id);
-    if (r) { e.del(r.i); changes.push({ text: `−${shown(f.faction)}` }); }
+    if (r && e.hiding(r.i)) skipped.push(`faction ${shown(f.faction)} (its row holds GM material)`);
+    else if (r) { e.del(r.i); changes.push({ text: `−${shown(f.faction)}` }); }
   }
   for (const f of L.factions) {
     const was = n.factions.find((x) => x.id === f.id);
     if (was && was.status === f.status) continue;
     const r = rows.get(f.id);
+    if (was && r && !e.open(r.i)) { skipped.push(`faction ${shown(f.faction)} (its row holds GM material)`); continue; }
     if (was && r) { setCell(e, r, 1, signed(f.status)); changes.push({ field: shown(f.faction), from: signed(was.status), to: signed(f.status) }); continue; }
     if (was) { skipped.push(`faction ${shown(f.faction)}`); continue; }
     addRow(e, table, [cellValue(f.faction), signed(f.status)]);
@@ -228,18 +242,23 @@ function writeContacts(e, sec, T, n, L, changes, skipped) {
   }
 }
 
-// applyFitDCrewFlush(markdown, state, { title }) -> { markdown, changes, skipped }
-//   state: the record's crew state (crew-core toState); title: the page's title (the crew's name, never written).
+// applyFitDCrewFlush(markdown, state, { view }) -> { markdown, changes, skipped, held }
+//   state: the record's crew state (crew-core toState); view: the build's reading of the crew's note (pcView.of).
 function applyFitDCrewFlush(markdown, state, opts = {}) {
-  const changes = [], skipped = [];
+  const changes = [], skipped = [], held = [];
   const B = blades(), C = B.common;
-  const { type, model: n } = readCrewNote(markdown, opts.title);
-  if (!type || !state || typeof state !== 'object') return { markdown, changes, skipped };
+  if (!opts.view) return { markdown, changes, skipped, held };
+  const { type, model: n } = readCrewView(opts.view);
+  if (!type || !state || typeof state !== 'object') return { markdown, changes, skipped, held };
   const T = B.crews[type];
   const L = cleanState(state, { reputations: C.reputations, huntingOptions: T.huntingOptions, crewTypes: Object.keys(B.crews) });
-  const e = noteEditor(markdown);
+  const e = noteEditor(markdown, opts.view.rules);
   const has = (k) => Object.prototype.hasOwnProperty.call(L, k);
-  const said = (field, from, to, ok) => { if (ok) changes.push({ field, from: shown(from), to: shown(to) }); else skipped.push(lower(field)); };
+  const said = (field, from, to, ok) => {
+    if (ok === true) changes.push({ field, from: shown(from), to: shown(to) });
+    else if (ok && ok.held !== undefined) held.push({ field, text: ok.held });
+    else skipped.push(lower(field));
+  };
 
   // The Stat Sheet's table, and the Crew XP line.
   const stat = e.section('stat sheet');
@@ -262,7 +281,11 @@ function applyFitDCrewFlush(markdown, state, opts = {}) {
     if (value === was) return;
     const f = bg && fieldLine(e, bg.start, bg.end, labelRe);
     said(field, was || '—', value || '—', (() => {
-      if (f) { e.set(f.i, f.prefix + value); return true; }
+      if (f) {
+        if (!e.plain([f.i], f.value)) return { held: value };
+        e.set(f.i, f.prefix + value);
+        return true;
+      }
       if (!bg) return false;
       const last = lastFieldLine(e, bg.start, bg.end);
       e.after(last >= 0 ? last : bg.start - 1, ['', `**${field}:** ${value}`]);
@@ -293,13 +316,13 @@ function applyFitDCrewFlush(markdown, state, opts = {}) {
   }
 
   if (has('claims')) writeClaims(e, e.section('claims'), type, T, n, L, changes, skipped);
-  if (has('cohorts')) writeCohorts(e, e.section('cohorts'), n, L, changes, skipped);
+  if (has('cohorts')) writeCohorts(e, e.section('cohorts'), n, L, changes, skipped, held);
   writeUpgrades(e, e.section('crew upgrades'), T, C, n, L, changes, skipped);
   if (has('factions')) writeFactions(e, e.section('faction status'), n, L, changes, skipped);
   if (has('contacts')) writeContacts(e, e.section('contacts'), T, n, L, changes, skipped);
-  if (has('notes')) writeNotes(e, e.section('notes'), n.notes, String(L.notes).replace(/\r\n?/g, '\n'), changes, skipped);
+  if (has('notes')) writeNotes(e, e.section('notes'), n.notes, String(L.notes).replace(/\r\n?/g, '\n'), changes, skipped, held);
 
-  return { markdown: e.changed() ? e.result() : markdown, changes, skipped };
+  return { markdown: e.changed() ? e.result() : markdown, changes, skipped, held };
 }
 
-module.exports = { applyFitDCrewFlush, readCrewNote };
+module.exports = { applyFitDCrewFlush, readCrewView };
