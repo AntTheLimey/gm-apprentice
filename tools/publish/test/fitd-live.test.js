@@ -274,3 +274,11 @@ test('crew watch: a PC with no crew reads nothing', async () => {
   assert.equal(fetch.calls.length, 0);
   assert.equal(t.list.length, 0);
 });
+
+test('a one-segment clock is a whole circle, so its fill shows', () => {
+  const d = S.clock(1, 1, 'proj-0').match(/ d="([^"]+)"/)[1];
+  assert.equal(d, 'M50.00 4.00 A46 46 0 1 1 50.00 96.00 A46 46 0 1 1 50.00 4.00 Z');
+  assert.match(S.clock(4, 1, 'proj-0'), / d="M50 50 L50.00 4.00 A46 46 0 0 1 96.00 50.00 Z"/, 'other sizes keep their wedges');
+  assert.match(S.clock(1, 0, 'proj-0'), /class="seg"/);
+  assert.match(S.clock(1, 1, 'proj-0'), /class="seg on"/);
+});

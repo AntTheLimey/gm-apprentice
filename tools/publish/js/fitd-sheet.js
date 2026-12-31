@@ -30,7 +30,9 @@
       const a0 = (i / size) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / size) * 2 * Math.PI - Math.PI / 2;
       const p = a => `${(c + r * Math.cos(a)).toFixed(2)} ${(c + r * Math.sin(a)).toFixed(2)}`;
       const fx = i < fixed;
-      segs.push(`<path class="seg${i < filled ? ' on' : ''}${fx ? ' fixed' : ''}" data-k="${esc(k)}" data-i="${i}" tabindex="0" role="button"${fx ? ' aria-disabled="true"' : ''} aria-label="segment ${i + 1} of ${esc(size)}${i < filled ? ', filled' : ''}${fx ? ', for good' : ''}" d="M${c} ${c} L${p(a0)} A${r} ${r} 0 0 1 ${p(a1)} Z"/>`);
+      // one segment is the whole circle: two half arcs (one arc from a point to itself draws nothing)
+      const d = size === 1 ? `M${p(a0)} A${r} ${r} 0 1 1 ${p(a0 + Math.PI)} A${r} ${r} 0 1 1 ${p(a0)} Z` : `M${c} ${c} L${p(a0)} A${r} ${r} 0 0 1 ${p(a1)} Z`;
+      segs.push(`<path class="seg${i < filled ? ' on' : ''}${fx ? ' fixed' : ''}" data-k="${esc(k)}" data-i="${i}" tabindex="0" role="button"${fx ? ' aria-disabled="true"' : ''} aria-label="segment ${i + 1} of ${esc(size)}${i < filled ? ', filled' : ''}${fx ? ', for good' : ''}" d="${d}"/>`);
     }
     return `<svg class="clock ${cls}" viewBox="0 0 100 100">${segs.join('')}</svg>`;
   }
