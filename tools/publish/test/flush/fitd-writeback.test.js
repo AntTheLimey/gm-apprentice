@@ -101,6 +101,14 @@ describe('fitd flush: each field to its own line or cell, nothing else changed',
     expectOnly('Marta Greaves', (b) => { b.look = 'Tall,\nscarred.'; },
       ['**Look:** Broad, close-cropped grey hair, a coat with the regimental buttons cut off.'], ['**Look:** Tall, scarred.']);
   });
+  it('a look followed straight away by a heading or a list: only the look\'s line is written', () => {
+    for (const [key, after] of [['look-heading', '### History\nBorn abroad.'], ['look-list', '- scar on the left hand']]) {
+      const st = variant(key, 'Marta Greaves', (t) => t.replace('buttons cut off.\n', `buttons cut off.\n${after}\n`));
+      expectOnly('Marta Greaves', (b) => { b.look = 'Short.'; },
+        ['**Look:** Broad, close-cropped grey hair, a coat with the regimental buttons cut off.'], ['**Look:** Short.'], st);
+      assert.ok(st.pcNote('Marta Greaves').includes(after));
+    }
+  });
   it('a missing alias line goes under the Playbook line', () => {
     const full = TEXT('Marta Greaves');
     const st = variant('no-alias', 'Marta Greaves', (t) => t.replace('**Alias:** Hob\n\n', ''));

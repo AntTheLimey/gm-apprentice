@@ -119,6 +119,10 @@ function fieldParts(line, labelRe) {
   return m ? { prefix: m[1], value: m[2] } : null;
 }
 
+// A line that starts a markdown block of its own (a heading, list item, quote, table row, fence, raw HTML or rule),
+// so it never continues a wrapped field's paragraph.
+const BLOCK_START = /^\s{0,3}(#{1,6}(\s|$)|[-*+]\s|\d+[.)]\s|>|\||`{3}|~{3}|<|([-*_])(\s*\3){2,}\s*$)/;
+
 // The first `**Label:**` line in lines [from, to) the page reads: { i, prefix, value, more } (more: the lines that
 // continue it, when `wrap`, as the Background's fields wrap), or null.
 function fieldLine(e, from, to, labelRe, wrap) {
@@ -128,7 +132,7 @@ function fieldLine(e, from, to, labelRe, wrap) {
     if (!f) continue;
     const more = [];
     if (wrap) {
-      for (let j = i + 1; j < to && e.lines[j].trim() !== '' && !/^\s*\*\*[^*]+?(?::\s*\*\*|\*\*\s*:)/.test(e.lines[j]) && e.open(j) && !e.inCode.has(j); j++) more.push(j);
+      for (let j = i + 1; j < to && e.lines[j].trim() !== '' && !/^\s*\*\*[^*]+?(?::\s*\*\*|\*\*\s*:)/.test(e.lines[j]) && !BLOCK_START.test(e.lines[j]) && e.open(j) && !e.inCode.has(j); j++) more.push(j);
     }
     return { i, ...f, more };
   }
