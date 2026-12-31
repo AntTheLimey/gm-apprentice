@@ -528,3 +528,28 @@ test('in a page without js/fitd-client.js the crew client stops quietly, leaving
   assert.doesNotThrow(() => vm.runInNewContext(src, win));
   assert.equal(win.BladesCrewLive, undefined);
 });
+
+// The field rules are written twice, once for the page (js/fitd-crew.js, a browser script) and once for the server
+// (crew-core.mjs, a module): they must say the same, field by field.
+test('the page and the server keep the same crew field rules: names, ranges and text lengths', async () => {
+  const core = await import('../templates-scaffold/functions/api/crew-core.mjs');
+  const R = crew.RULES;
+  assert.deepEqual(R.SCALARS, core.SCALARS);
+  assert.deepEqual(R.MAPS, core.MAPS);
+  const scalarsRuled = [...Object.keys(R.RANGES), 'hold', ...Object.keys(R.TEXT)].sort();
+  assert.deepEqual(scalarsRuled, [...core.SCALARS].sort(), 'every scalar has one rule on the page');
+  const takes = (patch) => { const dropped = []; core.applyPatch(core.emptyRecord(), patch, 1, dropped); return dropped.length === 0; };
+  for (const [f, [lo, hi]] of Object.entries(R.RANGES)) {
+    assert.ok(takes({ [f]: lo }) && takes({ [f]: hi }), f);
+    assert.ok(!takes({ [f]: lo - 1 }) && !takes({ [f]: hi + 1 }), f);
+  }
+  for (const [m, hi] of Object.entries(R.MAP_RANGES)) {
+    assert.ok(takes({ [m]: { k: 0 } }) && takes({ [m]: { k: hi } }), m);
+    assert.ok(!takes({ [m]: { k: -1 } }) && !takes({ [m]: { k: hi + 1 } }), m);
+  }
+  for (const [f, max] of Object.entries(R.TEXT)) {
+    const word = 'x'.repeat(max);
+    assert.ok(takes({ [f]: word }), f);
+    assert.ok(!takes({ [f]: word + 'x' }), f);
+  }
+});

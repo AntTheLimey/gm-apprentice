@@ -23,7 +23,8 @@
   if (!Cl) return;
   const { clone, isObj, BAD_KEYS, intIn, text, has, entries } = Cl;
 
-  // The record's field shapes (templates-scaffold/functions/api/crew-core.mjs).
+  // The record's field shapes and value rules (templates-scaffold/functions/api/crew-core.mjs, which the server
+  // runs as a module: test/fitd-crew.test.js holds the two to the same rules).
   const SCALARS = ['tier', 'hold', 'rep', 'heat', 'wanted', 'coin', 'xp', 'mastery', 'reputation',
     'lair', 'hunting', 'huntingDetail', 'deity', 'notes'];
   const MAPS = ['abilities', 'upgrades', 'lairUp', 'training', 'quality', 'claims', 'contacts'];
@@ -125,18 +126,18 @@
   // a bounded length; anything else dropped. Fields the state lacks stay absent.
   const RANGES = { tier: [0, 4], rep: [0, 12], heat: [0, 9], wanted: [0, 4], coin: [0, 16], xp: [0, 8], mastery: [0, 4] };
   const MAP_RANGES = { abilities: 4, upgrades: 4, lairUp: 4, training: 1, quality: 1 };
+  const TEXT = { reputation: 50, hunting: 50, lair: 2000, huntingDetail: 2000, deity: 2000, notes: 20000 };
   function cleanState(st, lists = {}) {
     if (!isObj(st)) return {};
     const out = {};
     for (const [f, [lo, hi]] of Object.entries(RANGES)) if (has(st, f)) out[f] = intIn(st[f], lo, hi, lo);
     if (has(st, 'hold')) out.hold = st.hold === 'weak' ? 'weak' : 'strong';
-    if (has(st, 'reputation')) { const r = text(st.reputation, 50); out.reputation = !lists.reputations || lists.reputations.includes(r) ? r : ''; }
+    if (has(st, 'reputation')) { const r = text(st.reputation, TEXT.reputation); out.reputation = !lists.reputations || lists.reputations.includes(r) ? r : ''; }
     if (has(st, 'hunting')) {
-      const h = typeof st.hunting === 'string' ? st.hunting.toLowerCase().slice(0, 50) : null;
+      const h = typeof st.hunting === 'string' ? st.hunting.toLowerCase().slice(0, TEXT.hunting) : null;
       out.hunting = h && (!lists.huntingOptions || lists.huntingOptions.map((x) => String(x).toLowerCase()).includes(h)) ? h : null;
     }
-    for (const f of ['lair', 'huntingDetail', 'deity']) if (has(st, f)) out[f] = text(st[f], 2000);
-    if (has(st, 'notes')) out.notes = text(st.notes, 20000);
+    for (const f of ['lair', 'huntingDetail', 'deity', 'notes']) if (has(st, f)) out[f] = text(st[f], TEXT[f]);
     for (const [m, hi] of Object.entries(MAP_RANGES)) if (has(st, m)) out[m] = Object.fromEntries(entries(st[m]).map(([k, v]) => [k, intIn(v, 0, hi, 0)]));
     if (has(st, 'claims')) out.claims = Object.fromEntries(entries(st.claims).filter(([k, v]) => /^[0-2]-[0-4]$/.test(k) && v === true));
     if (has(st, 'contacts')) out.contacts = Object.fromEntries(entries(st.contacts).filter(([, v]) => v === 'favourite'));
@@ -303,7 +304,8 @@
     return { change, poll, flush, start, unlocked: flush, pendingPaths: pendingSet };
   }
 
-  const api = { flatten, diffPatch, patchPaths, mergePatch, mergeState, applyPath, cleanState, createSync, POLL_MS, KEEP_MS };
+  const api = { flatten, diffPatch, patchPaths, mergePatch, mergeState, applyPath, cleanState, createSync, POLL_MS, KEEP_MS,
+    RULES: { SCALARS, MAPS, RANGES, MAP_RANGES, TEXT } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BladesCrewLive = api;
 
