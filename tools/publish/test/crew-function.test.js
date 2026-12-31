@@ -348,3 +348,22 @@ test('a PUT that ignored a value says so: dropped lists its paths (a patch and a
   const clean = await (await send(kv, { patch: { heat: 5 } })).json();
   assert.equal(clean.dropped, undefined, 'nothing ignored: no dropped');
 });
+
+// ------------------------------------------------------------------ final review
+test('a list item carrying inherited names (constructor, toString, __proto__) is not stored and is no 500', async () => {
+  const kv = withCode(fakeKV());
+  const seed = fixtureSeed();
+  await send(kv, { seed, note: seedHash(seed), gen: 1 });
+  const body = '{"key":"' + KEY + '","code":"abc123","patch":{"cohorts":{"0":{"name":"A","constructor":"x"},"1":{"name":"B","toString":"x"},"2":{"name":"C","__proto__":{"x":1}}},'
+    + '"veteran":{"0":{"from":"a","name":"b","hasOwnProperty":"x"}},"factions":{"f":{"faction":"F","status":1,"valueOf":2}}}}';
+  const res = await fn.onRequestPut({
+    request: new Request('https://s.pages.dev/api/crew', { method: 'PUT', headers: { 'content-type': 'application/json' }, body }),
+    env: { INBOX: kv },
+  });
+  assert.equal(res.status, 200);
+  const out = await res.json();
+  assert.deepStrictEqual(out.state.cohorts, seed.cohorts);
+  assert.deepStrictEqual(out.state.veteran, seed.veteran);
+  assert.deepStrictEqual(out.state.factions, seed.factions);
+  assert.deepStrictEqual(out.dropped.sort(), ['cohorts.0', 'cohorts.1', 'cohorts.2', 'factions.f', 'veteran.0']);
+});

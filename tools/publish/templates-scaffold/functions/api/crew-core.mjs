@@ -52,7 +52,8 @@ const MAP_OK = {
   training: (v) => isInt(v, 0, 1), quality: (v) => isInt(v, 0, 1), claims: (v) => typeof v === 'boolean', contacts: (v) => isStr(v, 50),
   features: (v) => v === true,
 };
-const shaped = (o, fields) => isObj(o) && Object.entries(o).every(([k, v]) => fields[k] && fields[k](v));
+// Own names only: an inherited one (`constructor`, `toString`, `__proto__`) is not a field.
+const shaped = (o, fields) => isObj(o) && Object.entries(o).every(([k, v]) => has(fields, k) && fields[k](v));
 const isBool = (v) => typeof v === 'boolean';
 const ITEM_OK = {
   cohorts: (v) => shaped(v, { name: (x) => isStr(x, 200), type: (x) => isStr(x, 200), kind: (x) => x === 'gang' || x === 'expert', weak: isBool, impaired: isBool, broken: isBool, armor: isBool }),
