@@ -312,6 +312,8 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
       await press(page, 'textarea[data-f="notes"]');
       await page.type(' MID-TYPING');
       const caret = await page.evaluate('document.activeElement.selectionStart');
+      // the box keeps focus but nobody types: after 10 s quiet a poll redraws as usual
+      await page.sleep(10500);
       assert.equal(await otherPhone({ heat: 8 }), 200);
       await page.waitFor('document.querySelector(".vitals b").textContent === "8/9"', 25000);
       assert.equal(await page.evaluate('document.activeElement.dataset.f'), 'notes');
@@ -320,6 +322,37 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
       await press(page, '[data-a="head"]');
       await page.sleep(500);
       assert.ok(api.core.toState(JSON.parse(api.store.get(island.key))).notes.endsWith(' MID-TYPING'), 'saved on leaving the box');
+    });
+  });
+
+  it('while a box is being typed in (a key in the last 10 s) a poll does not replace it; 10 s after the last key it does', async () => {
+    await reset();
+    await withPage({ width: 1300, height: 900 }, async (page) => {
+      await page.focusEvents();
+      await open(page);
+      await unlock(page, 'ABCD');
+      await waitPuts(1);
+      await press(page, 'textarea[data-f="notes"]');
+      await page.evaluate('window.__box = document.activeElement');
+      assert.equal(await otherPhone({ heat: 8 }), 200);
+      const before = gets();
+      let typed = '';
+      // a key a second until a poll has brought the change, and two more after it
+      for (let extra = 0; extra < 2;) {
+        await page.type('k'); typed += 'k';
+        await page.sleep(1000);
+        if (gets() > before) extra++;
+        if (typed.length > 30) throw new Error('no poll came');
+      }
+      assert.equal(await heatOf(page), '3/9', 'not redrawn while typing');
+      assert.equal(await page.evaluate('window.__box === document.activeElement && document.body.contains(window.__box)'), true, 'the same box, still focused');
+      const stop = Date.now();
+      await page.waitFor('document.querySelector(".vitals b").textContent === "8/9"', 15000);
+      assert.ok(Date.now() - stop >= 8000, 'it waited for the quiet');
+      assert.equal(await page.evaluate('document.activeElement.dataset.f'), 'notes');
+      const v = await page.evaluate('document.activeElement.value');
+      assert.ok(v.endsWith(typed), 'the typed text is kept');
+      assert.equal(await page.evaluate('document.activeElement.selectionStart'), v.length);
     });
   });
 
@@ -333,7 +366,7 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
       assert.equal(await page.evaluate('document.activeElement.id'), 'bs-code');
       await page.type('AB');
       assert.equal(await otherPhone({ heat: 1 }), 200);
-      await page.waitFor('document.querySelector(".vitals b").textContent === "1/9"', 25000);
+      await page.waitFor('document.querySelector(".vitals b").textContent === "1/9"', 35000);
       assert.equal(await page.evaluate('document.activeElement.id'), 'bs-code');
       assert.equal(await page.evaluate('document.activeElement.value'), 'AB');
     });

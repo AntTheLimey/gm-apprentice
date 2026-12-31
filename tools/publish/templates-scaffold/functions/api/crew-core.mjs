@@ -86,12 +86,13 @@ function listItemId(list, id, item) {
 // Apply a patch to a record at server time `now`; returns a new record, the argument untouched.
 // Scalars { field: value }; maps { map: { key: value|null } }; lists { list: { id: item|null } }.
 // null deletes (a tombstone that keeps its time, so an older write cannot revive it); a later add revives.
-export function applyPatch(record, patch, now) {
+// `dropped` (optional): gets the path of every value ignored as not the field's kind.
+export function applyPatch(record, patch, now, dropped = []) {
   const rec = record ? clone(record) : emptyRecord();
   if (!isObj(patch)) return rec;
   for (const [name, value] of Object.entries(patch)) {
     if (SCALARS.includes(name)) {
-      if (!SCALAR_OK[name](value)) continue;
+      if (!SCALAR_OK[name](value)) { dropped.push(name); continue; }
       rec.fields[name] = { v: value, t: now };
     } else if (MAPS.includes(name) || SET_LISTS.includes(name)) {
       if (!isObj(value)) continue;
@@ -99,7 +100,7 @@ export function applyPatch(record, patch, now) {
       for (const [k, v] of Object.entries(value)) {
         if (BAD_KEYS.has(k) || k.length > 200) continue;
         const val = v === undefined ? null : (SET_LISTS.includes(name) && v ? true : v);
-        if (val !== null && !MAP_OK[name](val)) continue;
+        if (val !== null && !MAP_OK[name](val)) { dropped.push(`${name}.${k}`); continue; }
         setEntry(map, k, val, now);
       }
     } else if (LISTS.includes(name)) {
@@ -109,7 +110,7 @@ export function applyPatch(record, patch, now) {
         const key = listItemId(name, id, item);
         if (BAD_KEYS.has(key) || key.length > 200 || !slotOk(name, key)) continue;
         let stored = item === undefined ? null : item;
-        if (stored !== null && !ITEM_OK[name](stored)) continue;
+        if (stored !== null && !ITEM_OK[name](stored)) { dropped.push(`${name}.${key}`); continue; }
         if (name === 'factions' && isObj(stored) && !stored.id) stored = { id: key, ...stored };
         setEntry(list, key, stored, now);
       }
@@ -120,7 +121,7 @@ export function applyPatch(record, patch, now) {
 
 // A whole seed (the page's own reading of the note) as a fresh record, every value stamped `now`. `gen` is the
 // build that made the page (its time in ms): the record keeps it, so a page from an older build cannot reseed it.
-export function seedRecord(seed, now, hash, previous, gen) {
+export function seedRecord(seed, now, hash, previous, gen, dropped = []) {
   let rec = emptyRecord();
   if (isObj(seed)) {
     const patch = {};
@@ -139,7 +140,7 @@ export function seedRecord(seed, now, hash, previous, gen) {
       patch.factions = {};
       seed.factions.forEach((f) => { if (f) patch.factions[f.id || slug(f.faction)] = f; });
     }
-    rec = applyPatch(rec, patch, now);
+    rec = applyPatch(rec, patch, now, dropped);
   }
   rec.knownHashes = previous ? [...previous.knownHashes] : [];
   rec.gen = Number.isFinite(gen) ? gen : (previous && previous.gen) || 0;

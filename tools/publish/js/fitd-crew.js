@@ -163,7 +163,8 @@
   }
 
   // The sync with /api/crew. o: fetch, key, note, seed, code() (tonight's code or null), getLocal(),
-  // onState(state, changed), onLocked(), onDropped(status) (a change the server would not take, never resent),
+  // onState(state, changed), onLocked(), onDropped(status) (a 400 or 413: a change the server would not take, never
+  // resent), onRefused(paths) (fields the server ignored as not their kind, from a 200's `dropped`),
   // gen (the build's time, sent with the seed), lists (cleanState's); for tests: now, doc, setInterval, clearInterval.
   function createSync(o) {
     const now = o.now || Date.now;
@@ -212,18 +213,27 @@
       if (o.onLocked) o.onLocked();
     }
 
+    // The paths an answer says the server ignored (text too long, a value out of range): said once; the merge
+    // that follows shows the server's value for them, and they are never watched or resent.
+    function refusedFields(j) {
+      const paths = Array.isArray(j.dropped) ? j.dropped.filter((p) => typeof p === 'string') : [];
+      if (paths.length && o.onRefused) o.onRefused(paths);
+      return paths;
+    }
+
     function sendSeed(code) {
       seeding = true;
       put({ key: o.key, code, seed: o.seed, note: o.note, gen: o.gen || 0 }).then(({ status, j }) => {
         seeding = false;
         // the seed replaced the record: writes confirmed before it are not watched for a loss
-        if (status === 200 && j.ok) { needSeed = false; acked = {}; receive(j.state, j.stamps || null); flush(); }
-        else if (status === 409) { // the note is known already, or (older) a newer build seeded the crew
-          needSeed = false; if (j.error === 'older') older = true;
+        if (status === 200 && j.ok) { needSeed = false; acked = {}; refusedFields(j); receive(j.state, j.stamps || null); flush(); }
+        else if (status === 409) { // the note is known already, or (older) a newer build seeded the crew: either way
+          // the record is not this phone's to replace, so nothing confirmed before is resent over it
+          needSeed = false; acked = {}; if (j.error === 'older') older = true;
           if (j.state) receive(j.state, null);
           flush();
         } else if (status === 403) refused();
-        else if (status >= 400 && status < 500) { needSeed = false; older = true; if (o.onDropped) o.onDropped(status); }
+        else if (status >= 400 && status < 500) { needSeed = false; older = true; if (o.onDropped && (status === 400 || status === 413)) o.onDropped(status); }
       }, () => { seeding = false; });
     }
 
@@ -238,16 +248,21 @@
       const back = () => { pending = mergePatch(sent, pending); inflight = null; };
       put({ key: o.key, code, patch: sent }).then(({ status, j }) => {
         if (status === 200 && j.ok) {
-          const at = now(), stamps = j.stamps || {};
-          for (const p of patchPaths(sent)) if (stamps[p] !== undefined) acked[p] = { t: stamps[p], v: patchValue(sent, p), at };
+          const at = now(), stamps = j.stamps || {}, ignored = refusedFields(j);
+          for (const p of patchPaths(sent)) if (stamps[p] !== undefined && !ignored.includes(p)) acked[p] = { t: stamps[p], v: patchValue(sent, p), at };
           inflight = null; triedSeed = false;
           receive(j.state, stamps);
           flush();
         } else if (status === 409 && j.error === 'noseed' && !triedSeed) {
           back(); triedSeed = true; needSeed = true; flush();
         } else if (status === 403) refused();
-        else if (status >= 400 && status < 500) { // too big or malformed: sending it again would fail again
-          inflight = null; if (o.onDropped) o.onDropped(status);
+        else if (status === 409) { // a conflict the seed flow did not settle: the page takes the server's state again
+          inflight = null;
+          if (j.state) receive(j.state, j.stamps || null);
+          else o.onState(mergeState(o.getLocal(), lastServer || o.seed, pendingSet()).state, {});
+          flush();
+        } else if (status >= 400 && status < 500) { // too big or malformed: sending it again would fail again
+          inflight = null; if (o.onDropped && (status === 400 || status === 413)) o.onDropped(status);
           o.onState(mergeState(o.getLocal(), lastServer || o.seed, pendingSet()).state, {});
           flush();
         } else back(); // sent again after the next poll
@@ -296,6 +311,7 @@
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
   const CODE_KEY = 'cr:code', CODE_TTL = 72 * 3600e3;
+  const TYPE_QUIET_MS = 10000;
   const store = {
     get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode: this phone only */ } },
@@ -369,15 +385,25 @@
       }
       changed = {}; deferred = false;
     }
-    // A redraw from the server waits only while a finger or button is down on the sheet (a redraw between press
-    // and release would swap the button out and lose the tap); it comes on release.
-    let pressing = false;
-    const later = () => { if (deferred && !pressing) draw(); };
-    function drawSoon(ch) {
-      Object.assign(changed, ch || {});
-      if (pressing) { deferred = true; return; }
+    // A redraw from the server waits while a finger or button is down on the sheet (a redraw between press and
+    // release would swap the button out and lose the tap), and while a box on it is being typed in: a keystroke
+    // in the last 10 s (replacing the box with no tap behind it drops the keyboard on iOS). It comes on release,
+    // when the box is left, or after 10 s without a keystroke; the state merges meanwhile.
+    let pressing = false, lastKey = 0, retry = null;
+    const typingNow = () => !!textBox(document.activeElement) && Date.now() - lastKey < TYPE_QUIET_MS;
+    function later() {
+      clearTimeout(retry); retry = null;
+      if (!deferred || pressing) return;
+      if (typingNow()) { retry = setTimeout(later, TYPE_QUIET_MS - (Date.now() - lastKey) + 50); return; }
       draw();
     }
+    function drawSoon(ch) {
+      Object.assign(changed, ch || {});
+      if (pressing || typingNow()) { deferred = true; later(); return; }
+      draw();
+    }
+    host.addEventListener('input', (e) => { if (textBox(e.target)) lastKey = Date.now(); });
+    host.addEventListener('focusout', () => setTimeout(later, 0));
     host.addEventListener('pointerdown', () => { pressing = true; });
     document.addEventListener('pointerup', () => { pressing = false; setTimeout(later, 0); });
     document.addEventListener('pointercancel', () => { pressing = false; setTimeout(later, 0); });
@@ -389,6 +415,10 @@
       // nothing new (a poll that found the crew as this phone has it): no redraw
       onState: (next, ch) => { const same = JSON.stringify(next) === JSON.stringify(s); s = next; if (!same) drawSoon(ch); },
       onDropped: () => toast('That change was too big to save'),
+      onRefused: (paths) => {
+        const label = { notes: 'Notes', lair: 'Lair', huntingDetail: 'Where', deity: 'Deity' }[paths.find((p) => !p.includes('.'))];
+        toast(label ? `${label} too long to share with the table` : 'That change couldn\'t be shared with the table');
+      },
       onLocked: () => {
         store.del(CODE_KEY); refused = true; draw();
         const bar = host.querySelector('.codebar'); if (bar) { bar.classList.remove('nudge'); void bar.offsetWidth; bar.classList.add('nudge'); }

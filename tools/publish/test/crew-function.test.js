@@ -332,3 +332,19 @@ test('build generations: an older build\'s seed is refused with the current stat
   await send(kv, { patch: { heat: 5 } });
   assert.equal(JSON.parse(kv.store.get(KEY)).gen, 300);
 });
+
+// ------------------------------------------------------------------ round 2
+test('a PUT that ignored a value says so: dropped lists its paths (a patch and a seed)', async () => {
+  const kv = withCode(fakeKV());
+  const seed = fixtureSeed();
+  const long = 'n'.repeat(core.MAX_NOTES + 1);
+  const seeded = await (await send(kv, { seed: { ...seed, notes: long }, note: 'n1', gen: 1 })).json();
+  assert.equal(seeded.ok, true);
+  assert.deepStrictEqual(seeded.dropped, ['notes']);
+  const patched = await (await send(kv, { patch: { notes: long, heat: 4, upgrades: { Steady: 'x' }, cohorts: { 1: { kind: 'boss' } } } })).json();
+  assert.equal(patched.ok, true);
+  assert.deepStrictEqual(patched.dropped.sort(), ['cohorts.1', 'notes', 'upgrades.Steady']);
+  assert.equal(patched.state.heat, 4);
+  const clean = await (await send(kv, { patch: { heat: 5 } })).json();
+  assert.equal(clean.dropped, undefined, 'nothing ignored: no dropped');
+});

@@ -1,6 +1,7 @@
 // Cloudflare Pages Function: /api/crew
 //   GET  ?key=crew:<campaign>:<crew>&note=<hash>   → { state, stamps, stale } | {}
-//   PUT  { key, code, patch }                       → { ok, state, stamps }   (field-by-field, server-stamped)
+//   PUT  { key, code, patch }                       → { ok, state, stamps, dropped? }   (field-by-field, server-stamped;
+//                                                     dropped: the paths of values ignored as not the field's kind)
 //   PUT  { key, code, seed, note, gen }             → { ok, state, stamps }   (only with no record, or an unknown note
 //                                                     from a build no older than the record's: else 409 with the state)
 // KV namespace bound as env.INBOX. Logic lives in crew-core.mjs; the session code is inbox-core's.
@@ -40,18 +41,20 @@ export async function onRequestPut(context) {
   const now = Date.now();
   const record = await core.readRecord(kv, body.key);
   let next;
+  const dropped = [];
   if (hasSeed) {
     const answer = (error) => json({ ok: false, error, state: core.toState(record), stamps: core.stamps(record) }, 409);
     if (record && core.isKnown(record, body.note)) return answer('known');
     // A page from an older build than the one that last seeded the crew (left open across a GM's republish)
     // never replaces the newer record.
     if (core.isOlder(record, body.gen)) return answer('older');
-    next = core.seedRecord(body.seed, now, body.note, record, body.gen);
+    next = core.seedRecord(body.seed, now, body.note, record, body.gen, dropped);
   } else {
     // A patch to a crew nobody has seeded has no sheet to change.
     if (!record) return json({ error: 'noseed' }, 409);
-    next = core.applyPatch(record, body.patch, now);
+    next = core.applyPatch(record, body.patch, now, dropped);
   }
   await core.writeRecord(kv, body.key, next);
-  return json({ ok: true, state: core.toState(next), stamps: core.stamps(next) });
+  // what was ignored as not the field's kind (text too long, a number out of range), so the phone can say so
+  return json({ ok: true, state: core.toState(next), stamps: core.stamps(next), ...(dropped.length ? { dropped } : {}) });
 }

@@ -422,3 +422,79 @@ test('a change the server will not take (413) is dropped, said, and not resent',
   await settle();
   assert.equal(t.fetch.puts().length, 2, 'the notes are never sent again');
 });
+
+// ------------------------------------------------------------------ round 2
+for (const error of ['older', 'known']) {
+  test(`a seed answered 409 ${error} also ends the lost-write watch`, async () => {
+    let now = 1000;
+    const t = makeSync({ now: () => now });
+    t.tap((s) => { s.upgrades.Steady = 1; });
+    await settle();
+    t.fetch.puts()[0].answer(200, { ok: true, state: { ...clone(SEED), upgrades: { Steady: 1 } }, stamps: { 'upgrades.Steady': 500 } });
+    await settle();
+    t.sync.poll();
+    await settle();
+    t.fetch.gets()[0].answer(200, { state: clone(SEED), stamps: {}, stale: true });
+    await settle();
+    t.fetch.puts()[1].answer(409, { ok: false, error, state: clone(SEED), stamps: { heat: 900 } });
+    await settle();
+    now = 5000;
+    t.sync.poll();
+    await settle();
+    t.fetch.gets()[1].answer(200, { state: clone(SEED), stamps: { heat: 900 }, stale: false });
+    await settle();
+    assert.equal(t.fetch.puts().length, 2, 'Steady is not sent over the record');
+  });
+}
+
+test('a patch answered with another 409 reloads from the state it brings, with no "too big" notice', async () => {
+  const dropped = [];
+  const t = makeSync({ onDropped: (st) => dropped.push(st) });
+  t.tap((s) => { s.heat = 4; });
+  await settle();
+  t.fetch.puts()[0].answer(409, { error: 'noseed' });
+  await settle();
+  t.fetch.puts()[1].answer(200, { ok: true, state: clone(SEED), stamps: {} });
+  await settle();
+  t.fetch.puts()[2].answer(409, { error: 'noseed' }); // again: the seed did not take
+  await settle();
+  assert.deepEqual(dropped, []);
+  assert.equal(t.local.heat, 2, 'shows the server again');
+  t.tap((s) => { s.rep = 7; });
+  await settle();
+  t.fetch.puts().at(-1).answer(409, { ok: false, error: 'other', state: { ...clone(SEED), rep: 9 }, stamps: { rep: 3 } });
+  await settle();
+  assert.deepEqual(dropped, []);
+  assert.equal(t.local.rep, 9, 'reloaded from the state the 409 brought');
+});
+
+test('a PUT whose answer lists dropped fields: said once, the field shows the server again, and it is not resent', async () => {
+  let now = 1000;
+  const refused = [];
+  const t = makeSync({ now: () => now, onRefused: (paths) => refused.push(paths) });
+  t.tap((s) => { s.notes = 'x'.repeat(30); s.heat = 6; });
+  await settle();
+  t.fetch.puts()[0].answer(200, { ok: true, state: { ...clone(SEED), heat: 6 }, stamps: { heat: 500, notes: 1 }, dropped: ['notes'] });
+  await settle();
+  assert.deepEqual(refused, [['notes']]);
+  assert.equal(t.local.notes, 'n');
+  assert.equal(t.local.heat, 6);
+  now = 5000;
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[0].answer(200, { state: { ...clone(SEED), heat: 6 }, stamps: { heat: 500, notes: 1 }, stale: false });
+  await settle();
+  assert.equal(t.fetch.puts().length, 1);
+});
+
+test('a seed whose notes the server dropped (too long) says so once', async () => {
+  const refused = [];
+  const t = makeSync({ onRefused: (p) => refused.push(p) });
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[0].answer(200, {});
+  await settle();
+  t.fetch.puts()[0].answer(200, { ok: true, state: { ...clone(SEED), notes: undefined }, stamps: {}, dropped: ['notes'] });
+  await settle();
+  assert.deepEqual(refused, [['notes']]);
+});
