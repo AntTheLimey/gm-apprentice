@@ -275,3 +275,60 @@ test('__proto__, constructor and prototype are ignored as map keys and list ids'
   assert.deepStrictEqual(Object.keys(core.stamps(r)).filter((k) => /__proto__|constructor|prototype/.test(k)), []);
   assert.equal({}.polluted, undefined);
 });
+
+// ------------------------------------------------------------------ round 1 (#1064 Task 7 review)
+const BAD = '<img src=x onerror=alert(1)>';
+
+test('a patch value that is not the field\'s kind is ignored; a string with markup is kept as text for the page to escape', async () => {
+  const kv = withCode(fakeKV());
+  const seed = fixtureSeed();
+  await send(kv, { seed, note: seedHash(seed), gen: 1 });
+  const res = await send(kv, { patch: {
+    hold: BAD, heat: 99, coin: '3', tier: 1.5, rep: -1, notes: 7, hunting: { x: 1 }, lair: 'x'.repeat(core.MAX_TEXT + 1),
+    upgrades: { Steady: 'a', Ironhook: 9 }, claims: { '0-1': 'yes' }, contacts: { Rolan: 1 },
+    cohorts: { 0: { name: BAD, type: 'Thugs', kind: 'gang', weak: false, impaired: false, broken: false, armor: false }, 1: { name: 'X', kind: BAD }, 2: { name: 'Y', weak: 'yes' } },
+    factions: { 'the-red-sashes': { id: 'the-red-sashes', faction: 'The Red Sashes', status: 9 } },
+    veteran: { 0: { from: 1, name: 'x' } },
+  } });
+  assert.equal(res.status, 200);
+  const s = (await res.json()).state;
+  for (const f of ['hold', 'heat', 'coin', 'tier', 'rep', 'notes', 'hunting', 'lair']) assert.deepStrictEqual(s[f], seed[f], f);
+  assert.deepStrictEqual(s.upgrades, seed.upgrades);
+  assert.deepStrictEqual(s.claims, seed.claims);
+  assert.deepStrictEqual(s.contacts, seed.contacts);
+  assert.equal(s.cohorts[0].name, BAD, 'a name is text: kept, and escaped where it is drawn');
+  assert.deepStrictEqual(s.cohorts[1], seed.cohorts[1]);
+  assert.deepStrictEqual(s.cohorts[2], seed.cohorts[2]);
+  assert.deepStrictEqual(s.factions, seed.factions);
+  assert.deepStrictEqual(s.veteran, seed.veteran);
+  // and good values still go in
+  const ok = await (await send(kv, { patch: { hold: 'weak', heat: 9, hunting: null, notes: 'n'.repeat(core.MAX_NOTES) } })).json();
+  assert.equal(ok.state.hold, 'weak');
+  assert.equal(ok.state.heat, 9);
+  assert.equal(ok.state.hunting, null);
+});
+
+test('build generations: an older build\'s seed is refused with the current state; a newer one reseeds; the same build reseeds an unknown note', async () => {
+  const kv = withCode(fakeKV());
+  const seed = fixtureSeed();
+  assert.equal((await send(kv, { seed, note: 'n1', gen: 200 })).status, 200);
+  await send(kv, { patch: { heat: 6 } });
+  const older = await send(kv, { seed: { ...seed, heat: 1 }, note: 'n0', gen: 100 });
+  assert.equal(older.status, 409);
+  const body = await older.json();
+  assert.equal(body.error, 'older');
+  assert.equal(body.state.heat, 6);
+  assert.ok(body.stamps && body.stamps.heat);
+  assert.equal(core.toState(JSON.parse(kv.store.get(KEY))).heat, 6, 'the record is untouched');
+  // the same build, an unknown note: reseeds, as before generations
+  assert.equal((await send(kv, { seed: { ...seed, heat: 2 }, note: 'n2', gen: 200 })).status, 200);
+  assert.equal(core.toState(JSON.parse(kv.store.get(KEY))).heat, 2);
+  // a newer build (the GM republished): reseeds
+  assert.equal((await send(kv, { seed: { ...seed, heat: 4 }, note: 'n3', gen: 300 })).status, 200);
+  const rec = JSON.parse(kv.store.get(KEY));
+  assert.equal(core.toState(rec).heat, 4);
+  assert.equal(rec.gen, 300);
+  // a patch keeps the generation
+  await send(kv, { patch: { heat: 5 } });
+  assert.equal(JSON.parse(kv.store.get(KEY)).gen, 300);
+});

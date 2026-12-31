@@ -250,7 +250,7 @@ describe('the crew sheet, The Silk Lanterns', () => {
 
   it('cohorts: two from the note, two to add', () => {
     const b = block(html, 'cohorts');
-    assert.ok(b.includes('<input class="txt" data-coh="0" data-cf="name" value="The Moths" aria-label="Cohort 1 name" placeholder="Name" style="flex:1">'));
+    assert.ok(b.includes('<input class="txt" data-coh="0" data-cf="name" value="The Moths" aria-label="Cohort 1 name" placeholder="Name" maxlength="200" style="flex:1">'));
     assert.ok(b.includes('<button type="button" class="chip on" data-k="cohkind" data-i="1" data-v="expert">Expert</button>'));
     assert.ok(b.includes('<button type="button" class="chip on" data-k="cohflag" data-i="1" data-v="weak">Weak</button>'));
     assert.strictEqual(count(b, /data-k="cohadd"/g), 2);
@@ -262,13 +262,13 @@ describe('the crew sheet, The Silk Lanterns', () => {
     assert.ok(b.includes('<div class="field"><span>Name</span><span>The Silk Lanterns</span></div>'));
     assert.ok(!b.includes('data-f="name"'));
     assert.ok(b.includes('<button type="button" class="on" data-k="reputation" data-v="Subtle" aria-pressed="true">Subtle</button>'));
-    assert.ok(b.includes('<textarea class="auto" rows="1" data-f="lair" aria-label="Lair">The loft above a shuttered lantern-maker’s shop'));
+    assert.ok(b.includes('<textarea class="auto" rows="1" data-f="lair" aria-label="Lair" maxlength="2000">The loft above a shuttered lantern-maker’s shop'));
     assert.ok(!b.includes('Deity'));
     const h = block(html, 'hunt');
     assert.ok(h.includes('<div class="bar"><span>Hunting Grounds</span></div>'));
     assert.ok(h.includes('data-k="hunting" data-v="Burglary" aria-pressed="true"'));
-    assert.ok(h.includes('aria-label="Where">the merchant houses along the Silkshore canals</textarea>'));
-    assert.ok(html.includes('<textarea data-f="notes" aria-label="Notes">Shadows out of Silkshore.'));
+    assert.ok(h.includes('aria-label="Where" maxlength="2000">the merchant houses along the Silkshore canals</textarea>'));
+    assert.ok(html.includes('<textarea data-f="notes" aria-label="Notes" maxlength="20000">Shadows out of Silkshore.'));
   });
 
   it('upgrades, contacts, lair by id, quality, training, mastery', () => {
@@ -320,7 +320,7 @@ describe('the crew types\' own parts', () => {
 
   it('Cult: deity and the features to choose two from', () => {
     const b = block(draw({ deity: 'The Forgotten God', features: ['cruel', 'serene'] }, 'cult'), 'id');
-    assert.ok(b.includes('<div class="field"><span>Deity</span><textarea class="auto" rows="1" data-f="deity" aria-label="Deity">The Forgotten God</textarea></div>'));
+    assert.ok(b.includes('<div class="field"><span>Deity</span><textarea class="auto" rows="1" data-f="deity" aria-label="Deity" maxlength="2000">The Forgotten God</textarea></div>'));
     assert.ok(b.includes('<button type="button" class="on" data-k="feature" data-v="cruel">cruel</button>'));
     assert.ok(b.includes('<button type="button" class="" data-k="feature" data-v="alluring">alluring</button>'));
     assert.ok(b.includes('<p class="hint">Choose two.</p>'));

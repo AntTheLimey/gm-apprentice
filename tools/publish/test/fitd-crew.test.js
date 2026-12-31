@@ -41,7 +41,7 @@ function makeSync(over = {}) {
   const seen = [];
   let locked = 0;
   const sync = crew.createSync({
-    fetch, key: 'crew:test:the-silk-lanterns', note: 'h1', seed: clone(SEED),
+    fetch, key: 'crew:test:the-silk-lanterns', note: 'h1', gen: 77, seed: clone(SEED),
     code: () => 'ABCD',
     getLocal: () => local,
     onState: (s, changed) => { local = s; seen.push({ s, changed }); },
@@ -191,7 +191,7 @@ test('a crew nobody has seeded: the patch is answered 409, the seed goes, then t
   await settle();
   t.fetch.puts()[0].answer(409, { error: 'noseed' });
   await settle();
-  assert.deepEqual(t.fetch.puts()[1].body, { key: 'crew:test:the-silk-lanterns', code: 'ABCD', seed: SEED, note: 'h1' });
+  assert.deepEqual(t.fetch.puts()[1].body, { key: 'crew:test:the-silk-lanterns', code: 'ABCD', seed: SEED, note: 'h1', gen: 77 });
   t.fetch.puts()[1].answer(200, { ok: true, state: clone(SEED), stamps: { heat: 400 } });
   await settle();
   assert.deepEqual(t.fetch.puts()[2].body.patch, { heat: 4 });
@@ -206,7 +206,7 @@ test('a stale record (the note was edited by hand) gets one seed PUT, and its ol
   await settle();
   assert.equal(t.local.heat, 2);
   assert.equal(t.fetch.puts().length, 1);
-  assert.deepEqual(t.fetch.puts()[0].body, { key: 'crew:test:the-silk-lanterns', code: 'ABCD', seed: SEED, note: 'h1' });
+  assert.deepEqual(t.fetch.puts()[0].body, { key: 'crew:test:the-silk-lanterns', code: 'ABCD', seed: SEED, note: 'h1', gen: 77 });
   t.fetch.puts()[0].answer(200, { ok: true, state: clone(SEED), stamps: {} });
   await settle();
   t.sync.poll();
@@ -293,4 +293,132 @@ test('a network failure keeps the patch and sends it with the next poll', async 
   assert.equal(t.local.heat, 1, 'still pending, so the server\'s 2 is not shown');
   assert.equal(t.fetch.puts().length, 2);
   assert.deepEqual(t.fetch.puts()[1].body.patch, { heat: 1 });
+});
+
+// ------------------------------------------------------------------ round 1: server state is never trusted as markup
+const { blades } = require('../lib/templates/fitd/data');
+const CrewSheet = require('../js/fitd-crew-sheet.js');
+const PcSheet = require('../js/fitd-sheet.js');
+const BAD = '<img src=x onerror=alert(1)>';
+
+test('the crew sheet draws markup from any field as text', () => {
+  const s = CrewSheet.crewState({ ...clone(SEED), name: BAD });
+  for (const f of ['tier', 'hold', 'rep', 'heat', 'wanted', 'coin', 'xp', 'mastery', 'reputation', 'lair', 'hunting', 'huntingDetail', 'deity', 'notes']) s[f] = BAD;
+  s.cohorts[0] = { name: BAD, type: BAD, kind: BAD, weak: BAD, impaired: false, broken: false, armor: false };
+  s.factions = [{ id: BAD, faction: BAD, status: BAD }];
+  s.upgrades = { [BAD]: 1 }; s.contacts = { [BAD]: 'favourite' }; s.features = [BAD];
+  s.lairUp = { vault: BAD }; s.veteran = [{ from: BAD, name: BAD }]; s.abilities = { Veteran: 1 };
+  for (const type of ['shadows', 'cult', 'smugglers']) {
+    const html = CrewSheet.renderCrew(s, blades(), { type, open: true });
+    assert.ok(!html.includes('<img'), `${type}: raw markup on the sheet`);
+  }
+});
+
+test('the scoundrel sheet draws markup from any field as text', () => {
+  const B = blades();
+  const s = PcSheet.pcState({ playbook: 'cutter', name: BAD, alias: BAD, look: BAD, heritage: BAD, heritageDetail: BAD, background: BAD, backgroundDetail: BAD,
+    vice: BAD, viceDetail: BAD, stress: BAD, trauma: [BAD], harm: { 3: [BAD], 2: [BAD, BAD], 1: [BAD, BAD] }, healing: BAD, armor: { armor: BAD },
+    abilities: {}, friends: { [BAD]: 'friend' }, dots: { hunt: BAD }, xp: { playbook: BAD, insight: BAD, prowess: BAD, resolve: BAD }, coin: BAD, stash: BAD,
+    projects: [{ id: 'p', label: BAD, size: BAD, filled: BAD }, { text: BAD }], notes: BAD, used: { [BAD]: BAD } });
+  s.traumaOpen = true;
+  const html = PcSheet.renderPc(s, B, {});
+  assert.ok(!html.includes('<img'), 'raw markup on the scoundrel sheet');
+});
+
+test('cleanState: numbers clamped to whole numbers in range, words from their lists, text as bounded text', () => {
+  const lists = { reputations: ['Subtle', 'Strange'], huntingOptions: ['burglary', 'robbery'], crewTypes: ['bravos', 'cult'] };
+  const s = crew.cleanState({
+    tier: 9, rep: '4', heat: -3, wanted: 'x', coin: 2.6, xp: null, hold: BAD, reputation: BAD, hunting: 'Burglary', lair: 5, notes: 'n'.repeat(30000),
+    upgrades: { Steady: '2', Ironhook: 99, __proto__: 1 }, claims: { '0-1': true, '9-9': true, '1-0': 'yes' }, contacts: { Rolan: 'favourite', Marlo: BAD },
+    features: [BAD, 3, BAD], cohorts: [{ name: BAD, kind: BAD, weak: 'yes' }, 'x'], veteran: [{ from: 'bravos', name: 'Dangerous' }, { from: BAD, name: 'x' }, 7],
+    factions: [{ faction: 'The Red Sashes', status: 9 }, { faction: 5 }, null],
+  }, lists);
+  assert.deepEqual([s.tier, s.rep, s.heat, s.wanted, s.coin, s.xp, s.hold, s.reputation, s.hunting, s.lair], [4, 4, 0, 0, 3, 0, 'strong', '', 'burglary', '']);
+  assert.equal(s.notes.length, 20000);
+  assert.deepEqual(s.upgrades, { Steady: 2, Ironhook: 4 });
+  assert.equal(Object.getPrototypeOf(s.upgrades), Object.prototype);
+  assert.deepEqual(s.claims, { '0-1': true });
+  assert.deepEqual(s.contacts, { Rolan: 'favourite' });
+  assert.deepEqual(s.features, [BAD]);
+  assert.deepEqual(s.cohorts, [{ name: BAD, type: '', kind: 'gang', weak: false, impaired: false, broken: false, armor: false }, null, null, null]);
+  assert.deepEqual(s.veteran, [{ from: 'bravos', name: 'Dangerous' }, null, null]);
+  assert.deepEqual(s.factions, [{ id: 'the-red-sashes', faction: 'The Red Sashes', status: 3 }]);
+  assert.deepEqual(crew.cleanState({ heat: 2 }), { heat: 2 }, 'absent fields stay absent');
+});
+
+test('a poll bringing a bad value draws the cleaned one', async () => {
+  const t = makeSync({ lists: { reputations: ['Subtle'] } });
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[0].answer(200, { state: { ...clone(SEED), hold: BAD, heat: '<b>', reputation: BAD }, stamps: {}, stale: false });
+  await settle();
+  assert.equal(t.local.hold, 'strong');
+  assert.equal(t.local.heat, 0);
+  assert.equal(t.local.reputation, '');
+});
+
+test('an older build\'s page: its seed is refused (409 older), it shows the record, and it never seeds again', async () => {
+  const t = makeSync();
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[0].answer(200, { state: { ...clone(SEED), heat: 8 }, stamps: { heat: 5 }, stale: true });
+  await settle();
+  assert.equal(t.fetch.puts().length, 1);
+  t.fetch.puts()[0].answer(409, { ok: false, error: 'older', state: { ...clone(SEED), heat: 8 }, stamps: { heat: 5 } });
+  await settle();
+  assert.equal(t.local.heat, 8);
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[1].answer(200, { state: { ...clone(SEED), heat: 9 }, stamps: { heat: 6 }, stale: true });
+  await settle();
+  assert.equal(t.local.heat, 9, 'the newer record is shown');
+  assert.equal(t.fetch.puts().length, 1, 'no second seed');
+  t.tap((s) => { s.rep = 6; });
+  await settle();
+  assert.deepEqual(t.fetch.puts()[1].body.patch, { rep: 6 }, 'its taps still go');
+});
+
+test('after a seed, writes confirmed before it are not resent over the new seed', async () => {
+  let now = 1000;
+  const t = makeSync({ now: () => now });
+  t.tap((s) => { s.upgrades.Steady = 1; });
+  await settle();
+  t.fetch.puts()[0].answer(200, { ok: true, state: { ...clone(SEED), upgrades: { Steady: 1 } }, stamps: { 'upgrades.Steady': 500 } });
+  await settle();
+  // the GM edited the note: the page is stale, so its seed goes
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[0].answer(200, { state: clone(SEED), stamps: {}, stale: true });
+  await settle();
+  t.fetch.puts()[1].answer(200, { ok: true, state: clone(SEED), stamps: { heat: 900 } });
+  await settle();
+  now = 5000;
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[1].answer(200, { state: clone(SEED), stamps: { heat: 900 }, stale: false });
+  await settle();
+  assert.equal(t.fetch.puts().length, 2, 'Steady is not sent again');
+});
+
+test('a change the server will not take (413) is dropped, said, and not resent', async () => {
+  const dropped = [];
+  const t = makeSync({ onDropped: (st) => dropped.push(st) });
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[0].answer(200, { state: clone(SEED), stamps: {}, stale: false });
+  await settle();
+  t.tap((s) => { s.notes = 'x'; });
+  await settle();
+  t.tap((s) => { s.heat = 5; });
+  t.fetch.puts()[0].answer(413, { error: 'big' });
+  await settle();
+  assert.deepEqual(dropped, [413]);
+  assert.equal(t.local.notes, 'n', 'the page shows the server again for it');
+  assert.deepEqual(t.fetch.puts()[1].body.patch, { heat: 5 }, 'the next tap still goes');
+  t.fetch.puts()[1].answer(200, { ok: true, state: { ...clone(SEED), heat: 5 }, stamps: { heat: 9 } });
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[1].answer(200, { state: { ...clone(SEED), heat: 5 }, stamps: { heat: 9 }, stale: false });
+  await settle();
+  assert.equal(t.fetch.puts().length, 2, 'the notes are never sent again');
 });

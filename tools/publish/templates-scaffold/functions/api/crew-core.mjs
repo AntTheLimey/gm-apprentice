@@ -34,6 +34,32 @@ const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
+// What a value may be, per field: a value that is not one is ignored (a page draws these, so nothing else is kept).
+const isInt = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const isStr = (v, max) => typeof v === 'string' && v.length <= max;
+export const MAX_NOTES = 20000;
+export const MAX_TEXT = 2000;
+const SCALAR_OK = {
+  tier: (v) => isInt(v, 0, 4), rep: (v) => isInt(v, 0, 12), heat: (v) => isInt(v, 0, 9), wanted: (v) => isInt(v, 0, 4),
+  coin: (v) => isInt(v, 0, 16), xp: (v) => isInt(v, 0, 8), mastery: (v) => isInt(v, 0, 4),
+  hold: (v) => v === 'weak' || v === 'strong',
+  reputation: (v) => isStr(v, 50), hunting: (v) => v === null || isStr(v, 50),
+  lair: (v) => isStr(v, MAX_TEXT), huntingDetail: (v) => isStr(v, MAX_TEXT), deity: (v) => isStr(v, MAX_TEXT), notes: (v) => isStr(v, MAX_NOTES),
+};
+// Map values (null, a deletion, is always allowed).
+const MAP_OK = {
+  abilities: (v) => isInt(v, 0, 4), upgrades: (v) => isInt(v, 0, 4), lairUp: (v) => isInt(v, 0, 4),
+  training: (v) => isInt(v, 0, 1), quality: (v) => isInt(v, 0, 1), claims: (v) => typeof v === 'boolean', contacts: (v) => isStr(v, 50),
+  features: (v) => v === true,
+};
+const shaped = (o, fields) => isObj(o) && Object.entries(o).every(([k, v]) => fields[k] && fields[k](v));
+const isBool = (v) => typeof v === 'boolean';
+const ITEM_OK = {
+  cohorts: (v) => shaped(v, { name: (x) => isStr(x, 200), type: (x) => isStr(x, 200), kind: (x) => x === 'gang' || x === 'expert', weak: isBool, impaired: isBool, broken: isBool, armor: isBool }),
+  veteran: (v) => shaped(v, { from: (x) => isStr(x, 50), name: (x) => isStr(x, 200) }),
+  factions: (v) => shaped(v, { id: (x) => isStr(x, 200), faction: (x) => isStr(x, 200), status: (x) => isInt(x, -3, 3) }),
+};
+
 export function emptyRecord() {
   const maps = {};
   for (const m of [...MAPS, ...SET_LISTS]) maps[m] = {};
@@ -65,21 +91,25 @@ export function applyPatch(record, patch, now) {
   if (!isObj(patch)) return rec;
   for (const [name, value] of Object.entries(patch)) {
     if (SCALARS.includes(name)) {
-      rec.fields[name] = { v: value === undefined ? null : value, t: now };
+      if (!SCALAR_OK[name](value)) continue;
+      rec.fields[name] = { v: value, t: now };
     } else if (MAPS.includes(name) || SET_LISTS.includes(name)) {
       if (!isObj(value)) continue;
       const map = rec.maps[name] || (rec.maps[name] = {});
       for (const [k, v] of Object.entries(value)) {
-        if (BAD_KEYS.has(k)) continue;
-        setEntry(map, k, v === undefined ? null : (SET_LISTS.includes(name) && v ? true : v), now);
+        if (BAD_KEYS.has(k) || k.length > 200) continue;
+        const val = v === undefined ? null : (SET_LISTS.includes(name) && v ? true : v);
+        if (val !== null && !MAP_OK[name](val)) continue;
+        setEntry(map, k, val, now);
       }
     } else if (LISTS.includes(name)) {
       if (!isObj(value)) continue;
       const list = rec.lists[name] || (rec.lists[name] = {});
       for (const [id, item] of Object.entries(value)) {
         const key = listItemId(name, id, item);
-        if (BAD_KEYS.has(key) || !slotOk(name, key)) continue;
+        if (BAD_KEYS.has(key) || key.length > 200 || !slotOk(name, key)) continue;
         let stored = item === undefined ? null : item;
+        if (stored !== null && !ITEM_OK[name](stored)) continue;
         if (name === 'factions' && isObj(stored) && !stored.id) stored = { id: key, ...stored };
         setEntry(list, key, stored, now);
       }
@@ -88,8 +118,9 @@ export function applyPatch(record, patch, now) {
   return rec;
 }
 
-// A whole seed (the page's own reading of the note) as a fresh record, every value stamped `now`.
-export function seedRecord(seed, now, hash, previous) {
+// A whole seed (the page's own reading of the note) as a fresh record, every value stamped `now`. `gen` is the
+// build that made the page (its time in ms): the record keeps it, so a page from an older build cannot reseed it.
+export function seedRecord(seed, now, hash, previous, gen) {
   let rec = emptyRecord();
   if (isObj(seed)) {
     const patch = {};
@@ -111,6 +142,7 @@ export function seedRecord(seed, now, hash, previous) {
     rec = applyPatch(rec, patch, now);
   }
   rec.knownHashes = previous ? [...previous.knownHashes] : [];
+  rec.gen = Number.isFinite(gen) ? gen : (previous && previous.gen) || 0;
   return addKnownHash(rec, hash);
 }
 
@@ -161,6 +193,9 @@ export function stamps(record) {
   }
   return out;
 }
+
+// True when a seed from build `gen` is older than the build that last seeded the record.
+export const isOlder = (record, gen) => !!record && (Number.isFinite(gen) ? gen : 0) < (record.gen || 0);
 
 // True when `note` (the hash of the page's own seed) is one this record has seen.
 export const isKnown = (record, note) => !!record && record.knownHashes.includes(note);

@@ -1,9 +1,10 @@
 'use strict';
 // What a crew page gives its live sheet (#1064 Task 7, js/fitd-crew.js): the island
-// `<script type="application/json" id="fitd-crew-data">{ key, note, seed, name, type, live }</script>`.
+// `<script type="application/json" id="fitd-crew-data">{ key, note, gen, seed, name, type, live }</script>`.
 // key: the crew's record in KV, `crew:<campaignId>:<crewSlug>` (the slug is the page's live key, as a PC's).
 // seed: the note's crew state, all the sheet changes at the table (crewSeed); note: its hash, which tells the
-// server a hand edit of the note from the record it holds. live: the site has the live backend (live stats on);
+// server a hand edit of the note from the record it holds; gen: the build's time, so a page from an older build
+// never reseeds a record a newer one made. live: the site has the live backend (live stats on);
 // without it the sheet is saved in the browser only.
 const crypto = require('node:crypto');
 const { liveDataScript } = require('../gurps/live-data');
@@ -29,7 +30,7 @@ const seedHash = (seed) => crypto.createHash('sha256').update(canonical(seed)).d
 function crewLiveData(model, type, meta) {
   if (!meta || !meta.campaignId || !meta.pcSlug) return null;
   const seed = crewSeed(model);
-  return { key: `crew:${meta.campaignId}:${meta.pcSlug}`, note: seedHash(seed), seed, name: model.name || '', type, live: meta.live === true };
+  return { key: `crew:${meta.campaignId}:${meta.pcSlug}`, note: seedHash(seed), gen: Number.isFinite(meta.gen) ? meta.gen : 0, seed, name: model.name || '', type, live: meta.live === true };
 }
 
 const crewIsland = (data) => liveDataScript(data, DOM_ID);

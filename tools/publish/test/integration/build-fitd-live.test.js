@@ -134,6 +134,7 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
     assert.equal(island.name, 'The Silk Lanterns');
     assert.equal(island.seed.heat, 3);
     assert.match(island.note, /^[0-9a-f]{64}$/);
+    assert.ok(Number.isInteger(island.gen) && island.gen > Date.now() - 3600e3, 'the build\'s time');
     const at = (f) => html.indexOf(`js/${f}"`);
     assert.ok(at('fitd-data.js') > 0 && at('fitd-data.js') < at('fitd-sheet.js') && at('fitd-sheet.js') < at('fitd-crew-sheet.js') && at('fitd-crew-sheet.js') < at('fitd-crew.js'));
     assert.match(fs.readFileSync(path.join(on.docs, 'js', 'fitd-data.js'), 'utf8'), /^window\.BLADES=\{/);
@@ -160,7 +161,7 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
       await open(page);
       await unlock(page, 'abcd');
       await waitPuts(1);
-      assert.deepEqual(api.puts()[0].body, { key: island.key, code: 'ABCD', seed: island.seed, note: island.note });
+      assert.deepEqual(api.puts()[0].body, { key: island.key, code: 'ABCD', seed: island.seed, note: island.note, gen: island.gen });
       assert.equal(api.puts()[0].status, 200);
 
       // Heat
@@ -226,7 +227,8 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
       await open(page);
       await unlock(page, 'WXYZ');
       await press(page, '.bs [data-k="heat"][data-i="5"]');
-      await page.waitFor('/Read-only/.test(document.querySelector(".codebar").textContent)', 5000);
+      await page.waitFor('/That code didn\'t work, or no session is open tonight\./.test(document.querySelector(".codebar").textContent)', 5000);
+      assert.ok(await page.evaluate('document.querySelector(".codebar").classList.contains("nudge")'));
       assert.ok(api.puts().every((p) => p.status === 403));
       assert.equal(await page.evaluate('localStorage.getItem("cr:code")'), null);
       assert.equal(await page.evaluate('document.querySelector(".vitals b").textContent'), '3/9');
@@ -244,6 +246,127 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
       await page.waitFor('document.querySelector(".bs .ptabs [data-v=cohorts]").classList.contains("on")', 3000);
       assert.ok((await shown()).every((t) => t === 'cohorts'));
       assert.equal(api.puts().length, 0, 'a tab is this phone\'s own view');
+    });
+  });
+
+  // Another phone's change, sent straight to the function (a phone with the code).
+  const otherPhone = (patch) => crewPut({ patch });
+  const crewPut = async (body) => {
+    const request = new Request('http://x/api/crew', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: island.key, code: CODE, ...body }) });
+    const crewFn = await import('../../templates-scaffold/functions/api/crew.js');
+    return (await crewFn.onRequestPut({ request, env: { INBOX: api.kv } })).status;
+  };
+  const gets = () => api.requests.filter((q) => q.method === 'GET').length;
+  const heatOf = (page) => page.evaluate('document.querySelector(".vitals b").textContent');
+
+  it('markup another phone saves is drawn as text; a value of the wrong kind never reaches the page', async () => {
+    await reset();
+    const XSS = '<img src=x onerror="window.__xss=1">';
+    await withPage({ width: 1300, height: 900 }, async (page) => {
+      await open(page);
+      await unlock(page, 'ABCD');
+      await waitPuts(1);
+      assert.equal(await otherPhone({ hold: XSS, heat: 6, cohorts: { 0: { name: XSS, type: 'Skulks', kind: 'gang', weak: false, impaired: false, broken: false, armor: false } } }), 200);
+      await page.waitFor('document.querySelector(".vitals b").textContent === "6/9"', 25000);
+      assert.equal(await page.evaluate('document.querySelector("[data-coh=\\"0\\"][data-cf=\\"name\\"]").value'), XSS);
+      assert.equal(await page.evaluate('document.querySelectorAll(".bs img").length'), 0);
+      assert.equal(await page.evaluate('window.__xss'), undefined);
+      assert.match(await page.evaluate('document.querySelector(".vitals").textContent'), /strong/);
+      // a record holding markup past the server's checks (as an older server could have left it): the page cleans
+      // and escapes it all the same
+      const rec = JSON.parse(api.store.get(island.key));
+      for (const f of ['hold', 'coin', 'rep', 'xp', 'wanted']) rec.fields[f] = { v: XSS, t: Date.now() };
+      rec.fields.heat = { v: 2, t: Date.now() };
+      await api.kv.put(island.key, JSON.stringify(rec));
+      await page.waitFor('document.querySelector(".vitals b").textContent === "2/9"', 25000);
+      assert.equal(await page.evaluate('document.querySelectorAll(".bs img").length'), 0);
+      assert.equal(await page.evaluate('window.__xss'), undefined);
+      assert.doesNotMatch(await page.evaluate('document.querySelector(".vitals").innerHTML'), /onerror/);
+    });
+  });
+
+  it('a redraw keeps the box being typed in: its text, caret and focus; the words are saved when it is left', async () => {
+    await reset();
+    await withPage({ width: 1300, height: 900 }, async (page) => {
+      await page.focusEvents();
+      await open(page);
+      await unlock(page, 'ABCD');
+      await waitPuts(1);
+      await press(page, 'textarea[data-f="notes"]');
+      await page.type(' MID-TYPING');
+      const caret = await page.evaluate('document.activeElement.selectionStart');
+      assert.equal(await otherPhone({ heat: 8 }), 200);
+      await page.waitFor('document.querySelector(".vitals b").textContent === "8/9"', 25000);
+      assert.equal(await page.evaluate('document.activeElement.dataset.f'), 'notes');
+      assert.ok((await page.evaluate('document.activeElement.value')).endsWith(' MID-TYPING'));
+      assert.equal(await page.evaluate('document.activeElement.selectionStart'), caret);
+      await press(page, '[data-a="head"]');
+      await page.sleep(500);
+      assert.ok(api.core.toState(JSON.parse(api.store.get(island.key))).notes.endsWith(' MID-TYPING'), 'saved on leaving the box');
+    });
+  });
+
+  it('a locked phone with the code box focused still takes another phone\'s change, and keeps the code typed so far', async () => {
+    await reset();
+    const seed = await crewPut({ seed: island.seed, note: island.note, gen: island.gen });
+    assert.equal(seed, 200);
+    await withPage({ width: 1300, height: 900 }, async (page) => {
+      await open(page);
+      await press(page, '.bs [data-k="heat"][data-i="5"]');
+      assert.equal(await page.evaluate('document.activeElement.id'), 'bs-code');
+      await page.type('AB');
+      assert.equal(await otherPhone({ heat: 1 }), 200);
+      await page.waitFor('document.querySelector(".vitals b").textContent === "1/9"', 25000);
+      assert.equal(await page.evaluate('document.activeElement.id'), 'bs-code');
+      assert.equal(await page.evaluate('document.activeElement.value'), 'AB');
+    });
+  });
+
+  it('a redraw waits while a finger is down, and the tap still counts', async () => {
+    await reset();
+    await withPage({ width: 1300, height: 900 }, async (page) => {
+      await open(page);
+      await unlock(page, 'ABCD');
+      await waitPuts(1);
+      const sel = '.bs [data-k="coin"][data-i="0"]';
+      await page.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ behavior: 'instant', block: 'center' }); window.__sheet = document.querySelector('.fitd-sheet > .bs')`);
+      const r = await page.box(sel);
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      assert.equal(await page.evaluate(`document.elementFromPoint(${x}, ${y}) === document.querySelector(${JSON.stringify(sel)})`), true, 'the press lands on the box');
+      await page.mouse('mouseMoved', x, y);
+      await page.mouse('mousePressed', x, y, { buttons: 1 });
+      assert.equal(await otherPhone({ heat: 7 }), 200);
+      const before = gets();
+      const t0 = Date.now();
+      while (gets() === before) { if (Date.now() - t0 > 25000) throw new Error('no poll'); await page.sleep(100); }
+      await page.sleep(500);
+      assert.equal(await page.evaluate('window.__sheet === document.querySelector(".fitd-sheet > .bs")'), true, 'not redrawn under the finger');
+      assert.equal(await heatOf(page), '3/9');
+      await page.mouse('mouseReleased', x, y);
+      await waitPuts(2);
+      assert.deepEqual(api.puts()[1].body.patch, { coin: tapOf(3, 0) });
+      await page.waitFor('document.querySelector(".vitals b").textContent === "7/9"', 5000);
+    });
+  });
+
+  it('two phones changing different fields within a second: both changes survive, on both phones', async () => {
+    await reset();
+    await withPage({ width: 1300, height: 900 }, async (a) => {
+      await open(a);
+      await unlock(a, 'ABCD');
+      await waitPuts(1);
+      const b = await a.newTab(api.base + PAGE);
+      await b.waitFor('!!window.BladesCrewLive && /Unlocked/.test(document.querySelector(".codebar").textContent)', 10000);
+      assert.equal(await b.evaluate('document.visibilityState'), 'visible');
+      const up = await a.evaluate('document.querySelector(".bs [data-k^=\\"up:\\"]:not(.on)").dataset.k');
+      await press(a, '.bs [data-k="heat"][data-i="5"]');
+      await press(b, `.bs [data-k="${up}"][data-i="0"]`);
+      const both = `document.querySelector(".vitals b").textContent === "${tapOf(3, 5)}/9" && document.querySelector('.bs [data-k="${up}"][data-i="0"]').classList.contains("on")`;
+      await a.waitFor(both, 30000);
+      await b.waitFor(both, 30000);
+      const state = api.core.toState(JSON.parse(api.store.get(island.key)));
+      assert.equal(state.heat, tapOf(3, 5));
+      assert.equal(state.upgrades[up.slice(3)], 1);
     });
   });
 

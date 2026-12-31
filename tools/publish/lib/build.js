@@ -264,6 +264,8 @@ function buildSite(options) {
   const onlySheets = options.only === 'sheets' && !dry;
   // What this build writes: 'all' (a full build), 'sheets' (the PC pages alone) or 'none' (in memory).
   const writes = dry ? 'none' : onlySheets ? 'sheets' : 'all';
+  // When this build ran (ms): the generation a live Blades crew sheet's seed carries.
+  const buildGen = Date.now();
   const configPath = options.configPath || './vault.config.json';
   const resolvedConfigPath = path.resolve(configPath);
   const configDir = path.dirname(resolvedConfigPath);
@@ -2284,6 +2286,8 @@ function buildSite(options) {
           buildVersion: require('crypto').createHash('sha1')
             .update(JSON.stringify({ f: page.frontmatter, s: sections })).digest('hex').slice(0, 12),
           live: publishConfig.live.stats === true,
+          // This build's time: a Blades crew page's seed carries it, so a page from an older build never reseeds.
+          gen: buildGen,
           tohit: publishConfig.tohit_calculator === 'on',
           // The tool's own rules lists on the sheet: each on unless the vault turned it off.
           gurpsReference: !publishConfig.rules_lists || publishConfig.rules_lists.gurpsReference !== false,

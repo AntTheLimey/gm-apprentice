@@ -116,8 +116,55 @@
     return { state, changed };
   }
 
+  // The server's state made safe to draw, whatever it holds: numbers as whole numbers in their ranges, words from
+  // their lists (`lists`: { reputations, huntingOptions, crewTypes }, when the page has the data), text as text of
+  // a bounded length; anything else dropped. Fields the state lacks stay absent.
+  const RANGES = { tier: [0, 4], rep: [0, 12], heat: [0, 9], wanted: [0, 4], coin: [0, 16], xp: [0, 8], mastery: [0, 4] };
+  const MAP_RANGES = { abilities: 4, upgrades: 4, lairUp: 4, training: 1, quality: 1 };
+  const BAD_KEYS = ['__proto__', 'constructor', 'prototype'];
+  const intIn = (v, lo, hi, d) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+  const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const entries = (o) => (isObj(o) ? Object.entries(o).filter(([k]) => !BAD_KEYS.includes(k)) : []);
+  function cleanState(st, lists = {}) {
+    if (!isObj(st)) return {};
+    const out = {};
+    for (const [f, [lo, hi]] of Object.entries(RANGES)) if (has(st, f)) out[f] = intIn(st[f], lo, hi, lo);
+    if (has(st, 'hold')) out.hold = st.hold === 'weak' ? 'weak' : 'strong';
+    if (has(st, 'reputation')) { const r = text(st.reputation, 50); out.reputation = !lists.reputations || lists.reputations.includes(r) ? r : ''; }
+    if (has(st, 'hunting')) {
+      const h = typeof st.hunting === 'string' ? st.hunting.toLowerCase().slice(0, 50) : null;
+      out.hunting = h && (!lists.huntingOptions || lists.huntingOptions.map((x) => String(x).toLowerCase()).includes(h)) ? h : null;
+    }
+    for (const f of ['lair', 'huntingDetail', 'deity']) if (has(st, f)) out[f] = text(st[f], 2000);
+    if (has(st, 'notes')) out.notes = text(st.notes, 20000);
+    for (const [m, hi] of Object.entries(MAP_RANGES)) if (has(st, m)) out[m] = Object.fromEntries(entries(st[m]).map(([k, v]) => [k, intIn(v, 0, hi, 0)]));
+    if (has(st, 'claims')) out.claims = Object.fromEntries(entries(st.claims).filter(([k, v]) => /^[0-2]-[0-4]$/.test(k) && v === true));
+    if (has(st, 'contacts')) out.contacts = Object.fromEntries(entries(st.contacts).filter(([, v]) => v === 'favourite'));
+    if (has(st, 'features')) out.features = [...new Set((Array.isArray(st.features) ? st.features : []).filter((f) => typeof f === 'string').map((f) => f.slice(0, 200)))];
+    if (has(st, 'cohorts')) {
+      const list = Array.isArray(st.cohorts) ? st.cohorts : [];
+      out.cohorts = [0, 1, 2, 3].map((i) => {
+        const c = list[i];
+        if (!isObj(c)) return null;
+        return { name: text(c.name, 200), type: text(c.type, 200), kind: c.kind === 'expert' ? 'expert' : 'gang',
+          weak: c.weak === true, impaired: c.impaired === true, broken: c.broken === true, armor: c.armor === true };
+      });
+    }
+    if (has(st, 'veteran')) {
+      out.veteran = (Array.isArray(st.veteran) ? st.veteran : []).slice(0, 3).map((v) => (isObj(v) && typeof v.from === 'string' && typeof v.name === 'string'
+        && (!lists.crewTypes || lists.crewTypes.includes(v.from)) ? { from: v.from, name: v.name.slice(0, 200) } : null));
+    }
+    if (has(st, 'factions')) {
+      out.factions = (Array.isArray(st.factions) ? st.factions : []).filter((f) => isObj(f) && typeof f.faction === 'string')
+        .map((f) => ({ id: typeof f.id === 'string' ? f.id.slice(0, 200) : slug(f.faction), faction: f.faction.slice(0, 200), status: intIn(f.status, -3, 3, 0) }));
+    }
+    return out;
+  }
+
   // The sync with /api/crew. o: fetch, key, note, seed, code() (tonight's code or null), getLocal(),
-  // onState(state, changed), onLocked(); for tests: now, doc, setInterval, clearInterval.
+  // onState(state, changed), onLocked(), onDropped(status) (a change the server would not take, never resent),
+  // gen (the build's time, sent with the seed), lists (cleanState's); for tests: now, doc, setInterval, clearInterval.
   function createSync(o) {
     const now = o.now || Date.now;
     const si = o.setInterval || ((f, ms) => setInterval(f, ms));
@@ -126,6 +173,8 @@
     let inflight = null; // the patch out now
     let acked = {};     // path -> { t, v, at }: writes the server confirmed, watched for a loss
     let needSeed = false, seeding = false, triedSeed = false;
+    // A newer build has seeded the crew: this page (from an older build) never seeds it, and shows the record.
+    let older = false;
     let lastServer = null, timer = null;
 
     const pendingSet = () => new Set([...patchPaths(pending), ...(inflight ? patchPaths(inflight) : [])]);
@@ -147,7 +196,8 @@
     }
 
     // The server's state (with its stamps, or null when the answer has none) taken into the page.
-    function receive(state, stamps) {
+    function receive(raw, stamps) {
+      const state = cleanState(raw, o.lists);
       lastServer = state;
       const lost = stamps ? lostWrites(state, stamps) : null;
       if (lost) pending = mergePatch(lost, pending);
@@ -164,11 +214,16 @@
 
     function sendSeed(code) {
       seeding = true;
-      put({ key: o.key, code, seed: o.seed, note: o.note }).then(({ status, j }) => {
+      put({ key: o.key, code, seed: o.seed, note: o.note, gen: o.gen || 0 }).then(({ status, j }) => {
         seeding = false;
-        if (status === 200 && j.ok) { needSeed = false; receive(j.state, j.stamps || null); flush(); }
-        else if (status === 409) { needSeed = false; if (j.state) receive(j.state, null); flush(); } // already known
-        else if (status === 403) refused();
+        // the seed replaced the record: writes confirmed before it are not watched for a loss
+        if (status === 200 && j.ok) { needSeed = false; acked = {}; receive(j.state, j.stamps || null); flush(); }
+        else if (status === 409) { // the note is known already, or (older) a newer build seeded the crew
+          needSeed = false; if (j.error === 'older') older = true;
+          if (j.state) receive(j.state, null);
+          flush();
+        } else if (status === 403) refused();
+        else if (status >= 400 && status < 500) { needSeed = false; older = true; if (o.onDropped) o.onDropped(status); }
       }, () => { seeding = false; });
     }
 
@@ -191,7 +246,11 @@
         } else if (status === 409 && j.error === 'noseed' && !triedSeed) {
           back(); triedSeed = true; needSeed = true; flush();
         } else if (status === 403) refused();
-        else back(); // sent again after the next poll
+        else if (status >= 400 && status < 500) { // too big or malformed: sending it again would fail again
+          inflight = null; if (o.onDropped) o.onDropped(status);
+          o.onState(mergeState(o.getLocal(), lastServer || o.seed, pendingSet()).state, {});
+          flush();
+        } else back(); // sent again after the next poll
       }, back);
     }
 
@@ -207,7 +266,7 @@
         .then((j) => {
           // No record yet, or one older than this page's note (a hand edit): the page's seed goes first,
           // and the record's older state is not shown.
-          if (!j || !j.state || j.stale) needSeed = true;
+          if (!j || !j.state || (j.stale && !older)) needSeed = true;
           else receive(j.state, j.stamps || {});
           flush();
         })
@@ -229,7 +288,7 @@
     return { change, poll, flush, start, unlocked: flush, pendingPaths: pendingSet };
   }
 
-  const api = { flatten, diffPatch, patchPaths, mergePatch, mergeState, applyPath, createSync, POLL_MS, KEEP_MS };
+  const api = { flatten, diffPatch, patchPaths, mergePatch, mergeState, applyPath, cleanState, createSync, POLL_MS, KEEP_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BladesCrewLive = api;
 
@@ -275,47 +334,63 @@
     const VET = S.VET, TIERS = R.TIERS, live = data.live === true;
     const localKey = 'fitd-crew:' + data.key, viewKey = 'fitd-crew-view:' + data.key;
 
+    const lists = { reputations: B.common.reputations, huntingOptions: T.huntingOptions, crewTypes: Object.keys(B.crews) };
     const fromSeed = () => ({ ...clone(data.seed), name: data.name });
     const kept = !live && store.get(localKey, null);
-    let s = R.crewState(kept && kept.note === data.note && kept.state ? { ...kept.state, name: data.name } : fromSeed());
+    let s = R.crewState(kept && kept.note === data.note && isObj(kept.state) ? { ...kept.state, ...cleanState(kept.state, lists), name: data.name } : fromSeed());
     s.tab = store.get(viewKey, null) || s.tab;
-    let changed = {}, deferred = false;
+    // refused: the server turned the code down; the locked bar says so until the next unlock
+    let changed = {}, deferred = false, refused = false;
 
     const codeNow = () => { const c = store.get(CODE_KEY, null); return c && c.code && typeof c.at === 'number' && Date.now() - c.at < CODE_TTL ? c.code : null; };
     const codeOk = () => !live || !!codeNow();
     const { claimMap } = R;
 
-    const typing = () => { const a = document.activeElement; return !!a && host.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName); };
+    // The text box a redraw must give back: the code box, a field, or a cohort's name or type.
+    const textBox = (a) => (!a || !host.contains(a) || !/^(INPUT|TEXTAREA)$/.test(a.tagName) ? null
+      : a.id === 'bs-code' ? '#bs-code' : a.dataset.f ? `[data-f="${a.dataset.f}"]`
+        : a.dataset.coh ? `[data-coh="${a.dataset.coh}"][data-cf="${a.dataset.cf}"]` : null);
+    // Every redraw keeps the box being typed in as it was: its text (not yet saved), caret and scroll, and focus.
     function draw() {
-      const html = R.renderCrew(s, B, { type, open: codeOk(), preview: !live, changed });
+      const a = document.activeElement, box = textBox(a);
+      const keep = box && { value: a.value, start: a.selectionStart, end: a.selectionEnd, dir: a.selectionDirection, top: a.scrollTop };
+      const html = R.renderCrew(s, B, { type, open: codeOk(), preview: !live, changed, refused });
       const old = host.querySelector(':scope > .bs');
       const tmp = document.createElement('div'); tmp.innerHTML = html;
       old.replaceWith(tmp.firstElementChild);
       host.querySelectorAll('textarea.auto').forEach(grow);
+      const n = keep && host.querySelector(':scope > .bs ' + box);
+      if (n) {
+        n.value = keep.value;
+        if (n.matches('textarea.auto')) grow(n);
+        n.focus({ preventScroll: true });
+        try { n.setSelectionRange(keep.start, keep.end, keep.dir || 'none'); } catch (e) { /* a box with no caret */ }
+        n.scrollTop = keep.top;
+      }
       changed = {}; deferred = false;
     }
-    // A redraw from the server waits while a box on the sheet is being typed in, and while a finger or button is
-    // down on it (a redraw between press and release would swap the button out and lose the tap); it comes after.
+    // A redraw from the server waits only while a finger or button is down on the sheet (a redraw between press
+    // and release would swap the button out and lose the tap); it comes on release.
     let pressing = false;
-    const later = () => { if (deferred && !typing() && !pressing) draw(); };
+    const later = () => { if (deferred && !pressing) draw(); };
     function drawSoon(ch) {
       Object.assign(changed, ch || {});
-      if (typing() || pressing) { deferred = true; return; }
+      if (pressing) { deferred = true; return; }
       draw();
     }
     host.addEventListener('pointerdown', () => { pressing = true; });
     document.addEventListener('pointerup', () => { pressing = false; setTimeout(later, 0); });
     document.addEventListener('pointercancel', () => { pressing = false; setTimeout(later, 0); });
-    host.addEventListener('focusout', () => { setTimeout(later, 0); });
 
     const sync = live ? createSync({
-      fetch: window.fetch.bind(window), key: data.key, note: data.note, seed: data.seed,
+      fetch: window.fetch.bind(window), key: data.key, note: data.note, seed: data.seed, gen: data.gen, lists,
       code: codeNow,
       getLocal: () => s,
       // nothing new (a poll that found the crew as this phone has it): no redraw
       onState: (next, ch) => { const same = JSON.stringify(next) === JSON.stringify(s); s = next; if (!same) drawSoon(ch); },
+      onDropped: () => toast('That change was too big to save'),
       onLocked: () => {
-        store.del(CODE_KEY); draw();
+        store.del(CODE_KEY); refused = true; draw();
         const bar = host.querySelector('.codebar'); if (bar) { bar.classList.remove('nudge'); void bar.offsetWidth; bar.classList.add('nudge'); }
       },
       doc: document,
@@ -333,7 +408,7 @@
       const b = e.target.closest('[data-k],[data-act]');
       if (!b || !b.closest('.bs')) return;
       const k = b.dataset.k, i = Number(b.dataset.i), v = b.dataset.v, act = b.dataset.act;
-      if (act === 'unlock') { const c = (host.querySelector('#bs-code').value || '').trim(); if (c) { store.set(CODE_KEY, { code: c.toUpperCase(), at: Date.now() }); draw(); if (sync) sync.unlocked(); } return; }
+      if (act === 'unlock') { const c = (host.querySelector('#bs-code').value || '').trim(); if (c) { store.set(CODE_KEY, { code: c.toUpperCase(), at: Date.now() }); refused = false; draw(); if (sync) sync.unlocked(); } return; }
       if (act === 'lock') { store.del(CODE_KEY); draw(); return; }
       if (act === 'ctab') { s.tab = v; store.set(viewKey, v); draw(); const t = host.querySelector('.ptabs'), vit = host.querySelector('.vitals'); if (t && getComputedStyle(t).display !== 'none') { const off = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--vt')) || 0; scrollTo({ top: t.getBoundingClientRect().top + scrollY - off - vit.offsetHeight - 6 }); } return; }
       if (k === 'claim') { s.sel = s.sel === v ? null : v; draw(); return; }
@@ -385,16 +460,18 @@
       else return;
       paths = commit(before);
     });
-    host.addEventListener('change', (e) => {
-      const t = e.target;
-      if (!t.closest || !t.closest('.bs') || t.id === 'bs-code') return;
+    // A text box's words are saved when it changes, and again when it is left: a redraw gives back a box being typed
+    // in as a new element, which may then fire no change of its own. Saving the same words twice sends nothing.
+    function saveBox(t) {
+      if (!t || !t.closest || !t.closest('.bs') || t.id === 'bs-code' || !textBox(t)) return;
       if (!codeOk()) return;
       const before = clone(s);
       if (t.dataset.f) s[t.dataset.f] = t.value;
       if (t.dataset.coh && s.cohorts[Number(t.dataset.coh)]) s.cohorts[Number(t.dataset.coh)][t.dataset.cf] = t.value;
       commit(before, false);
-      later();
-    });
+    }
+    host.addEventListener('change', (e) => saveBox(e.target));
+    host.addEventListener('focusout', (e) => saveBox(e.target));
     document.addEventListener('input', (e) => { if (e.target.matches && e.target.matches('textarea.auto')) grow(e.target); });
     keyActivate(host);
 

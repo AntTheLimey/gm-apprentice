@@ -1,7 +1,8 @@
 // Cloudflare Pages Function: /api/crew
 //   GET  ?key=crew:<campaign>:<crew>&note=<hash>   → { state, stamps, stale } | {}
 //   PUT  { key, code, patch }                       → { ok, state, stamps }   (field-by-field, server-stamped)
-//   PUT  { key, code, seed, note }                  → { ok, state }   (only with no record or an unknown note)
+//   PUT  { key, code, seed, note, gen }             → { ok, state, stamps }   (only with no record, or an unknown note
+//                                                     from a build no older than the record's: else 409 with the state)
 // KV namespace bound as env.INBOX. Logic lives in crew-core.mjs; the session code is inbox-core's.
 import * as core from './crew-core.mjs';
 import { codeMatches } from './inbox-core.mjs';
@@ -40,8 +41,12 @@ export async function onRequestPut(context) {
   const record = await core.readRecord(kv, body.key);
   let next;
   if (hasSeed) {
-    if (record && core.isKnown(record, body.note)) return json({ ok: false, state: core.toState(record) }, 409);
-    next = core.seedRecord(body.seed, now, body.note, record);
+    const answer = (error) => json({ ok: false, error, state: core.toState(record), stamps: core.stamps(record) }, 409);
+    if (record && core.isKnown(record, body.note)) return answer('known');
+    // A page from an older build than the one that last seeded the crew (left open across a GM's republish)
+    // never replaces the newer record.
+    if (core.isOlder(record, body.gen)) return answer('older');
+    next = core.seedRecord(body.seed, now, body.note, record, body.gen);
   } else {
     // A patch to a crew nobody has seeded has no sheet to change.
     if (!record) return json({ error: 'noseed' }, 409);
