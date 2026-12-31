@@ -97,11 +97,39 @@ def test_absent_sources_are_skipped(tmp_path):
     ("claim name", lambda d: d["crews"]["cult"]["claims"][0][1].update(name="Other"), "Other"),
     ("claim benefit", lambda d: d["crews"]["cult"]["claims"][2][4].update(benefit="different"), "Claim 24"),
     ("mastery boxes", lambda d: d["common"]["mastery"].update(boxes=3), "Mastery"),
+    ("lair list emptied", lambda d: d["crews"]["cult"].update(lair=[]), "vault"),
+    ("playbook removed", lambda d: d["playbooks"].clear(), "cutter"),
+    ("crew type removed", lambda d: d["crews"].clear(), "cult"),
 ])
 def test_doctored_copy_fails(tmp_path, name, fn, needle):
     r = run(tmp_path, data=doctored(fn))
     assert r.returncode == 1, r.stdout
     assert "MISMATCH" in r.stdout and needle in r.stdout
+
+
+def test_a_missing_mastery_entry_in_the_source_fails(tmp_path):
+    rows = foundry_rows()
+    rows["crew_upgrades.db"] = [r for r in rows["crew_upgrades.db"] if r["name"] != "Mastery"]
+    r = run(tmp_path, rows=rows)
+    assert r.returncode == 1 and "Mastery" in r.stdout, r.stdout
+
+
+def test_a_known_source_typo_passes_only_beside_its_correction(tmp_path):
+    claims = copy.deepcopy(CLAIMS)
+    d = doctored(lambda d: d["crews"].update(hawkers=dict(d["crews"]["cult"], name="Hawkers", claims=claims)))
+    claims[0][1] = {"name": "Lookouts", "benefit": "+1d to Survey or Hunt on your turf"}
+    rows = foundry_rows()
+    hawkers_turfs = copy.deepcopy(rows["crew_types.db"][0]["system"]["turfs"])
+    hawkers_turfs["2"] = {"name": "Lookouts", "description": "+1d to Survey or Hunt on your turn"}
+    rows["crew_types.db"].append({"name": "Hawkers", "system": {"turfs": hawkers_turfs}})
+    rows["crew_abilities.db"].append({"name": "(H) Chanting", "system": {"class": "", "description": "Your chants carry further.", "price": 2}})
+    rows["crew_upgrades.db"] += [{"name": "(H) Cult Rigging", "system": {"class": "", "description": "x", "price": 1}},
+                                 {"name": "(H) Ordained", "system": {"class": "", "description": "x", "price": 3}}]
+    r = run(tmp_path, data=d, rows=rows)
+    assert r.returncode == 0, r.stdout
+    claims[0][1]["benefit"] = "This benefit is completely wrong."
+    r = run(tmp_path, data=d, rows=rows)
+    assert r.returncode == 1 and "Lookouts" in r.stdout, r.stdout
 
 
 def test_book_text_mismatch_fails(tmp_path):

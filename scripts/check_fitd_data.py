@@ -38,14 +38,18 @@ LAIR_ALIAS = {
     "carriage": "carriage house", "boat": "boat house",
     "secure": "secure lair", "hidden": "hidden lair",
 }
-# Typos in the Foundry packs (ours follows the book, or plain sense). Tolerated
-# only while the pack still carries exactly this wrong text, as (crew, claim).
+# Typos in the Foundry packs (ours follows the book, or plain sense), as
+# (crew, claim): (the pack's wrong text, ours). Tolerated only while the pack
+# still carries exactly that wrong text and ours is exactly the correction.
 FOUNDRY_TYPOS = {
-    ("assassins", "Fixer"): "+2 coins for lower class targets",
-    ("hawkers", "Lookouts"): "+1d to Survey or Hunt on your turn",
-    ("hawkers", "Cover Identities"): "+!d engagement for deception and transport plans",
-    ("smugglers", "Ancient Gate"): "Safe passage in Deathlands",
+    ("assassins", "Fixer"): ("+2 coins for lower class targets", "+2 coin for lower-class targets"),
+    ("hawkers", "Lookouts"): ("+1d to Survey or Hunt on your turn", "+1d to Survey or Hunt on your turf"),
+    ("hawkers", "Cover Identities"): ("+!d engagement for deception and transport plans",
+                                      "+1d engagement for deception and transport plans"),
+    ("smugglers", "Ancient Gate"): ("Safe passage in Deathlands", "Safe passage in the Deathlands"),
 }
+# Foundry playbooks the data does not carry yet (#1114).
+UNSUPPORTED_PLAYBOOKS = {"ghost", "hull", "vampire"}
 BOOK_COVERAGE_MIN = 0.45  # the book text is two-column and loses some runs
 BOOK_MIN_WORDS = 10       # shorter texts (Veteran, claim notes) are not checkable
 
@@ -132,6 +136,14 @@ def check_foundry(data: dict[str, Any], packs: Path, out: list[str]) -> None:
     upgrades = load_db(packs / "crew_upgrades.db")
     crew_types = load_db(packs / "crew_types.db")
 
+    # Every playbook and crew type the source has is in ours (a deleted one would skip every check below).
+    for pid in sorted({squash(r.get("system", {}).get("class", "")) for r in abilities} - UNSUPPORTED_PLAYBOOKS - {""}):
+        if pid not in data["playbooks"]:
+            out.append(f"foundry playbooks: source has '{pid}', ours does not")
+    for cid in sorted(squash(r["name"]) for r in crew_types):
+        if cid not in data["crews"]:
+            out.append(f"foundry crew types: source has '{cid}', ours does not")
+
     for pid, pb in data["playbooks"].items():
         theirs = foundry_entries(abilities, pid, by_prefix=False)
         compare_entries(f"foundry playbook {pid}", pb["abilities"], theirs, out)
@@ -154,6 +166,14 @@ def check_foundry(data: dict[str, Any], packs: Path, out: list[str]) -> None:
         groups: dict[str, list[dict[str, Any]]] = {}
         for entry in crew["lair"]:
             groups.setdefault(name_key(entry["name"]), []).append(entry)
+        # ... and every lair upgrade the source has is ours (Smugglers have their vehicles for Carriage and Boat).
+        short = {v: k for k, v in LAIR_ALIAS.items()}
+        need = {short.get(b, b) for b in (re.sub(r"\s*\d+$", "", name_key(r["name"])) for r in lair_rows)}
+        if any(prefix_of(r["name"]) and CREW_PREFIX.get(prefix_of(r["name"]) or "") == cid
+               and re.match(r"^vehicle \d$", name_key(r["name"])) for r in upgrades):
+            need = (need - {"carriage", "boat"}) | {"vehicle"}
+        for key in sorted(need - set(groups)):
+            out.append(f"foundry crew {cid} lair: source has '{key}', ours does not")
         for key, entries in groups.items():
             long_key = LAIR_ALIAS.get(key, key)
             rows = [r for r in lair_rows if re.sub(r"\s*\d+$", "", name_key(r["name"])) == name_key(long_key)]
@@ -184,11 +204,13 @@ def check_foundry(data: dict[str, Any], packs: Path, out: list[str]) -> None:
             if squash(tname) != squash(cl["name"]):
                 out.append(f"foundry crew {cid} claim {i + 1}: '{cl['name']}' vs source '{tname}'")
             elif text_key(t.get("description", "")) != text_key(cl["benefit"]) and \
-                    t.get("description") != FOUNDRY_TYPOS.get((cid, cl["name"])):
+                    (t.get("description"), cl["benefit"]) != FOUNDRY_TYPOS.get((cid, cl["name"])):
                 out.append(f"foundry crew {cid} claim '{cl['name']}': benefit differs from the source")
 
     mastery = next((r for r in upgrades if r["name"] == "Mastery"), None)
-    if mastery is not None and int(mastery["system"]["price"]) != data["common"]["mastery"]["boxes"]:
+    if mastery is None:
+        out.append("foundry Mastery: the source has no Mastery entry")
+    elif int(mastery["system"]["price"]) != data["common"]["mastery"]["boxes"]:
         out.append("foundry Mastery: box count differs from the source")
 
 
