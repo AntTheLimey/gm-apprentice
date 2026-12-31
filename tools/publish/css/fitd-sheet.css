@@ -283,6 +283,9 @@
 .bs.playing .ab.vet.empty, .bs.playing .vetpick { display: none; }
 
 /* ===================== Crew sheet (proto.css, in its order) ===================== */
+/* Contacts sits under Crew upgrades on desktop with no gap, as the prototype drew it (its markup nested it there,
+   which hid it on phones); here it is its own block so the Contacts tab shows it */
+@media (min-width: 761px) { .bs .pcol > [data-a="contup"] { margin-bottom: 0; } .bs .pcol > [data-a="contacts"] { margin-bottom: 26px; } }
 .bs .bx.turf { background: repeating-linear-gradient(45deg, var(--dot) 0 3px, transparent 3px 6px); cursor: default; }
 .bs .locked :is(.bx, .dot, .tick, .circ, .seg, .opts button, .tri, .chip) { cursor: not-allowed; }
 .bs .claims { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; position: relative; }

@@ -266,6 +266,21 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
     });
   });
 
+  it('a phone (390 px): the Contacts tab shows the contacts list, and a contact can be marked from it', async () => {
+    await reset();
+    await withPage({ width: 390, height: 844 }, async (page) => {
+      await open(page);
+      await press(page, '.bs .ptabs [data-v="contacts"]');
+      await page.waitFor('document.querySelector(".bs .ptabs [data-v=contacts]").classList.contains("on")', 3000);
+      const box = await page.evaluate('(() => { const b = document.querySelector(".bs [data-a=contacts]"); const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, n: b.querySelectorAll("[data-k=contact]").length }; })()');
+      assert.ok(box.w > 0 && box.h > 0 && box.n > 0, `the contacts list is on screen: ${JSON.stringify(box)}`);
+      await unlock(page, 'abcd');
+      await press(page, '.bs [data-k="contact"]');
+      await waitPuts(2);
+      assert.ok(api.puts().some((p) => p.body.patch && p.body.patch.contacts), JSON.stringify(api.puts().map((p) => p.body)));
+    });
+  });
+
   // Another phone's change, sent straight to the function (a phone with the code).
   const otherPhone = (patch) => crewPut({ patch });
   const crewPut = async (body) => {

@@ -138,9 +138,9 @@
         </div><div class="pcol">
           <div data-tab="upgrades" data-a="contup" class="${ctab === 'upgrades' ? 'cur ' : ''}blk" style="--o:8">
             <div><div class="bar"><span>Crew upgrades</span></div>${T.upgrades.map(u => `<div class="it"><span class="bxs${u.boxes > 1 ? ' link' : ''}">${boxes(u.boxes, s.upgrades[u.name] || 0, 'up:' + u.name, { name: u.name, cls: 'bx sm' })}</span><span>${esc(u.name)}${u.note ? ` <span class="mut small">(${esc(u.note)})</span>` : ''}</span></div>`).join('')}</div>
+          </div>
           <div data-tab="contacts" data-a="contacts" class="${ctab === 'contacts' ? 'cur ' : ''}blk" style="--o:8">
             <div><div class="bar"><span>Contacts</span></div>${T.contacts.map(c => `<div class="fr${s.contacts[c] ? ' mark' : ''}"><button type="button" class="tri up${s.contacts[c] ? ' on' : ''}" data-k="contact" data-v="${esc(c)}" aria-pressed="${!!s.contacts[c]}" aria-label="${esc(c)}: favourite">▶</button><span>${esc(c)}</span></div>`).join('')}</div>
-            </div>
           </div>
         </div><div class="pcol">
           <div data-tab="upgrades" data-a="lairq" class="${ctab === 'upgrades' ? 'cur ' : ''}blk grid2" style="--o:11">
