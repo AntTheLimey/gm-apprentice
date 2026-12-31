@@ -609,6 +609,29 @@ describe('the Blades scoundrel sheet, live in a browser', { skip: browserSkip() 
     });
   });
 
+  it('stress tapped before unlocking the crew sheet is still there after unlocking: the session code takes the device\'s state', async () => {
+    await reset();
+    await withPage({ width: 1300, height: 900 }, async (page) => {
+      await openPc(page, 'marta-greaves');
+      await press(page, '.bs [data-k="stress"][data-i="4"]');
+      await page.waitFor('document.querySelector(".v-stress b").textContent === "5/9"', 3000);
+      await waitBlob((b) => b.stress === 5, 'stress of 5');
+      await page.goto(api.base + PAGE);
+      await page.waitFor('!!window.BladesCrewLive && !!document.querySelector(".fitd-sheet > .bs")', 10000);
+      await press(page, '#bs-code');
+      await page.type('abcd');
+      await press(page, '[data-act="unlock"]');
+      await page.waitFor('/Unlocked on this phone/.test(document.querySelector(".codebar").textContent)', 5000);
+      await openPc(page, 'marta-greaves');
+      await page.sleep(800);
+      assert.equal(await page.evaluate('document.querySelector(".v-stress b").textContent'), '5/9');
+      // and KV holds it under the code's key
+      const codeKey = api.loadoutPuts().map((q) => q.body.key).find((k) => k.endsWith(':ABCD'));
+      assert.equal(codeKey, 'loadout:silkshore-debts:marta-greaves:ABCD');
+      assert.equal(JSON.parse(api.store.get(codeKey)).stress, 5);
+    });
+  });
+
   it('with no live backend the sheet saves in this browser: kept across a reload, nothing sent', async () => {
     const local = await servePc(off.docs);
     try {

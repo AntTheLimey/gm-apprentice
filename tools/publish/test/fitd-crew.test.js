@@ -498,3 +498,12 @@ test('a seed whose notes the server dropped (too long) says so once', async () =
   await settle();
   assert.deepEqual(refused, [['notes']]);
 });
+
+test('in a page without js/fitd-client.js the crew client stops quietly, leaving the static sheet', () => {
+  const vm = require('node:vm');
+  const src = require('node:fs').readFileSync(require.resolve('../js/fitd-crew.js'), 'utf8');
+  const win = { document: { readyState: 'complete', getElementById: () => { throw new Error('mounted'); }, querySelector: () => null } };
+  win.window = win;
+  assert.doesNotThrow(() => vm.runInNewContext(src, win));
+  assert.equal(win.BladesCrewLive, undefined);
+});

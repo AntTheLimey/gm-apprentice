@@ -264,6 +264,18 @@ describe('a Blades PC page', () => {
     assert.ok(other.includes('<span class="label">Age</span>'));
   });
 
+  it('loads the live sheet\'s scripts with a sheet, live stats on or off; none of them without a sheet', () => {
+    const at = (html, f) => html.split(`js/${f}"`).length - 1;
+    for (const stats of [true, false]) {
+      const withSheet = pcTemplate(page, { html: '' }, n.sections, () => '', { siteTitle: 'S', footer: '' }, {}, undefined,
+        { publishConfig: { system: 'fitd', live: { stats } }, systemSheetHtml: renderFitDSheet(fm, n.sections) });
+      for (const f of ['live-state.js', 'fitd-live.js']) assert.strictEqual(at(withSheet, f), 1, `${f} with a sheet, stats ${stats}`);
+      const none = pcTemplate(page, { html: '' }, n.sections, () => '', { siteTitle: 'S', footer: '' }, {}, undefined,
+        { publishConfig: { system: 'fitd', live: { stats } }, systemSheetHtml: null });
+      for (const f of ['live-state.js', 'fitd-live.js', 'fitd-sheet.js']) assert.strictEqual(at(none, f), 0, `${f} without a sheet, stats ${stats}`);
+    }
+  });
+
   it('fitdPage reads the alias, and a crew\'s crew type', () => {
     assert.deepStrictEqual(fitdPage(n.fm, n.sections), { alias: 'Hob' });
     const crew = note('Crew/The Silk Lanterns');

@@ -104,3 +104,37 @@ test('fetch: false keeps the state in this browser only: save writes localStorag
     assert.equal(got, null);
   } finally { globalThis.fetch = real; }
 });
+
+test('a code set mid-session: the same PC\'s device-key state is adopted under the code key, saved to KV, and kept where it was', async () => {
+  const s = fakeStorage({
+    'loadout:device': 'dX',
+    'cr:code': JSON.stringify({ code: 'ABCD' }),
+    'loadout:c:p:dX': JSON.stringify({ hp: 3 }),
+    'loadout:c:other:dX': JSON.stringify({ hp: 9 }),
+  });
+  const f = deferredFetch();
+  const store = ls.createStore({ campaignId: 'c', pcSlug: 'p', storage: s, fetch: f });
+  assert.equal(store.key, 'loadout:c:p:ABCD');
+  assert.deepEqual(store.readCache(), { hp: 3 });
+  assert.deepEqual(JSON.parse(s.getItem('loadout:c:p:ABCD')), { hp: 3 });
+  assert.equal(s.getItem('loadout:c:p:dX'), JSON.stringify({ hp: 3 }), 'the device copy stays');
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual(JSON.parse(f.calls[0].opts.body), { key: 'loadout:c:p:ABCD', state: { hp: 3 } });
+  // a late KV read does not undo the adopted state
+  let got = null;
+  store.hydrate((st) => { got = st; });
+  assert.equal(got, null);
+});
+
+test('no adoption when the code key already has state, or the device key has none, or there is no code', () => {
+  const f = deferredFetch();
+  const has = fakeStorage({ 'loadout:device': 'dX', 'cr:code': JSON.stringify({ code: 'ABCD' }), 'loadout:c:p:dX': '{"hp":3}', 'loadout:c:p:ABCD': '{"hp":5}' });
+  assert.deepEqual(ls.createStore({ campaignId: 'c', pcSlug: 'p', storage: has, fetch: f }).readCache(), { hp: 5 });
+  const none = fakeStorage({ 'loadout:device': 'dX', 'cr:code': JSON.stringify({ code: 'ABCD' }) });
+  assert.equal(ls.createStore({ campaignId: 'c', pcSlug: 'p', storage: none, fetch: f }).readCache(), null);
+  const bad = fakeStorage({ 'loadout:device': 'dX', 'cr:code': JSON.stringify({ code: 'ABCD' }), 'loadout:c:p:dX': '[1]' });
+  assert.equal(ls.createStore({ campaignId: 'c', pcSlug: 'p', storage: bad, fetch: f }).readCache(), null);
+  const noCode = fakeStorage({ 'loadout:device': 'dX', 'loadout:c:p:dX': '{"hp":3}' });
+  assert.deepEqual(ls.createStore({ campaignId: 'c', pcSlug: 'p', storage: noCode, fetch: f }).readCache(), { hp: 3 });
+  assert.equal(f.calls.length, 0);
+});

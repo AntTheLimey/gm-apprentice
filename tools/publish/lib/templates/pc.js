@@ -734,7 +734,8 @@ ${tabScript(pageTabs(systemSpellsHtml, sheetsOff, !!bladesPage))}`;
     scripts: [
       ...clientScripts(page.outputPath),
       ...(showInbox ? [rootPath(page.outputPath) + 'js/change-request.js'] : []),
-      ...(liveOn && !scoundrelPage ? liveScriptHrefs(rootPath(page.outputPath), publishConfig.system) : []),
+      // A Blades page's live scripts are its sheet's own (crew or scoundrel, below): a Blades page with no sheet has none.
+      ...(liveOn && getSheetFamily(publishConfig.system) !== 'fitd' ? liveScriptHrefs(rootPath(page.outputPath), publishConfig.system) : []),
       ...(crewPage ? crewScriptHrefs(rootPath(page.outputPath)) : []),
       ...(scoundrelPage ? pcScriptHrefs(rootPath(page.outputPath)) : []),
       ...(tohitOn ? [rootPath(page.outputPath) + 'js/gurps-tohit.js'] : []),

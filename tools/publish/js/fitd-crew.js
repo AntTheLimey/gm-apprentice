@@ -19,6 +19,8 @@
   'use strict';
 
   const Cl = typeof module !== 'undefined' && module.exports ? require('./fitd-client.js') : root.BladesClient;
+  // Without the shared client (js/fitd-client.js not loaded) the static sheet stays as the build drew it.
+  if (!Cl) return;
   const { clone, isObj, BAD_KEYS, intIn, text, has, entries } = Cl;
 
   // The record's field shapes (templates-scaffold/functions/api/crew-core.mjs).
@@ -314,7 +316,7 @@
     const island = document.getElementById('fitd-crew-data');
     const B = window.BLADES, R = window.BladesCrewSheet, S = window.BladesSheet;
     const first = document.querySelector('.fitd-sheet > .bs');
-    if (!island || !B || !R || !S || !Cl || !first) return;
+    if (!island || !B || !R || !S || !first) return;
     let data;
     try { data = JSON.parse(island.textContent); } catch (e) { return; }
     const type = data.type, T = B.crews[type];

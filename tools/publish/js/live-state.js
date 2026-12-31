@@ -82,6 +82,19 @@
       } catch (e) {}
     }
 
+    // A session code set mid-session (the crew sheet's unlock, a change request) moves this player to the code's
+    // key. Taps made before it live under the device's key: the same PC's state there is taken over when the code's
+    // key has none, written under the new key and sent to KV. The device's copy stays where it was.
+    (function adopt() {
+      var device = null;
+      try { device = storage.getItem('loadout:device'); } catch (e) {}
+      if (!device || device === player || readCache()) return;
+      var old = null;
+      try { old = JSON.parse(storage.getItem(kvKey(opts.campaignId, opts.pcSlug, device)) || 'null'); } catch (e) {}
+      if (!old || typeof old !== 'object' || Array.isArray(old)) return;
+      save(old);
+    })();
+
     return { key: key, player: player, readCache: readCache, save: save, hydrate: hydrate };
   }
 
