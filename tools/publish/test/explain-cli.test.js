@@ -607,7 +607,7 @@ describe('explain reports the switches and the sheet-withheld sections (#285)', 
   it('reports the system and its sheet family, which picks the change-request file', async () => {
     const cases = [[{}, null, null], [{ 'vault.system': 'gurps-4e' }, 'gurps-4e', 'gurps'],
       [{ 'vault.system': 'coc-7e-regency' }, 'coc-7e-regency', 'coc'], [{ 'vault.system': 'dnd' }, 'dnd-5e-2024', 'dnd'],
-      [{ 'vault.system': 'fitd' }, 'fitd', null]];
+      [{ 'vault.system': 'fitd' }, 'fitd', 'fitd'], [{ 'vault.system': 'pf2e' }, 'pf2e', null]];
     for (const [settings, system, family] of cases) {
       const v = vaultWith(settings);
       const got = await explainAll(v.configPath);

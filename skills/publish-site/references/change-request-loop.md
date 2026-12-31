@@ -32,11 +32,13 @@ does the waiting, and you only wake when a request actually arrives.
   - It fails or prints `None` for the family: read the system with
     `npx gm-apprentice-publish settings get vault.system` (it prints the
     full id): `gurps-4e` → `gurps`; `coc-7e` or `coc-7e-regency` → `coc`;
-    `dnd-5e-2024` → `dnd`; anything else → `None`.
+    `dnd-5e-2024` → `dnd`; `fitd` → `fitd`; anything else → `None`.
 - With character sheets on, read the one file for the sheet family, and only
   that one: `gurps` → `change-request-gurps.md` (GURPS 4e), `coc` →
   `change-request-coc.md` (CoC 7e, Regency Cthulhu included), `dnd` →
-  `change-request-dnd.md` (D&D 5e 2024). It is step 2 below for that system.
+  `change-request-dnd.md` (D&D 5e 2024), `fitd` → `change-request-fitd.md`
+  (Blades in the Dark: its sheets are tapped live, and stay read-only until
+  Start opens the session code). It is step 2 below for that system.
   For `None` (any other system), stop and tell the GM sheet changes aren't
   supported yet. With character sheets off this gate does not apply: the
   loop is a question channel for every system, and no system file is read.
@@ -301,7 +303,8 @@ not relaunch it:
 1. Run `npx gm-apprentice-publish flush` (or `gma publish flush`). This snapshots each PC's current live vitals back into their vault
    `.md` (GURPS: current HP and FP into the `## Current Status` block; CoC:
    the Derived table, Reputation and Status; D&D: each live value into its
-   own cell; `live-state-flush.md` has the detail), so the site's fallback
+   own cell; Blades: each scoundrel's and the crew's tapped values;
+   `live-state-flush.md` has the detail), so the site's fallback
    seed stays fresh past
    KV's 30-day TTL. It edits the vault source only (no rebuild/deploy); the
    values ride into the site on the next build. Report its per-PC

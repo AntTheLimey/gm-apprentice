@@ -208,7 +208,7 @@ the inbox", "watch for sheet changes")
 
 Follow `references/change-request-loop.md` — an unattended,
 self-paced loop that applies clean player sheet edits (GURPS 4e,
-CoC 7e and D&D 5e) and flags edge cases. It names the one
+CoC 7e, D&D 5e and Blades in the Dark) and flags edge cases. It names the one
 `change-request-<system>.md` file to read as well. With
 `player_site.sheets.show` off it only answers questions.
 

@@ -17,6 +17,7 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 - The Blades party page shows the crew strip (tier, heat, wanted, coin, rep, crew XP) and a card for each scoundrel (stress, trauma, harm, healing, armour, load, coin and stash), and follows the sheets live.
 - The Blades scoundrel sheet is live: each player taps their own sheet at the table, advances included, and it is kept for them; the crew's Mastery and stress or trauma upgrades, and Mule, Survivor and Vigorous, change the sheet as the book says.
 - Campaign QA checks Blades sheets (`gma fitd-check`): action ratings and Mastery, starting dots, stress and trauma limits, load, coin and stash, crew coin, rep, heat and wanted, abilities that don't belong to the playbook, and claims not on the crew's map.
+- The checking loop runs for Blades: it opens the session code that unlocks the scoundrel and crew sheets, answers sheet requests a tap already covers with where to tap, and flushes on stop.
 - Wrap-up's `flush` writes the Blades sheets back into the notes: what each player tapped on their scoundrel and what the table changed on the crew, each field in its own line or cell, only where it changed; never the load or `## GM Notes`.
 
 ### Changed
