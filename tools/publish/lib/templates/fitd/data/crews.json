@@ -6,7 +6,15 @@
    {
     "name": "Deadly",
     "text": "Each PC may add +1 action rating to Hunt, Prowl, or Skirmish (up to a max rating of 3).",
-    "circles": 1
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "hunt",
+      "prowl",
+      "skirmish"
+     ]
+    }
    },
    {
     "name": "Crow's Veil",
@@ -259,7 +267,15 @@
    {
     "name": "Dangerous",
     "text": "Each PC may add +1 action rating to Hunt, Skirmish, or Wreck (up to a max rating of 3).",
-    "circles": 1
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "hunt",
+      "skirmish",
+      "wreck"
+     ]
+    }
    },
    {
     "name": "Blood Brothers",
@@ -515,7 +531,15 @@
    {
     "name": "Chosen",
     "text": "Each PC may add +1 action rating to Attune, Study, or Sway (up to a max rating of 3).",
-    "circles": 1
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "attune",
+      "study",
+      "sway"
+     ]
+    }
    },
    {
     "name": "Anointed",
@@ -781,7 +805,15 @@
    {
     "name": "Silver Tongues",
     "text": "Each PC may add +1 action rating to Command, Consort, or Sway (up to a max rating of 3).",
-    "circles": 1
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "command",
+      "consort",
+      "sway"
+     ]
+    }
    },
    {
     "name": "Accord",
@@ -1036,7 +1068,15 @@
    {
     "name": "Everyone Steals",
     "text": "Each PC may add +1 action rating to Prowl, Finesse, or Tinker (up to a max rating of 3).",
-    "circles": 1
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "prowl",
+      "finesse",
+      "tinker"
+     ]
+    }
    },
    {
     "name": "Ghost Echoes",
@@ -1321,7 +1361,15 @@
    {
     "name": "Renegades",
     "text": "Each PC may add +1 action rating to Finesse, Prowl, or Skirmish (up to a max rating of 3).",
-    "circles": 1
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "finesse",
+      "prowl",
+      "skirmish"
+     ]
+    }
    },
    {
     "name": "Veteran",

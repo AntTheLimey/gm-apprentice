@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "skills" / "shared" / "scripts" / "fitd_check.py"
 FIXTURE = ROOT / "tools" / "publish" / "test" / "fixtures" / "fitd-vault"
 NYRA = "Characters/PCs/Nyra Vale.md"
+MARTA = "Characters/PCs/Marta Greaves.md"
 CREW = "Characters/Crew/The Silk Lanterns.md"
 
 
@@ -156,3 +157,38 @@ def test_single_note_and_non_blades(tmp_path):
     assert "[ratings]" in run(FIXTURE / NYRA, "ratings")
     (tmp_path / "x.md").write_text("---\ntype: npc\n---\n", encoding="utf-8")
     assert "nothing checked" in run(tmp_path)
+
+
+def test_crew_dot_abilities_carry_their_cap_in_the_data():
+    import json
+    crews = json.loads((FIXTURE.parents[2] / "lib/templates/fitd/data/crews.json").read_text(encoding="utf-8"))
+    caps = {a["name"]: a["effects"] for c in crews.values() for a in c["abilities"] if "effects" in a}
+    for name in ("Deadly", "Dangerous", "Everyone Steals", "Renegades"):
+        assert caps[name]["creationDotCap"] == 3 and caps[name]["dotActions"], name
+
+
+def test_survivor_raises_the_stress_max(tmp_path):
+    vault = changed(tmp_path, NYRA, "| Stress | 4 / 9 |", "| Stress | 10 / 10 |")
+    assert any(f[1] == "stress" for f in findings(run(vault)))            # nine boxes: ten is over
+    p = vault / NYRA
+    p.write_text(p.read_text(encoding="utf-8").replace(
+        "**Ambush:**", "**Veteran:** x\n\n**Survivor** (Veteran, Hound): x\n\n**Ambush:**", 1), encoding="utf-8")
+    assert not any(f[1] == "stress" for f in findings(run(vault)))        # Survivor: a tenth box
+
+
+def test_mule_raises_the_load_limits(tmp_path):
+    old = "**Load:** chosen at the start of each score."
+    new = "**Load:** Heavy (6)\n\n| Item | Load |\n|------|------|\n| A | 4 |\n| B | 3 |"
+    vault = changed(tmp_path, MARTA, old, new)
+    assert any(f[1] == "load" and "over Heavy's 6" in f[2] for f in findings(run(vault)))
+    p = vault / MARTA
+    p.write_text(p.read_text(encoding="utf-8").replace("**Battleborn:**", "**Mule:** x\n\n**Battleborn:**", 1), encoding="utf-8")
+    assert not any(f[1] == "load" for f in findings(run(vault)))          # Mule's Heavy is 8
+    p.write_text(p.read_text(encoding="utf-8").replace("| B | 3 |", "| B | 5 |"), encoding="utf-8")
+    assert any(f[1] == "load" and "over Heavy's 8" in f[2] for f in findings(run(vault)))
+
+
+def test_a_claim_square_named_twice_warns(tmp_path):
+    hit(tmp_path, CREW, "| Lookouts | the old bell tower over Lantern Row |",
+        "| Lookouts | the old bell tower over Lantern Row |\n| Lookouts | again |",
+        "WARNING", "claims/Lookouts", "same square")

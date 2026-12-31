@@ -41,7 +41,6 @@ from vaultlib import body_of, extract_frontmatter, is_crew, sections  # noqa: E4
 TOOL = install_layout.LAYOUT.publish_tool
 DATA_DIR = TOOL.parent.parent / "lib" / "templates" / "fitd" / "data" if TOOL else None
 LOADS = (("light", 3), ("normal", 5), ("heavy", 6))
-CREW_DOTS_RE = re.compile(r"add \+1 action rating to ([^(]+?)\s*\(up to a max rating of 3\)", re.I)
 VETERAN = "Veteran"
 
 
@@ -182,20 +181,19 @@ def crew_effects(data: dict[str, Any], crew: Note | None) -> dict[str, Any]:
     sources = [(n, src) for n, src in crew.ability_lines()]
     for a in T["abilities"]:
         if lower(a["name"]) in have:
-            fx["dots"] |= dots_allowed(a["text"])
+            fx["dots"] |= dots_allowed(a)
     for n, src in sources:
         other = by_name(data["crews"], src) if src else None
         a2 = next((x for x in other["abilities"] if lower(x["name"]) == lower(n)), None) if other else None
         if a2:
-            fx["dots"] |= dots_allowed(a2["text"])
+            fx["dots"] |= dots_allowed(a2)
     return fx
 
 
-def dots_allowed(text: str) -> set[str]:
-    m = CREW_DOTS_RE.search(text)
-    if not m:
-        return set()
-    return {lower(x) for x in re.split(r",|\bor\b", m.group(1)) if x.strip()}
+def dots_allowed(ability: dict[str, Any]) -> set[str]:
+    """The actions a crew ability lets a scoundrel start at 3 (its `creationDotCap` effect)."""
+    fx = ability.get("effects", {})
+    return {lower(x) for x in fx.get("dotActions", [])} if fx.get("creationDotCap") == 3 else set()
 
 
 # --- the scoundrel's own picks --------------------------------------------------------------------
@@ -262,7 +260,7 @@ def check_stress(note: Note, data: dict[str, Any], P: dict[str, Any] | None, fx:
     now, _shown = a_track(rows.get("stress", ""))
     if now is not None and now > stress_max:
         out.append(("WARNING", "stress", f"stress {now} is over the track's {stress_max} boxes (9, plus crew upgrades and Survivor) (Stress, page 13)"))
-    traumas = [t for t in re.split(r"[,;](?![^(]*\))", rows.get("trauma", "")) if t.strip() and t.strip() not in "—–-"]
+    traumas = [t for t in re.split(r"[,;](?![^(]*\))", rows.get("trauma", "")) if t.strip() and t.strip() not in ("—", "–", "-")]
     if len(traumas) > trauma_max:
         out.append(("WARNING", "trauma", f"{len(traumas)} traumas are over the track's {trauma_max} (4, plus crew upgrades) (Trauma, page 13)"))
     elif len(traumas) == trauma_max:
