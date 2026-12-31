@@ -1614,8 +1614,12 @@ class _Note:
             self.sections.insert(at, [lines[0][3:], lines])
 
 
+# A table row's cell boundaries: every `|` but an escaped one (`[[Note\\|Alias]]` is one cell).
+_CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")
+
+
 def _cells(line: str) -> list[str]:
-    parts = line.strip().split("|")
+    parts = _CELL_SPLIT_RE.split(line.strip())
     if parts and parts[0] == "":
         parts = parts[1:]
     if parts and parts[-1] == "":
@@ -1625,13 +1629,19 @@ def _cells(line: str) -> list[str]:
 
 def _set_cell(line: str, k: int, value: str) -> str:
     """`line` with its k-th cell's words replaced, the cell's own padding kept."""
-    parts = line.split("|")
+    parts = _CELL_SPLIT_RE.split(line)
     off = 1 if parts[0].strip() == "" else 0
     m = re.match(r"^(\s*)(.*?)(\s*)$", parts[k + off])
     assert m is not None
     parts[k + off] = (f"{m.group(1)}{value}{m.group(3)}" if m.group(2)
                       else f" {value} ")
     return "|".join(parts)
+
+
+def _untabled(text: str) -> str:
+    """A table cell's words for a list item: an aliased link's escaped pipe
+    (needed only inside a table) unescaped, so the link still works."""
+    return re.sub(r"\[\[([^\]]*?)\\\|", r"[[\1|", text)
 
 
 def _content_end(lines: list[str], start: int, end: int) -> int:
@@ -1709,7 +1719,9 @@ def _scoundrel(note: _Note, changes: list[str], kept: list[str], rel: str) -> No
             size, filled = m.group(2), m.group(1)
             if fill and fill != filled:
                 size = None
-        if size is None or int(size) <= 0 or not (fill == "" or fill.isdigit()):
+        # `3/8` with no Progress column has nowhere to put the 3: kept as written
+        if (size is None or int(size) <= 0 or not (fill == "" or fill.isdigit())
+                or (filled is not None and progress is None)):
             kept.append(f"{rel}\tkept the Long-Term Projects row \"{ln.strip()}\" as written: "
                         f"its clock \"{size_cell}\" is not a size such as 8, with the segments "
                         f"filled under Progress; the sheet shows it as text")
@@ -1868,7 +1880,7 @@ def _read_upgrades(up: _Upgrades, lines: list[str]) -> None:
                 continue
             if table is None or len(cells) < 2:
                 if any(cells):
-                    up.unread.append(" | ".join(cells))
+                    up.unread.append(_untabled(" | ".join(cells)))
                 continue
             name, value = cells[0], cells[1].strip()
             kind = "quality" if table == "quality" else "training"
@@ -1882,7 +1894,7 @@ def _read_upgrades(up: _Upgrades, lines: list[str]) -> None:
             elif canon and kind == "training" and v in _NO:
                 pass
             elif value or name:
-                up.unread.append(f"{name} {kind}: {value}".strip())
+                up.unread.append(_untabled(f"{name} {kind}: {value}".strip()))
             continue
         table = None
         m = _FITD_LABEL_RE.match(s)
@@ -1997,7 +2009,8 @@ def _fitd_shape(rel: str, text: str, data: tuple[dict, dict] | None
     """(new text or None, what changes, what is kept as written, data was
     missing) for one note."""
     fm = extract_frontmatter(text) or {}
-    eol = "\r\n" if "\r\n" in text else "\n"
+    # the note's own line ending, by most of its lines; a note that needs no change is never rewritten for it
+    eol = "\r\n" if text.count("\r\n") * 2 > text.count("\n") else "\n"
     note = _Note(text.replace("\r\n", "\n"))
     body = [ln for _t, sec in note.sections for ln in sec]
     changes: list[str] = []
@@ -2010,7 +2023,7 @@ def _fitd_shape(rel: str, text: str, data: tuple[dict, dict] | None
     else:
         return None, [], [], False
     new = note.text().replace("\n", eol)
-    return (new if new != text else None), changes, kept, False
+    return (new if changes and new != text else None), changes, kept, False
 
 
 def _fitd_notes(vault: Path) -> list[tuple[str, str]]:
@@ -2028,11 +2041,12 @@ def find_fitd_sheets(vault: Path) -> list[Item]:
     found: list[str] = []
     lines: list[str] = []
     kept: list[str] = []
+    stuck: list[str] = []
     for rel, text in _fitd_notes(vault):
         new, changes, keep, missing = _fitd_shape(rel, text, data)
         kept += keep
         if missing:
-            kept.append(f"{rel}\tthe Blades crew data the publish tool ships could not be read, "
+            stuck.append(f"{rel}\tthe Blades crew data the publish tool ships could not be read, "
                         f"so this crew's upgrades were not folded into one list: run the update "
                         f"again where the publish tool is installed")
         if new is not None:
@@ -2055,6 +2069,9 @@ def find_fitd_sheets(vault: Path) -> list[Item]:
                 done += [f"{change} in {rel}" for change in changes]
             return done
         items.append(Item("fitd-sheets", WILL, lines, apply))
+    if stuck:
+        # past the stamp the release gate would never offer the step again
+        items.append(Item("fitd-sheets-data", PERSON, stuck, holds_stamp=True))
     if kept:
         items.append(Item("fitd-sheets-kept", PERSON, kept, notice=True))
     return items

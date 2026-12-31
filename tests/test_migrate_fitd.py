@@ -410,6 +410,33 @@ class ScoundrelTests(unittest.TestCase):
         run(v)
         self.assertEqual(read(v, PC), NEW_PC.replace("\n", "\r\n"))
 
+    def test_a_note_needing_nothing_is_left_alone_when_its_line_endings_are_mixed(self):
+        text = (FIXTURE / "Characters" / "PCs" / "Marta Greaves.md").read_text(encoding="utf-8")
+        mixed = text.replace("## Notes\n", "## Notes\r\n", 1)
+        v = make_vault(self, {"Characters/PCs/Marta Greaves.md": mixed})
+        will, _person = run(v)
+        self.assertEqual(will, [])
+        self.assertEqual(read(v, "Characters/PCs/Marta Greaves.md"), mixed)
+
+    def test_a_mostly_lf_note_keeps_lf(self):
+        v = make_vault(self, {PC: OLD_PC.replace("## Notes\n", "## Notes\r\n", 1)})
+        run(v)
+        self.assertEqual(read(v, PC).count("\r\n"), 0)
+
+    def test_an_aliased_link_in_a_project_name_keeps_its_cells(self):
+        v = make_vault(self, {PC: OLD_PC.replace("| Bribe the harbourmaster | 2/6 | |",
+                                                 "| [[Heist\\|The Heist]] | 2/6 | |")})
+        _will, (person,) = run(v)
+        self.assertIn("| [[Heist\\|The Heist]] | 6 | 2 |", read(v, PC))
+        self.assertFalse(any("Heist" in line for line in person.lines), person.lines)
+
+    def test_a_filled_clock_with_no_progress_column_is_kept_and_reported(self):
+        table = "| Project | Clock |\n|---------|-------|\n| Smuggle the guns | 3/8 |\n"
+        v = make_vault(self, {PC: re.sub(r"\| Project \| Clock \| Progress \|\n(\|.*\n)+", lambda _m: table, OLD_PC)})
+        _will, (person,) = run(v)
+        self.assertIn("| Smuggle the guns | 3/8 |", read(v, PC))
+        self.assertTrue(any("Smuggle the guns" in line for line in person.lines), person.lines)
+
     def test_the_fixture_scoundrels_need_nothing_and_nyras_odd_row_is_reported(self):
         notes = {f"Characters/PCs/{n}.md": (FIXTURE / "Characters" / "PCs" / f"{n}.md").read_text(encoding="utf-8")
                  for n in ("Marta Greaves", "Nyra Vale", "Tobin Fell")}
@@ -461,6 +488,28 @@ class CrewTests(unittest.TestCase):
         (line,) = person.lines
         self.assertTrue(line.startswith(f"{CREW}\t"), line)
         self.assertIn("a hidden passage under the canal", line)
+
+    def test_an_unread_upgrade_table_row_keeps_its_aliased_link_whole(self):
+        extra = OLD_CREW.replace("**Quality by Category:**",
+                                 "| Boat | Where |\n|------|-------|\n| [[Skiff\\|The Skiff]] | moored |\n\n**Quality by Category:**")
+        v = make_vault(self, {CREW: extra})
+        run(v)
+        text = read(v, CREW)
+        self.assertIn("[[Skiff|The Skiff]] | moored", text)
+        self.assertNotIn("[[Skiff\\ |", text)
+
+    def test_missing_publish_tool_data_holds_the_update_until_it_can_run(self):
+        real = mv._fitd_data
+        mv._fitd_data = lambda: None
+        self.addCleanup(setattr, mv, "_fitd_data", real)
+        v = make_vault(self, {CREW: OLD_CREW})
+        items = mv.find_fitd_sheets(v)
+        (held,) = [i for i in items if i.id == "fitd-sheets-data"]
+        self.assertEqual(held.group, PERSON)
+        self.assertTrue(held.holds_stamp)
+        self.assertTrue(held.lines[0].startswith(f"{CREW}\t"))
+        self.assertFalse(any(i.id == "fitd-sheets-kept" for i in items))
+        self.assertEqual(read(v, CREW), OLD_CREW)
 
     def test_a_blockquote_in_the_old_sections_survives_and_is_reported(self):
         quoted = OLD_CREW.replace("**Quality by Category:**",
