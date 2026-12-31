@@ -179,6 +179,18 @@ test('the sheet\'s state: the note\'s, with the blob laid over it; the playbook 
   assert.equal(L.stateFrom(m, null, B).stress, 2);
 });
 
+// A project added to the note (by a change request) after the player's sheet was saved: the saved blob holds the whole
+// project list as it was, so the note's new one is added (by id); a project the blob has keeps its saved progress.
+test('a project the note gained since the sheet was saved shows, beside the saved ones with their progress', () => {
+  const lantern = { kind: 'project', id: 'lantern', label: 'Fix the lantern', size: 8, filled: 0 };
+  const boat = { kind: 'project', id: 'boat', label: 'Buy a boat', size: 6, filled: 0 };
+  const m = model('cutter', { projects: [lantern, boat] });
+  const s = L.stateFrom(m, { projects: [{ ...lantern, filled: 3 }] }, B);
+  assert.deepEqual(s.projects.map((p) => [p.id, p.filled]), [['lantern', 3], ['boat', 0]]);
+  // the party board reads the same way (js/fitd-party.js calls stateFrom)
+  assert.deepEqual(L.stateFrom(m, { projects: [] }, B).projects.map((p) => p.id), ['lantern', 'boat']);
+});
+
 // A fetch double: every call waits until the test answers it with { status, body }.
 function fakeFetch() {
   const calls = [];

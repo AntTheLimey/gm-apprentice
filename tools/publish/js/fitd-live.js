@@ -92,9 +92,15 @@
   }
 
   // The sheet's state: the note's (its model, the vault layer), the store's blob laid over it. The playbook is always
-  // the note's.
+  // the note's. Projects merge by id: the blob saves the whole list, so one the note gained since (a change request
+  // adds them; none is deleted live) is added after the saved ones, which keep their saved progress.
   function stateFrom(model, blob, B) {
-    return { ...S.pcState(model), ...cleanBlob(blob, B, model.playbook), playbook: model.playbook, view: 'sheet' };
+    const note = S.pcState(model), saved = cleanBlob(blob, B, model.playbook);
+    if (Array.isArray(saved.projects)) {
+      const ids = new Set(saved.projects.map((p) => p.id).filter(Boolean));
+      saved.projects = [...saved.projects, ...(note.projects || []).filter((p) => p.id && !ids.has(p.id))];
+    }
+    return { ...note, ...saved, playbook: model.playbook, view: 'sheet' };
   }
 
   // The crew figures that change a scoundrel's sheet, cleaned: Mastery and the upgrades.
