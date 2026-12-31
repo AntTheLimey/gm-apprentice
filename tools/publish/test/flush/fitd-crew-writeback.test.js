@@ -126,6 +126,15 @@ describe('fitd crew flush: each field to its own place, nothing else changed', (
     expectOnly((s) => { s.quality.Tools = 1; }, [], ['- Quality: Tools']);
     expectOnly((s) => { s.lairUp.vault = 1; }, [], ['- Lair: Vault (1 of 2)']);
   });
+  it('an upgrade the crew type starts with, unticked live: its line is kept and named, as the sheet would mark it again', () => {
+    for (const change of [(s) => { s.training.Prowess = 0; }, (s) => { s.lairUp.hidden = 0; }]) {
+      const md = TEXT_OF();
+      const res = applyFitDCrewFlush(md, stateWith(change), { view: plainSite.view(CREW) });
+      assert.equal(res.markdown, md);
+      assert.deepEqual(res.changes, []);
+      assert.ok(res.skipped.some((x) => /crew type starts with it/.test(x)), res.skipped.join('; '));
+    }
+  });
   it('cohorts: a changed one\'s cells, a deleted one\'s row, a new one\'s row', () => {
     expectOnly((s) => { s.cohorts[1].weak = false; }, ['| Ilsa Brandt | Fence | 1 | Weak | Expert | No |'], ['| Ilsa Brandt | Fence | 1 | Healthy | Expert | No |']);
     expectOnly((s) => { Object.assign(s.cohorts[1], { type: 'Spy', weak: false, armor: true }); },

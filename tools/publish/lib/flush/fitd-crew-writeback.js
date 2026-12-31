@@ -43,9 +43,11 @@ function upgradeSlots(T, C, n, L) {
   const words = (name, count, boxes) => (count >= boxes ? name : `${name} (${count} of ${boxes})`);
   const out = [];
   const has = (k) => Object.prototype.hasOwnProperty.call(L, k);
+  // The crew type's starting lair and training: the sheet marks them whatever the note says (crew-parse's blankModel).
+  const P = T.preset || {};
   if (has('upgrades')) for (const u of T.upgrades) out.push({ id: `upgrades:${u.name}`, name: u.name, have: n.upgrades[u.name] || 0, want: L.upgrades[u.name] || 0, text: (c) => words(u.name, c, u.boxes) });
-  if (has('lairUp')) for (const l of T.lair) out.push({ id: `lair:${l.id}`, name: `Lair: ${l.name}`, have: n.lairUp[l.id] || 0, want: L.lairUp[l.id] || 0, text: (c) => words(`Lair: ${l.name}`, c, l.boxes) });
-  if (has('training')) for (const t of C.training) out.push({ id: `training:${t}`, name: `Training: ${t}`, have: n.training[t] || 0, want: L.training[t] || 0, text: () => `Training: ${t}` });
+  if (has('lairUp')) for (const l of T.lair) out.push({ id: `lair:${l.id}`, name: `Lair: ${l.name}`, have: n.lairUp[l.id] || 0, want: L.lairUp[l.id] || 0, text: (c) => words(`Lair: ${l.name}`, c, l.boxes), preset: !!(P.lair || {})[l.id] });
+  if (has('training')) for (const t of C.training) out.push({ id: `training:${t}`, name: `Training: ${t}`, have: n.training[t] || 0, want: L.training[t] || 0, text: () => `Training: ${t}`, preset: (P.training || []).includes(t) });
   if (has('quality')) for (const q of C.quality) out.push({ id: `quality:${q}`, name: `Quality: ${q}`, have: n.quality[q] || 0, want: L.quality[q] || 0, text: () => `Quality: ${q}` });
   if (has('mastery')) out.push({ id: 'mastery', name: 'Mastery', have: n.mastery || 0, want: L.mastery || 0, text: (c) => words('Mastery', c, C.mastery.boxes) });
   return out;
@@ -86,6 +88,7 @@ function writeUpgrades(e, sec, T, C, n, L, changes, skipped) {
   const adds = [];
   for (const s of slots) {
     const item = items.get(s.id);
+    if (s.preset && !s.want) { skipped.push(`${s.name} (the crew type starts with it)`); continue; }
     if (item) {
       if (s.want) e.set(item.i, item.bullet + s.text(s.want));
       else e.del(item.i);
