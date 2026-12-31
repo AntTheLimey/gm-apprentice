@@ -78,7 +78,13 @@ function noteEditor(markdown, rules) {
     lines, sections, inCode, open,
     section: (title) => sections.find((s) => s.norm === normalizeTitle(title)),
     sub: (sec, key) => (sec ? sec.subs.find((s) => s.key === key) : undefined),
-    set(i, text) { if (lines[i] !== text && !touched.has(i)) { touched.add(i); ops.push({ i, kind: 'set', text }); } },
+    // A line's text with the edits made to it so far: several cells of one row compose into one line.
+    text: (i) => { const o = ops.find((x) => x.i === i && x.kind === 'set'); return o ? o.text : lines[i]; },
+    set(i, text) {
+      const o = ops.find((x) => x.i === i && x.kind === 'set');
+      if (o) o.text = text;
+      else if (lines[i] !== text && !touched.has(i)) { touched.add(i); ops.push({ i, kind: 'set', text }); }
+    },
     del(i) { if (!touched.has(i)) { touched.add(i); ops.push({ i, kind: 'del' }); } },
     after(i, texts) { ops.push({ i, kind: 'after', texts }); },
     deleted: (i) => ops.some((o) => o.i === i && o.kind === 'del'),
@@ -144,7 +150,7 @@ function rowOf(e, tables, label) {
 
 // Content cell `idx` of a row set to `to`; false when the row stops short of it (a cell is never added).
 function setCell(e, row, idx, to) {
-  const segs = splitTableRow(e.lines[row.i]);
+  const segs = splitTableRow(e.text(row.i));
   const at = idx + 1;
   if (at >= segs.length - (row.trailing ? 1 : 0)) return false;
   const inner = segs[at].trim();

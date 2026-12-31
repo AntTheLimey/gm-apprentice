@@ -128,6 +128,8 @@ describe('fitd crew flush: each field to its own place, nothing else changed', (
   });
   it('cohorts: a changed one\'s cells, a deleted one\'s row, a new one\'s row', () => {
     expectOnly((s) => { s.cohorts[1].weak = false; }, ['| Ilsa Brandt | Fence | 1 | Weak | Expert | No |'], ['| Ilsa Brandt | Fence | 1 | Healthy | Expert | No |']);
+    expectOnly((s) => { Object.assign(s.cohorts[1], { type: 'Spy', weak: false, armor: true }); },
+      ['| Ilsa Brandt | Fence | 1 | Weak | Expert | No |'], ['| Ilsa Brandt | Spy | 1 | Healthy | Expert | Yes |']);
     expectOnly((s) => { s.cohorts[1] = null; }, ['| Ilsa Brandt | Fence | 1 | Weak | Expert | No |'], []);
     expectOnly((s) => { s.cohorts[2] = { name: 'Gaddoc', type: 'Thugs', kind: 'gang', weak: false, impaired: false, broken: true, armor: true }; },
       [], ['| Gaddoc | Thugs | | Broken | Gang | Yes |']);

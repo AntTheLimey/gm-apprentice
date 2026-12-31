@@ -80,6 +80,8 @@ describe('fitd flush: each field to its own line or cell, nothing else changed',
     expectOnly('Marta Greaves', (b) => { b.harm[2][0] = 'Broken arm'; }, ['| 2 (Serious) | | |'], ['| 2 (Serious) | Broken arm | |']);
     expectOnly('Nyra Vale', (b) => { b.harm[1][0] = ''; }, ['| 1 (Minor) | Bruised ribs | |'], ['| 1 (Minor) | | |']);
   });
+  it('both harm slots of one level changed: both cells written', () =>
+    expectOnly('Marta Greaves', (b) => { b.harm[2] = ['Broken arm', 'Cracked skull']; }, ['| 2 (Serious) | | |'], ['| 2 (Serious) | Broken arm | Cracked skull |']));
   it('a pipe in harm text cannot make a cell', () =>
     expectOnly('Marta Greaves', (b) => { b.harm[3][0] = 'Cut | deep'; }, ['| 3 (Fatal) | | — |'], ['| 3 (Fatal) | Cut \\| deep | — |']));
   it('healing (the stored ticks)', () => expectOnly('Marta Greaves', (b) => { b.healing = 2; }, ['**Healing:** 0 / 4'], ['**Healing:** 2 / 4']));
