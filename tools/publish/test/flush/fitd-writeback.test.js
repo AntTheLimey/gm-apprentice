@@ -22,9 +22,17 @@ const blobFor = (st, name) => blobOf(stateFrom(st.pcIsland(slugOf(name)).model, 
 const flush = (st, name, blob, opts = {}) => applyFitDFlush(st.pcNote(name), blob, { view: st.view(relOf(name)), ...opts });
 const TEXT = (name, st = siteFor()) => st.pcNote(name);
 
+// A note's text with LF line ends: a checkout may give the fixture CRLF ends (Windows), which the writer keeps.
+const lf = (s) => s.replace(/\r\n/g, '\n');
+// The flush keeps the note's own line ends: a CRLF note gets no bare LF, an added line included.
+function endsKept(before, after) {
+  if (before.includes('\r\n')) assert.ok(!/(^|[^\r])\n/.test(after), 'a CRLF note keeps CRLF on every line');
+  else assert.ok(!after.includes('\r'), 'an LF note gets no CR');
+}
+
 // The lines that differ: [before, after] pairs, in order (a line added or removed has null on its other side).
 function diff(a, b) {
-  const x = a.split('\n'), y = b.split('\n');
+  const x = a.split(/\r?\n/), y = b.split(/\r?\n/);
   let s = 0;
   while (s < x.length && s < y.length && x[s] === y[s]) s++;
   let ex = x.length, ey = y.length;
@@ -36,7 +44,10 @@ function diff(a, b) {
 function tapped(name, change, st = siteFor()) {
   const blob = blobFor(st, name);
   change(blob);
-  return { md: st.pcNote(name), res: flush(st, name, blob) };
+  const md = st.pcNote(name);
+  const res = flush(st, name, blob);
+  endsKept(md, res.markdown);
+  return { md, res };
 }
 function expectOnly(name, change, removed, added, st) {
   const { md: before, res } = tapped(name, change, st);
@@ -92,7 +103,7 @@ describe('fitd flush: each field to its own line or cell, nothing else changed',
     const full = TEXT('Marta Greaves');
     const st = variant('no-alias', 'Marta Greaves', (t) => t.replace('**Alias:** Hob\n\n', ''));
     const { res } = tapped('Marta Greaves', (b) => { b.alias = 'Hob'; }, st);
-    assert.equal(res.markdown, full);
+    assert.equal(lf(res.markdown), lf(full));
   });
   it('heritage, background and vice: the choice and its detail', () => {
     expectOnly('Marta Greaves', (b) => { b.heritage = 'Iruvia'; },
@@ -133,19 +144,19 @@ describe('fitd flush: special abilities and Veteran picks', () => {
   it('an ability taken live writes its line, with the data\'s text', () => {
     const md = TEXT('Marta Greaves');
     const { res } = tapped('Marta Greaves', (b) => { b.abilities.Bodyguard = 1; });
-    assert.equal(res.markdown, md.replace('+1d.\n', `+1d.\n\n**Bodyguard:** ${text('Bodyguard')}\n`));
+    assert.equal(lf(res.markdown), lf(md).replace('+1d.\n', `+1d.\n\n**Bodyguard:** ${text('Bodyguard')}\n`));
   });
   it('an ability removed live removes its line', () => {
     const md = TEXT('Marta Greaves');
     const { res } = tapped('Marta Greaves', (b) => { delete b.abilities.Battleborn; });
     assert.ok(!res.markdown.includes('**Battleborn:**'));
-    assert.equal(res.markdown, md.replace(`**Battleborn:** ${text('Battleborn')}\n\n`, ''));
+    assert.equal(lf(res.markdown), lf(md).replace(`**Battleborn:** ${text('Battleborn')}\n\n`, ''));
   });
   it('a Veteran pick writes its line, and a dropped one removes it', () => {
     const lurk = B.playbooks.lurk.abilities.find((a) => a.name === 'Infiltrator');
     const md = TEXT('Marta Greaves');
     const { res } = tapped('Marta Greaves', (b) => { b.abilities.Veteran = 2; b.veteran = [b.veteran[0], { from: 'lurk', name: 'Infiltrator' }]; });
-    assert.equal(res.markdown, md.replace('+1d.\n', `+1d.\n\n**Veteran:** ${text('Veteran')}\n\n**Infiltrator** (Veteran, Lurk): ${lurk.text}\n`));
+    assert.equal(lf(res.markdown), lf(md).replace('+1d.\n', `+1d.\n\n**Veteran:** ${text('Veteran')}\n\n**Infiltrator** (Veteran, Lurk): ${lurk.text}\n`));
     const dropped = flush(siteFor(), 'Marta Greaves', Object.assign(blobFor(siteFor(), 'Marta Greaves'), { veteran: [] }));
     assert.ok(!dropped.markdown.includes('Ambush'));
     assert.deepEqual(diff(md, dropped.markdown).added, []);
@@ -176,7 +187,7 @@ describe('fitd flush: what is never written', () => {
     const d = diff(md, res.markdown);
     assert.deepEqual(d.removed, ['{Player-facing notes. Protected — skills never modify.}']);
     assert.deepEqual(d.added, ['Owes Lark a knife.', '\\## GM Notes', 'not a heading']);
-    assert.ok(res.markdown.endsWith('## GM Notes\n\n{Keeper-only notes. Protected — skills never modify.}\n'));
+    assert.ok(lf(res.markdown).endsWith('## GM Notes\n\n{Keeper-only notes. Protected — skills never modify.}\n'));
   });
   it('Notes holding a gm-only block are not rewritten: the player\'s text is handed back (R17)', () => {
     const st = variant('gm-only', 'Marta Greaves', (t) => t.replace('{Player-facing notes. Protected — skills never modify.}', 'Mine.\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->'));
@@ -200,6 +211,14 @@ describe('fitd flush: what is never written', () => {
     assert.ok(md.includes('\r\n'));
     const res = flush(st, 'Marta Greaves', Object.assign(blobFor(st, 'Marta Greaves'), { coin: 0 }));
     assert.equal(res.markdown, md.replace('| Coin | 4 |', '| Coin | 0 |'));
+  });
+  it('a CRLF note: an added line or row takes the note\'s CRLF', () => {
+    const st = variant('crlf', 'Marta Greaves', (t) => t.replace(/\n/g, '\r\n'));
+    const other = B.playbooks.cutter.friends.find((f) => !['Sawtooth, a physicker', 'Chael, a vicious thug'].includes(f));
+    const { md, res } = tapped('Marta Greaves', (b) => { b.abilities.Bodyguard = 1; b.friends[other] = 'rival'; }, st);
+    assert.ok(res.markdown.includes(`**Bodyguard:** ${B.playbooks.cutter.abilities.find((a) => a.name === 'Bodyguard').text}\r\n`));
+    assert.ok(res.markdown.includes(`| ${other} | Rival |\r\n`));
+    assert.ok(res.markdown.split('\r\n').length > md.split('\r\n').length);
   });
 });
 

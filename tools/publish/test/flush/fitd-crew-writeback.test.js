@@ -31,8 +31,16 @@ const flushText = (md, state) => { scratch.write(CREW, md); return applyFitDCrew
 // The state the table sees for the built page, with `change` applied to it.
 const stateWith = (change, st = plainSite) => { const s = core.toState(recordOfSite(st)); change(s); return s; };
 
+// A note's text with LF line ends: a checkout may give the fixture CRLF ends (Windows), which the writer keeps.
+const lf = (s) => s.replace(/\r\n/g, '\n');
+// The flush keeps the note's own line ends: a CRLF note gets no bare LF, an added line included.
+function endsKept(before, after) {
+  if (before.includes('\r\n')) assert.ok(!/(^|[^\r])\n/.test(after), 'a CRLF note keeps CRLF on every line');
+  else assert.ok(!after.includes('\r'), 'an LF note gets no CR');
+}
+
 function diff(a, b) {
-  const x = a.split('\n'), y = b.split('\n');
+  const x = a.split(/\r?\n/), y = b.split(/\r?\n/);
   let s = 0;
   while (s < x.length && s < y.length && x[s] === y[s]) s++;
   let ex = x.length, ey = y.length;
@@ -42,6 +50,7 @@ function diff(a, b) {
 function expectOnly(change, removed, added, st = plainSite) {
   const md = st.note(CREW);
   const res = applyFitDCrewFlush(md, stateWith(change, st), { view: st.view(CREW) });
+  endsKept(md, res.markdown);
   assert.deepEqual(diff(md, res.markdown), { removed, added });
   assert.ok(res.changes.length >= 1);
   return res;
@@ -130,6 +139,11 @@ describe('fitd crew flush: each field to its own place, nothing else changed', (
     expectOnly((s) => { s.factions = s.factions.filter((f) => f.id !== 'the-bluecoats'); }, ['| [[The Bluecoats]] | -1 |'], []);
     expectOnly((s) => { s.factions.push({ id: 'the-crows', faction: 'The Crows', status: 1 }); }, [], ['| The Crows | +1 |']);
   });
+  it('a CRLF note: an added row takes the note\'s CRLF', () => {
+    const st = make({ [CREW]: (t) => t.replace(/\n/g, '\r\n') });
+    const res = expectOnly((s) => { s.factions.push({ id: 'the-crows', faction: 'The Crows', status: 1 }); }, [], ['| The Crows | +1 |'], st);
+    assert.ok(res.markdown.includes('| The Crows | +1 |\r\n'));
+  });
   it('contacts: the favourite', () => {
     const md = TEXT_OF();
     const res = applyFitDCrewFlush(md, stateWith((s) => { s.contacts = { 'Laroze, a bluecoat': 'favourite' }; }), { view: plainSite.view(CREW) });
@@ -150,7 +164,7 @@ describe('fitd crew flush: each field to its own place, nothing else changed', (
   it('notes when changed; GM Notes never', () => {
     const res = expectOnly((s) => { s.notes = 'Owe the Crows.'; },
       ['Shadows out of Silkshore. Two scores in: the Bellweather job (for the Red Sashes) and the canal-house burglary.'], ['Owe the Crows.']);
-    assert.ok(res.markdown.includes('## GM Notes\n\nThe Bluecoat captain Darmot has the Lampblack tunnel map. He bought it from Ilsa.'));
+    assert.ok(lf(res.markdown).includes('## GM Notes\n\nThe Bluecoat captain Darmot has the Lampblack tunnel map. He bought it from Ilsa.'));
   });
 });
 
@@ -311,7 +325,7 @@ describe('fitd crew flush: the command', () => {
   it('a setting that stops the build stops a Blades flush, which says so in its report and writes nothing', async () => {
     const r = runCrew({ heat: 6 }, { after: (st) => {
       const cfg = require('node:path').join(st.vault, '_meta', 'vault-config.yaml');
-      require('node:fs').writeFileSync(cfg, require('node:fs').readFileSync(cfg, 'utf8').replace('  features:\n', '  bogus_setting: 1\n  features:\n'));
+      require('node:fs').writeFileSync(cfg, require('node:fs').readFileSync(cfg, 'utf8').replace(/^ {2}features:(\r?\n)/m, '  bogus_setting: 1$1  features:$1'));
     } });
     assert.equal(await r.done, 1);
     assert.equal(r.st.note(CREW), r.before);

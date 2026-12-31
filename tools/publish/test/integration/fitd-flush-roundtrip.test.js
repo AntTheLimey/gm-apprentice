@@ -95,7 +95,7 @@ describe('fitd flush round trip: build, tap, flush, rebuild', () => {
     assert.notEqual(pcNote('marta-greaves'), before['marta-greaves']);
     assert.notEqual(note(CREW_FILE), crewBefore);
     assert.ok(!note(CREW_FILE).includes('Ilsa Brandt | Fence'), 'the deleted cohort\'s row went');
-    assert.ok(note(CREW_FILE).includes('## GM Notes\n\nThe Bluecoat captain Darmot has the Lampblack tunnel map.'));
+    assert.ok(note(CREW_FILE).replace(/\r\n/g, '\n').includes('## GM Notes\n\nThe Bluecoat captain Darmot has the Lampblack tunnel map.'));
 
     quiet(() => build({ configPath, assumeKv: true }));
     const mm = pcIsland('marta-greaves').model;
