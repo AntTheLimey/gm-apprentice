@@ -127,13 +127,34 @@ test('one PUT in flight: taps made while it is out go together in the next', asy
   assert.equal(t.local.upgrades.Steady, 1);
 });
 
+test('the first state heard after the page opens flashes nothing: it is the crew as it stands, not a change arriving', async () => {
+  const t = makeSync();
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[0].answer(200, { state: { ...clone(SEED), heat: 6, coin: 0, rep: 7 }, stamps: { heat: 900, coin: 100, rep: 900 }, stale: false });
+  await settle();
+  assert.equal(t.local.heat, 6);
+  assert.deepEqual(t.seen.at(-1).changed, {});
+  // the next poll that brings a change flashes it
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[1].answer(200, { state: { ...clone(SEED), heat: 7, coin: 0, rep: 7 }, stamps: { heat: 950, coin: 100, rep: 900 }, stale: false });
+  await settle();
+  assert.deepEqual(t.seen.at(-1).changed, { heat: true });
+});
+
 test('a poll merges the server state, keeps a pending field, and flashes what another phone changed', async () => {
   const t = makeSync();
+  // the page's first poll, at load: the crew as it stands
+  t.sync.poll();
+  await settle();
+  t.fetch.gets()[0].answer(200, { state: clone(SEED), stamps: {}, stale: false });
+  await settle();
   t.tap((s) => { s.coin = 3; });
   await settle();
   t.sync.poll();
   await settle();
-  const get = t.fetch.gets()[0];
+  const get = t.fetch.gets()[1];
   assert.equal(get.url, '/api/crew?key=crew%3Atest%3Athe-silk-lanterns&note=h1');
   get.answer(200, { state: { ...clone(SEED), heat: 6, coin: 0 }, stamps: { heat: 900, coin: 100 }, stale: false });
   await settle();

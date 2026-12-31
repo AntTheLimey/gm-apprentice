@@ -195,14 +195,15 @@
       return lost;
     }
 
-    // The server's state (with its stamps, or null when the answer has none) taken into the page.
+    // The server's state (with its stamps, or null when the answer has none) taken into the page. The first state
+    // heard is the crew as it stands when the page opens, not a change arriving: nothing flashes for it.
     function receive(raw, stamps) {
-      const state = cleanState(raw, o.lists);
+      const state = cleanState(raw, o.lists), first = lastServer === null;
       lastServer = state;
       const lost = stamps ? lostWrites(state, stamps) : null;
       if (lost) pending = mergePatch(lost, pending);
       const { state: next, changed } = mergeState(o.getLocal(), state, pendingSet());
-      o.onState(next, changed);
+      o.onState(next, first ? {} : changed);
     }
 
     // The code was refused: nothing waiting is sent, and the page shows the server's state (or its own seed).
