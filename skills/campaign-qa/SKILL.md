@@ -182,6 +182,13 @@ site shows (`gma tones shown`) as one Info line, and walks them with the GM
 D&D 5e (2024) vaults only: slips in every PC's numbers (levels, hit
 dice, slots, attunement, more spent than owned), from one call.
 
+### Blades Sheets
+
+Blades in the Dark vaults only: `gma fitd-check "<vault>"` reads every
+scoundrel and crew note against the rules (ratings and Mastery, stress,
+trauma, load, stash and coin, rep, heat, claims, abilities) and prints
+findings with their book pages; none is written for the GM.
+
 ### Site Faults — `references/checks/site-faults.md`
 
 Vaults with a site only; skipped without a word otherwise. Faults in

@@ -118,16 +118,19 @@ Choose load level at the start of each score:
 - A 2nd Pistol (2 load)
 - A Large Weapon (2 load)
 - An Unusual Weapon (1 load)
-- Armor (1 load; enables standard armor box)
-- Heavy Armor (1 additional load; enables heavy armor box)
+- Armor (2 load; enables standard armor box)
+- +Heavy (3 load; enables heavy armor box)
 - Burglary Gear (1 load)
-- Climbing Gear (1 load)
+- Climbing Gear (2 load)
 - Arcane Implements (1 load)
 - Documents (1 load)
 - Subterfuge Supplies (1 load)
-- Demolition Tools (1 load)
+- Demolition Tools (2 load)
 - Tinkering Tools (1 load)
 - Lantern (1 load)
+
+To check a scoundrel or crew note against these limits and the rest
+of the sheet's rules, run `gma fitd-check "path/to/vault-or-note"`.
 
 Each playbook also has five distinctive personal items (Fine
 quality, light, rare, or otherwise specific to the type).

@@ -46,6 +46,7 @@ COMMANDS: dict[str, Command] = {
     "dnd-ddb": Command("dnd_ddb", "Bring a D&D 5e PC note up to date from D&D Beyond."),
     "dnd-sheet": Command("dnd_sheet", "Report and fill the derived numbers on a D&D 5e PC note."),
     "doctor": Command("doctor", "Check this machine is ready: Python, the skills' version, Node, the publish tool."),
+    "fitd-check": Command("fitd_check", "Blades in the Dark scoundrel and crew rules checks."),
     "graph-check": Command("graph_check", "Vault graph queries: orphans, unresolved links, dead ends, backlinks."),
     "gurps-check": Command("gurps_check", "GURPS 4e sheet arithmetic checks."),
     "gurps-skill-default": Command("gurps_skill_default", "Add a GURPS skill to a PC's sheet at its default level."),
