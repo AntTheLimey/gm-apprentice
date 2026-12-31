@@ -245,3 +245,33 @@ test('a lost write shows in GET: the field is back at its old value with a stamp
   assert.equal(got.state.coin, 9);
   assert.ok(got.stamps.heat < reportedByA, 'the client sees heat older than the stamp it was told: resend');
 });
+
+test('list slot ids out of range are ignored: cohorts 0-3, veteran 0-2, nothing written, GET still works', async () => {
+  const kv = withCode(fakeKV());
+  await send(kv, { seed: { heat: 1 }, note: 'h1' });
+  const before = kv.store.get(KEY);
+  for (const patch of [{ cohorts: { 999999999: { name: 'X' }, 4: { name: 'Y' }, '-1': { name: 'Z' }, '01': { name: 'W' } } }, { veteran: { 3: { from: 'a', name: 'b' }, 999999999: { from: 'a', name: 'b' } } }]) {
+    const r = core.applyPatch(JSON.parse(before), patch, 5);
+    assert.deepStrictEqual(r, JSON.parse(before));
+  }
+  await send(kv, { patch: { cohorts: { 999999999: { name: 'X' } }, veteran: { 3: {} } } });
+  assert.equal(kv.store.get(KEY), before);
+  const got = await (await get(kv, KEY, 'h1')).json();
+  assert.equal(got.state.cohorts.length, 4);
+  assert.equal(got.state.veteran.length, 0);
+  const ok = core.applyPatch(JSON.parse(before), { cohorts: { 3: { name: 'D' } }, veteran: { 2: { from: 'a', name: 'b' } } }, 5);
+  assert.equal(core.toState(ok).cohorts[3].name, 'D');
+  assert.equal(core.toState(ok).veteran.length, 3);
+});
+
+test('__proto__, constructor and prototype are ignored as map keys and list ids', () => {
+  const r0 = core.seedRecord({ heat: 1 }, 1, 'h');
+  const json = '{"upgrades":{"__proto__":1,"constructor":1,"prototype":1,"Ok":1},"features":{"__proto__":true},"factions":{"__proto__":{"faction":"X"},"constructor":null,"fine":{"faction":"F","status":0}}}';
+  const r = core.applyPatch(r0, JSON.parse(json), 5);
+  const s = core.toState(r);
+  assert.deepStrictEqual(s.upgrades, { Ok: 1 });
+  assert.deepStrictEqual(s.features, []);
+  assert.deepStrictEqual(s.factions.map((f) => f.id), ['fine']);
+  assert.deepStrictEqual(Object.keys(core.stamps(r)).filter((k) => /__proto__|constructor|prototype/.test(k)), []);
+  assert.equal({}.polluted, undefined);
+});

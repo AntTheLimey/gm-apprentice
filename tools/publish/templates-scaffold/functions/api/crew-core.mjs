@@ -24,6 +24,11 @@ export function isValidCrewKey(key) {
   return parts.length === 3 && isValidCampaign(parts[1]) && parts[2].length >= 1;
 }
 
+// Slot lists are fixed: a Crew has four cohorts and at most three Veteran circles.
+const SLOT_MAX = { cohorts: 3, veteran: 2 };
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const slotOk = (list, id) => !(list in SLOT_MAX) || (/^(0|[1-9]\d*)$/.test(id) && +id <= SLOT_MAX[list]);
+
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -65,6 +70,7 @@ export function applyPatch(record, patch, now) {
       if (!isObj(value)) continue;
       const map = rec.maps[name] || (rec.maps[name] = {});
       for (const [k, v] of Object.entries(value)) {
+        if (BAD_KEYS.has(k)) continue;
         setEntry(map, k, v === undefined ? null : (SET_LISTS.includes(name) && v ? true : v), now);
       }
     } else if (LISTS.includes(name)) {
@@ -72,6 +78,7 @@ export function applyPatch(record, patch, now) {
       const list = rec.lists[name] || (rec.lists[name] = {});
       for (const [id, item] of Object.entries(value)) {
         const key = listItemId(name, id, item);
+        if (BAD_KEYS.has(key) || !slotOk(name, key)) continue;
         let stored = item === undefined ? null : item;
         if (name === 'factions' && isObj(stored) && !stored.id) stored = { id: key, ...stored };
         setEntry(list, key, stored, now);
