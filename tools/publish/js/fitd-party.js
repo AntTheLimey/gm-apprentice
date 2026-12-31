@@ -34,8 +34,7 @@
     const T = Object.prototype.hasOwnProperty.call(B.crews, crew.type) ? B.crews[crew.type] : null;
     if (!T) return null;
     const st = { claims: {}, lairUp: {}, upgrades: {}, ...cleanCrewRecord(B, crew.seed), ...cleanCrewRecord(B, record) };
-    const turf = R.claimMap(T, st).turfHeld();
-    return { st, cap: R.coinCap(T, st), repMax: 12 - turf };
+    return { st, cap: R.coinCap(T, st), repMax: R.repMax(T, st) };
   }
 
   function stripHtml(B, crew, record, href) {

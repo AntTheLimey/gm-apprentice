@@ -46,6 +46,9 @@
     return n ? v.effects.coinCap[Math.min(n, v.effects.coinCap.length) - 1] : 4;
   }
 
+  // The most rep a crew can hold: 12 less each Turf claim held.
+  const repMax = (T, s) => 12 - claimMap(T, s).turfHeld();
+
   // renderCrew(s, B, ctx) -> HTML. ctx: { type (crew type id), open (unlocked by tonight's code), refused (the server
   // turned the code down: the locked bar says so),
   // preview (a blank crew type: no code bar), changed ({ field: true } flashes what another phone changed) }
@@ -64,7 +67,7 @@
           <div class="${fl('heat')}"><span class="vl">Heat <b>${esc(s.heat)}/9</b></span>${boxes(9, s.heat, 'heat', { name: 'Heat', cls: 'bx vs' })}</div>
           <div><span class="vl">Wanted <b>${esc(s.wanted)}/4</b></span>${boxes(4, s.wanted, 'wanted', { name: 'Wanted level', cls: 'bx vs' })}</div>
           <div class="${fl('coin')}"><span class="vl">Coin</span><b>${esc(s.coin)}/${esc(capN)}</b></div>
-          <div class="${fl('rep')}"><span class="vl">Rep</span><b>${esc(s.rep)}/${12 - turf}</b></div>
+          <div class="${fl('rep')}"><span class="vl">Rep</span><b>${esc(s.rep)}/${repMax(T, s)}</b></div>
           <div><span class="vl">Tier</span><b>${esc(TIERS[s.tier])}</b> <span class="vl" style="margin-left:4px">${esc(s.hold)}</span></div>
           <div><span class="vl">Crew XP</span><b>${esc(s.xp)}/8</b></div>
         </div>
@@ -88,8 +91,8 @@
               return `<b>${esc(cl.name)}</b>${cl.benefit ? ': ' + esc(cl.benefit) : ''} ${ok ? `<button type="button" class="btn" data-act="claimgo">${held ? 'Give it up' : 'Claim it'}</button>` : '<span class="mut">Not connected to anything you hold yet: take a claim next to it first.</span>'}`; })() : '<span class="mut">Tap a claim to see it. Outlined claims connect to what you hold.</span>'}</div>
           </div>
           <div data-tab="claims" data-a="rep" class="${ctab === 'claims' ? 'cur ' : ''}blk${fl('rep')}" style="--o:2">
-            <div class="bar"><span>Rep</span><span class="right">${esc(s.rep)} / ${12 - turf}${turf ? ` · ${turf} turf` : ''}</span></div>
-            ${boxes(12, s.rep, 'rep', { name: 'Rep', turfFrom: 12 - turf })}
+            <div class="bar"><span>Rep</span><span class="right">${esc(s.rep)} / ${repMax(T, s)}${turf ? ` · ${turf} turf` : ''}</span></div>
+            ${boxes(12, s.rep, 'rep', { name: 'Rep', turfFrom: repMax(T, s) })}
             <div class="grid2" style="margin-top:8px">
               <div><div class="bar"><span>Hold</span></div><div class="load">${['weak', 'strong'].map(h => `<button type="button" class="chip${s.hold === h ? ' on' : ''}" data-k="hold" data-v="${h}">${cap(h)}</button>`).join('')}</div></div>
               <div><div class="bar"><span>Tier</span><span class="right">${esc(TIERS[s.tier])}</span></div><span class="tierc">${[0, 1, 2, 3].map(i => `<button type="button" class="dot${i < s.tier ? ' on' : ''}" data-k="tier" data-i="${i}" aria-label="Tier ${i + 1}${i < s.tier ? ', marked' : ''}"></button>`).join('')}</span></div>
@@ -156,7 +159,7 @@
         </div></div>`;
   }
 
-  const api = { renderCrew, crewState, claimMap, coinCap, STATUS, TIERS };
+  const api = { renderCrew, crewState, claimMap, coinCap, repMax, STATUS, TIERS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BladesCrewSheet = api;
 })(typeof window !== 'undefined' ? window : globalThis);

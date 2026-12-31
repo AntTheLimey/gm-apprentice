@@ -203,3 +203,23 @@ describe('the crew watch on the board', () => {
     assert.ok(!('notes' in seen[0]));
   });
 });
+
+describe('shared figures and partial records', () => {
+  it('the crew sheet exports repMax: 12 less the turf held, the one rule the sheet and the board use', () => {
+    const R = require('../js/fitd-crew-sheet.js');
+    const T = B.crews.shadows;
+    const turf = []; T.claims.forEach((row, r) => row.forEach((c, i) => { if (c.name === 'Turf') turf.push(`${r}-${i}`); }));
+    assert.equal(R.repMax(T, { claims: {} }), 12);
+    assert.equal(R.repMax(T, { claims: { [turf[0]]: true, [turf[1]]: true } }), 10);
+  });
+  it('a partial record changes only the fields it has; the rest stay the seed\'s', () => {
+    const m = manifest(), seed = m.crews[0].seed;
+    assert.deepEqual(P.cleanCrewRecord(B, { heat: 8 }), { heat: 8 });
+    assert.deepEqual(P.cleanCrewRecord(B, {}), {});
+    assert.deepEqual(P.cleanCrewRecord(B, null), {});
+    const s = draw(m, { crewStates: { [m.crews[0].key]: { heat: 8 } } }).match(/<div class="strip">[\s\S]*?<\/div>/)[0];
+    assert.match(s, /Heat<\/span>8 \/ 9/);
+    assert.match(s, new RegExp(`Coin</span>${seed.coin} / 4<`));
+    assert.match(s, new RegExp(`Crew XP</span>${seed.xp} / 8<`));
+  });
+});
