@@ -221,18 +221,35 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
     });
   });
 
-  it('a refused code locks the bar again and the tap is not kept', async () => {
+  it('a refused code locks the bar again and says why: at once when the seed is due, or on the first tap', async () => {
+    const MSG = '/That code didn\'t work, or no session is open tonight\./.test(document.querySelector(".codebar").textContent)';
+    // no record yet: Unlock sends the seed straight away, and its 403 locks the bar
     await reset();
+    await withPage({ width: 1300, height: 900 }, async (page) => {
+      await open(page);
+      await press(page, '#bs-code');
+      await page.type('WXYZ');
+      await press(page, '[data-act="unlock"]');
+      await page.waitFor(MSG, 5000);
+      assert.ok(await page.evaluate('document.querySelector(".codebar").classList.contains("nudge")'));
+      assert.ok(api.puts().length >= 1 && api.puts().every((p) => p.status === 403));
+      assert.equal(await page.evaluate('localStorage.getItem("cr:code")'), null);
+      assert.equal(api.store.has(island.key), false);
+    });
+    // a seeded crew: the bar unlocks (nothing to send yet), the first tap's 403 locks it, and the tap is not kept
+    await reset();
+    assert.equal(await crewPut({ seed: island.seed, note: island.note, gen: island.gen }), 200);
+    api.requests.length = 0;
     await withPage({ width: 1300, height: 900 }, async (page) => {
       await open(page);
       await unlock(page, 'WXYZ');
       await press(page, '.bs [data-k="heat"][data-i="5"]');
-      await page.waitFor('/That code didn\'t work, or no session is open tonight\./.test(document.querySelector(".codebar").textContent)', 5000);
+      await page.waitFor(MSG, 5000);
       assert.ok(await page.evaluate('document.querySelector(".codebar").classList.contains("nudge")'));
-      assert.ok(api.puts().every((p) => p.status === 403));
+      assert.ok(api.puts().length >= 1 && api.puts().every((p) => p.status === 403));
       assert.equal(await page.evaluate('localStorage.getItem("cr:code")'), null);
       assert.equal(await page.evaluate('document.querySelector(".vitals b").textContent'), '3/9');
-      assert.equal(api.store.has(island.key), false);
+      assert.equal(api.core.toState(JSON.parse(api.store.get(island.key))).heat, 3);
     });
   });
 
