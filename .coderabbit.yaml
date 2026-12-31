@@ -11,6 +11,3 @@ reviews:
     - "!tools/publish/package-lock.json"
     - "!.claude-plugin/plugin.json"
     - "!skills/shared/gma/llms/**"
-    # Temporary for #1117 (137 files): removed before merge.
-    - "!tools/publish/lib/templates/fitd/data/**"
-    - "!tools/publish/test/**"
