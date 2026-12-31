@@ -294,19 +294,26 @@
       host.querySelectorAll('textarea.auto').forEach(grow);
       changed = {}; deferred = false;
     }
-    // A redraw from the server waits while a box on the sheet is being typed in, and comes when it is left.
+    // A redraw from the server waits while a box on the sheet is being typed in, and while a finger or button is
+    // down on it (a redraw between press and release would swap the button out and lose the tap); it comes after.
+    let pressing = false;
+    const later = () => { if (deferred && !typing() && !pressing) draw(); };
     function drawSoon(ch) {
       Object.assign(changed, ch || {});
-      if (typing()) { deferred = true; return; }
+      if (typing() || pressing) { deferred = true; return; }
       draw();
     }
-    host.addEventListener('focusout', () => { setTimeout(() => { if (deferred && !typing()) draw(); }, 0); });
+    host.addEventListener('pointerdown', () => { pressing = true; });
+    document.addEventListener('pointerup', () => { pressing = false; setTimeout(later, 0); });
+    document.addEventListener('pointercancel', () => { pressing = false; setTimeout(later, 0); });
+    host.addEventListener('focusout', () => { setTimeout(later, 0); });
 
     const sync = live ? createSync({
       fetch: window.fetch.bind(window), key: data.key, note: data.note, seed: data.seed,
       code: codeNow,
       getLocal: () => s,
-      onState: (next, ch) => { s = next; drawSoon(ch); },
+      // nothing new (a poll that found the crew as this phone has it): no redraw
+      onState: (next, ch) => { const same = JSON.stringify(next) === JSON.stringify(s); s = next; if (!same) drawSoon(ch); },
       onLocked: () => {
         store.del(CODE_KEY); draw();
         const bar = host.querySelector('.codebar'); if (bar) { bar.classList.remove('nudge'); void bar.offsetWidth; bar.classList.add('nudge'); }
@@ -386,7 +393,7 @@
       if (t.dataset.f) s[t.dataset.f] = t.value;
       if (t.dataset.coh && s.cohorts[Number(t.dataset.coh)]) s.cohorts[Number(t.dataset.coh)][t.dataset.cf] = t.value;
       commit(before, false);
-      if (deferred && !typing()) draw();
+      later();
     });
     document.addEventListener('input', (e) => { if (e.target.matches && e.target.matches('textarea.auto')) grow(e.target); });
     keyActivate(host);
