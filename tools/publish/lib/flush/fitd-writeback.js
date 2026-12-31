@@ -18,7 +18,7 @@ const { splitWidened, normalizeTitle } = require('../templates/gurps/tables');
 const { splitTableRow } = require('../wikilink');
 const { outlineNote, plain } = require('./dnd-writeback');
 const { readPc, isFitDConsumedTitle, findIn, idByName, loose } = require('../templates/fitd/parse');
-const { clockId } = require('../templates/fitd/clocks');
+const { projectIds, isClockRow } = require('../templates/fitd/clocks');
 const { blades } = require('../templates/fitd/data');
 const { cleanBlob } = require('../../js/fitd-live.js');
 
@@ -513,12 +513,15 @@ function applyFitDFlush(markdown, record, options = {}) {
   if (has('projects')) {
     const sec = e.section('long-term projects');
     const pt = sec && tableOf(sec, PROJECT_COLUMNS);
+    // The rows the sheet reads as clocks, by their ids as the sheet gives them (parse.js).
+    const clockRows = pt ? pt.rows.filter((r) => e.open(r.i) && isClockRow(...[0, 1, 2].map((k) => cellWords(r.cells[k] || '').trim()))) : [];
+    const rowIds = projectIds(clockRows.map((r) => cellWords(r.cells[0]).trim()));
     for (const p of L.projects) {
       if (!p.id) continue;
       const np = n.projects.find((q) => q.id === p.id);
       if (!np) { skipped.push(`project "${shown(p.label)}" (not in the note)`); continue; }   // never retried: never re-added
       if (np.filled === p.filled) continue;
-      const row = pt && pt.rows.find((r) => e.open(r.i) && clockId(cellWords(r.cells[0])) === p.id && /^\d+$/.test(cellWords(r.cells[1] || '')));
+      const row = clockRows[rowIds.indexOf(p.id)];
       scalarField(`Project ${shown(np.label)}`, np.filled, p.filled, () => !!row && setCell(e, row, 2, String(p.filled)), 'projects');
     }
   }

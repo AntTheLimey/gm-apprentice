@@ -137,6 +137,13 @@ describe('fitd flush: each field to its own line or cell, nothing else changed',
     expectOnly('Nyra Vale', (b) => { b.projects[0].filled = 5; },
       ['| Map the bell tower\'s hidden stair | 8 | 3 |'], ['| Map the bell tower\'s hidden stair | 8 | 5 |']);
   });
+  it('two projects whose names make the same id: each keeps its own clock', () => {
+    const st = variant('same-id', 'Nyra Vale', (t) => t.replace('| Learn the Old Tongue | ongoing | |', '| Get map | 4 | 1 |\n| Get-map | 6 | 2 |'));
+    const ids = st.pcIsland('nyra-vale').model.projects.filter((p) => p.id).map((p) => p.id);
+    assert.equal(new Set(ids).size, ids.length, ids.join(', '));
+    expectOnly('Nyra Vale', (b) => { b.projects.find((p) => p.label === 'Get-map').filled = 5; }, ['| Get-map | 6 | 2 |'], ['| Get-map | 6 | 5 |'], st);
+    expectOnly('Nyra Vale', (b) => { b.projects.find((p) => p.label === 'Get map').filled = 3; }, ['| Get map | 4 | 1 |'], ['| Get map | 4 | 3 |'], st);
+  });
   it('a project the note no longer has is named, never added back; the unreadable row is left as it is', () => {
     const md = TEXT('Nyra Vale');
     const blob = blobFor(siteFor(), 'Nyra Vale');

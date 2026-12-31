@@ -12,7 +12,7 @@ const {
 } = require('../sheet-parse');
 const { isTemplateNote } = require('../../placeholders');
 const { blades } = require('./data');
-const { projectClock } = require('./clocks');
+const { projectClock, projectIds, isClockRow } = require('./clocks');
 
 // The `## ` sections the sheet takes over: each is on the sheet, or under it as written.
 const CONSUMED = ['stat sheet', 'special abilities', 'friends & rivals', 'long-term projects', 'stash & coin', 'equipment', 'notes'];
@@ -269,12 +269,11 @@ function readFriends(html, m, P) {
 }
 
 function readProjects(html, m) {
-  return consumeTable(html, PROJECT_COLUMNS, (cells) => {
+  const left = consumeTable(html, PROJECT_COLUMNS, (cells) => {
     const [label, size, progress] = cells;
     if (!label && !progress) return true;   // the template's blank row
-    const n = Number(size);
-    if (label && /^\d+$/.test(size) && n > 0 && n <= 12 && /^\d*$/.test(progress) && (Number(progress) || 0) <= n) {
-      m.projects.push(projectClock(label, n, Number(progress) || 0));
+    if (isClockRow(label, size, progress)) {
+      m.projects.push(projectClock(label, Number(size), Number(progress) || 0));
     } else {
       const cut = cells.slice();
       while (cut.length && !cut[cut.length - 1]) cut.pop();
@@ -282,6 +281,9 @@ function readProjects(html, m) {
     }
     return true;
   }, { links: true });
+  const clocks = m.projects.filter((p) => p.kind === 'project');
+  projectIds(clocks.map((p) => p.label)).forEach((id, k) => { clocks[k].id = id; });
+  return left;
 }
 
 function readStash(html, m) {
