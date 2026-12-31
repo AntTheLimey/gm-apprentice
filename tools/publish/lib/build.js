@@ -2410,6 +2410,9 @@ function buildSite(options) {
           const portrait = pEntry ? 'images/' + pEntry.relPath : null;
           fx.partyEntries.push({ name: page.displayTitle || page.title, outputPath: page.outputPath, portrait, data: systemOut.liveData || systemOut.boardOnly });
         }
+        // A Blades scoundrel's page drops age and nationality from its header only when it has its sheet: its link
+        // preview follows the page (previews.js).
+        page.hasSystemSheet = !!systemOut.sheetHtml;
         html = pcTemplate(page, processed, sections, navFor, config, imageMap, storyHtml, {
           publishConfig,
           pages,

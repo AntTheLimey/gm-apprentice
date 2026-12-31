@@ -53,8 +53,9 @@ function rowsFor(page, ctx) {
   const fm = page.frontmatter || {};
   if (fm.type === 'pc') {
     // The CoC folio prints the player (its identity plate) but none of the header badges.
-    // A Blades scoundrel's page (its sheet on) leaves age and nationality out of its header (templates/pc.js).
-    const drop = ctx && ctx.bladesSheet && !isCrew(fm) ? BLADES_DROPPED : null;
+    // A Blades scoundrel's page with its sheet leaves age and nationality out of its header (templates/pc.js); a PC
+    // whose page has no sheet keeps them, as its page does.
+    const drop = ctx && ctx.bladesSheet && page.hasSystemSheet && !isCrew(fm) ? BLADES_DROPPED : null;
     return [['Player', labelsForLinks(valueText(fm.player_name))], ...(ctx && ctx.cocFolio ? [] : headerMeta(fm, ctx.headerFacts, drop))];
   }
   if (!own(FACT_FIELDS, fm.type)) return [];

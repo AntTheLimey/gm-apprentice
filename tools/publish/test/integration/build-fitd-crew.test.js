@@ -56,3 +56,20 @@ describe('build integration: a Blades crew with gm-only fences in its sheet sect
     }
   });
 });
+
+describe('build integration: a Blades PC\'s link preview prints what its page header prints', () => {
+  it('a scoundrel with a sheet drops age and nationality, as its page does; a PC with no sheet keeps them', () => {
+    const { site } = require('../helpers/fitd-site');
+    const st = site({});
+    try {
+      st.write(path.join('Characters', 'PCs', 'Ada Quill.md'), '---\ntype: pc\nplayer_name: "Sim player D"\nage: 51\nnationality: "Iruvian"\ndisplay_meta: [age, nationality]\n---\n\n## Background\n\nA retired fence.\n');
+      st.rebuild();
+      const cards = JSON.parse(fs.readFileSync(path.join(st.work, 'docs', 'previews.json'), 'utf8'));
+      const facts = (slug) => cards[`characters/pcs/${slug}.html`].f.map(([label]) => label);
+      assert.ok(!facts('marta-greaves').includes('Age') && !facts('marta-greaves').includes('Nationality'), facts('marta-greaves').join(', '));
+      assert.ok(facts('ada-quill').includes('Age') && facts('ada-quill').includes('Nationality'), facts('ada-quill').join(', '));
+      const page = fs.readFileSync(path.join(st.work, 'docs', 'characters', 'pcs', 'ada-quill.html'), 'utf8');
+      assert.match(page, /Iruvian/, 'the page prints it too');
+    } finally { st.cleanup(); }
+  });
+});
