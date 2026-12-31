@@ -105,25 +105,57 @@ test('fetch: false keeps the state in this browser only: save writes localStorag
   } finally { globalThis.fetch = real; }
 });
 
-test('a code set mid-session: the same PC\'s device-key state is adopted under the code key, saved to KV, and kept where it was', async () => {
+// A fetch double answering each GET with `state` (null: KV has none) and each PUT with {}.
+function kvFetch(state) {
+  const calls = [];
+  function f(url, opts) {
+    calls.push({ url, opts });
+    const body = opts && opts.method === 'PUT' ? {} : (state ? { state } : {});
+    return Promise.resolve({ json: () => Promise.resolve(body) });
+  }
+  f.calls = calls;
+  return f;
+}
+const puts = (f) => f.calls.filter((c) => c.opts && c.opts.method === 'PUT').map((c) => JSON.parse(c.opts.body));
+
+test('a code set mid-session: the same PC\'s device-key state is adopted once under the code key, sent to KV only when KV has none', async () => {
   const s = fakeStorage({
     'loadout:device': 'dX',
     'cr:code': JSON.stringify({ code: 'ABCD' }),
     'loadout:c:p:dX': JSON.stringify({ hp: 3 }),
     'loadout:c:other:dX': JSON.stringify({ hp: 9 }),
   });
-  const f = deferredFetch();
+  const f = kvFetch(null);
   const store = ls.createStore({ campaignId: 'c', pcSlug: 'p', storage: s, fetch: f });
   assert.equal(store.key, 'loadout:c:p:ABCD');
   assert.deepEqual(store.readCache(), { hp: 3 });
-  assert.deepEqual(JSON.parse(s.getItem('loadout:c:p:ABCD')), { hp: 3 });
-  assert.equal(s.getItem('loadout:c:p:dX'), JSON.stringify({ hp: 3 }), 'the device copy stays');
-  assert.equal(f.calls.length, 1);
-  assert.deepEqual(JSON.parse(f.calls[0].opts.body), { key: 'loadout:c:p:ABCD', state: { hp: 3 } });
-  // a late KV read does not undo the adopted state
+  assert.equal(s.getItem('loadout:c:p:dX'), null, 'the device copy is taken, so a later code never adopts it again');
+  assert.equal(s.getItem('loadout:c:other:dX'), JSON.stringify({ hp: 9 }), 'another PC\'s copy stays');
+  assert.deepEqual(puts(f), [], 'nothing is sent before KV is asked');
   let got = null;
   store.hydrate((st) => { got = st; });
+  await tick(); await tick();
   assert.equal(got, null);
+  assert.deepEqual(puts(f), [{ key: 'loadout:c:p:ABCD', state: { hp: 3 } }], 'KV had none: the adopted state is sent');
+});
+
+test('a code set mid-session: KV\'s state under the code wins over the adopted device copy', async () => {
+  const s = fakeStorage({ 'loadout:device': 'dX', 'cr:code': JSON.stringify({ code: 'ABCD' }), 'loadout:c:p:dX': JSON.stringify({ hp: 3 }) });
+  const f = kvFetch({ hp: 7 });
+  const store = ls.createStore({ campaignId: 'c', pcSlug: 'p', storage: s, fetch: f });
+  let got = null;
+  store.hydrate((st) => { got = st; });
+  await tick(); await tick();
+  assert.deepEqual(got, { hp: 7 });
+  assert.deepEqual(store.readCache(), { hp: 7 });
+  assert.deepEqual(puts(f), [], 'the newer KV record is never overwritten');
+});
+
+test('the next session\'s code adopts nothing: the device copy went with the first code', () => {
+  const s = fakeStorage({ 'loadout:device': 'dX', 'cr:code': JSON.stringify({ code: 'ABCD' }), 'loadout:c:p:dX': JSON.stringify({ hp: 3 }) });
+  ls.createStore({ campaignId: 'c', pcSlug: 'p', storage: s, fetch: kvFetch(null) });
+  s.setItem('cr:code', JSON.stringify({ code: 'EFGH' }));
+  assert.equal(ls.createStore({ campaignId: 'c', pcSlug: 'p', storage: s, fetch: kvFetch(null) }).readCache(), null);
 });
 
 test('no adoption when the code key already has state, or the device key has none, or there is no code', () => {

@@ -73,26 +73,33 @@
         fetchImpl('/api/loadout?key=' + encodeURIComponent(key))
           .then(function (res) { return res.json(); })
           .then(function (j) {
-            if (!locallyChanged && j && j.state && typeof j.state === 'object') {
-              try { storage.setItem(key, JSON.stringify(j.state)); } catch (e) {}
-              onState(j.state);
-            }
+            var remote = j && j.state && typeof j.state === 'object' ? j.state : null;
+            if (!locallyChanged && remote) {
+              try { storage.setItem(key, JSON.stringify(remote)); } catch (e) {}
+              onState(remote);
+            } else if (!locallyChanged && adopted) syncKV(adopted);
+            adopted = null;
           })
           .catch(function () {});
       } catch (e) {}
     }
 
     // A session code set mid-session (the crew sheet's unlock, a change request) moves this player to the code's
-    // key. Taps made before it live under the device's key: the same PC's state there is taken over when the code's
-    // key has none, written under the new key and sent to KV. The device's copy stays where it was.
+    // key. Taps made before it live under the device's key: the same PC's state there is taken over, once, when this
+    // browser holds none under the code's key. It fills the cache only: KV is still asked (hydrate), and its state
+    // under the code wins; the adopted state is sent only when KV has none. The device's copy is taken, so a later
+    // session's code never brings those taps back.
+    var adopted = null;
     (function adopt() {
       var device = null;
       try { device = storage.getItem('loadout:device'); } catch (e) {}
       if (!device || device === player || readCache()) return;
+      var deviceKey = kvKey(opts.campaignId, opts.pcSlug, device);
       var old = null;
-      try { old = JSON.parse(storage.getItem(kvKey(opts.campaignId, opts.pcSlug, device)) || 'null'); } catch (e) {}
+      try { old = JSON.parse(storage.getItem(deviceKey) || 'null'); } catch (e) {}
       if (!old || typeof old !== 'object' || Array.isArray(old)) return;
-      save(old);
+      try { storage.setItem(key, JSON.stringify(old)); storage.removeItem(deviceKey); } catch (e) { return; }
+      adopted = old;
     })();
 
     return { key: key, player: player, readCache: readCache, save: save, hydrate: hydrate };
