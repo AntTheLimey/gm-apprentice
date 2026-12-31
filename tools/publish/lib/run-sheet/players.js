@@ -273,6 +273,7 @@ function forPlayers(model, state, { withheldWords, campaign, picId, keeper, expo
   // name (its file's); a known name by its first word. The party's own name and picture only for a note the model does
   // not hold (the reader holds every party note).
   const pcs = new Map((model.pcs || []).map((p) => [p.note, p]));
+  // (a Blades crew note is `type: pc`, but the model gives it the type `crew`: it is never a PC here, nor in a fight row)
   const isPcNote = (note) => { const i = infoOf(note); return Boolean(i && String(i.type || '').toLowerCase() === 'pc'); };
   function pcShown(note, fallback) {
     const p = pcs.get(note);

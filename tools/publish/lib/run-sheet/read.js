@@ -29,6 +29,7 @@ const { displayTitleOf, mapFolder, matchExcludedDir, buildLinkMap, MAP_PAGE } = 
 const { secretNamesOf, publicWordsOf, findSecretNames } = require('../note-faults');
 const { loadPublishConfig } = require('../config');
 const { unmaskedPlayAsOf } = require('./people-from-notes');
+const { isCrew } = require('../crew');
 const { parseNote } = require('../frontmatter');
 const { readSettings } = require('../settings/read');
 const { readSideColours, readRowDamageBox, readCountsAfter } = require('./side-colours');
@@ -796,7 +797,8 @@ function readSheet(vaultPath, { planRel = null, fm = {}, body = '', session = nu
       playerName: seen.name,
       // the same for the GM's own screens
       gmNamed: person ? shown.named : Boolean(gm),
-      type: low(nfm.type),
+      // a Blades crew sheet is `type: pc` but no one at the table: its own word, as the beats have it
+      type: isCrew(nfm) ? 'crew' : low(nfm.type),
       withheld: isWithheld(nfm),
       unseenAs: typeof nfm.unseen_as === 'string' ? nfm.unseen_as.trim() : '',
       unreadable: Boolean(read.unreadable),
