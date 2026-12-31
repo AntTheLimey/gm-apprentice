@@ -20,6 +20,7 @@ const { outlineNote, plain } = require('./dnd-writeback');
 const { readPc, isFitDConsumedTitle, findIn, idByName, loose } = require('../templates/fitd/parse');
 const { projectIds, isClockRow } = require('../templates/fitd/clocks');
 const { blades } = require('../templates/fitd/data');
+const { ATTRIBUTE_COLUMNS } = require('../templates/sheet-parse');
 const { cleanBlob } = require('../../js/fitd-live.js');
 
 const lower = (s) => String(s).toLowerCase();
@@ -328,7 +329,6 @@ function writeNotes(e, sec, have, want, changes, skipped, held) {
 // --- the scoundrel --------------------------------------------------------------------------------
 
 const ACTION_COLUMNS = [/^action$/i, /^(rating|dots)$/i];
-const ATTR_COLUMNS = [/^attribute$/i, /^value$/i];
 const HARM_COLUMNS = [/^level$/i, /^slot\s*1$/i, /^slot\s*2$/i];
 const ARMOR_COLUMNS = [/^type$/i, /^used$/i];
 const FRIEND_COLUMNS = [/^npc$/i, /^relationship$/i];
@@ -426,7 +426,7 @@ function applyFitDFlush(markdown, record, options = {}) {
   }
 
   // Stress and trauma. Stress over the note's boxes (Survivor, a crew upgrade) raises the count beside it.
-  const st = tableOf(statSub('stress & trauma'), ATTR_COLUMNS);
+  const st = tableOf(statSub('stress & trauma'), ATTRIBUTE_COLUMNS);
   if (has('stress') && L.stress !== n.stress) {
     const row = st && rowOf(e, [st], 'stress');
     scalarField('Stress', n.stress, L.stress, () => {
@@ -542,7 +542,7 @@ function applyFitDFlush(markdown, record, options = {}) {
   }
 
   // Coin and stash.
-  const sc = tableOf(e.section('stash & coin'), ATTR_COLUMNS);
+  const sc = tableOf(e.section('stash & coin'), ATTRIBUTE_COLUMNS);
   for (const k of ['coin', 'stash']) {
     if (!has(k) || L[k] === n[k]) continue;
     const row = sc && rowOf(e, [sc], k);

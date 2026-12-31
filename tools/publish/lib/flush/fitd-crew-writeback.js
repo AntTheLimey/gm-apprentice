@@ -10,7 +10,7 @@
 const { blades, turfNumber, turfSquare } = require('../templates/fitd/data');
 const { readCrew, isCrewConsumedTitle } = require('../templates/fitd/crew-parse');
 const { findIn } = require('../templates/fitd/parse');
-const { yesNo } = require('../templates/sheet-parse');
+const { yesNo, ATTRIBUTE_COLUMNS } = require('../templates/sheet-parse');
 const { cleanState } = require('../../js/fitd-crew.js');
 const {
   viewSections, noteEditor, fieldLine, lastFieldLine, rowOf, setCell, swapFirst, tableOf, addRow, cellWords, cellValue,
@@ -19,7 +19,6 @@ const {
 const { plain } = require('./dnd-writeback');
 
 const lower = (s) => String(s).toLowerCase();
-const ATTR_COLUMNS = [/^attribute$/i, /^value$/i];
 const CLAIM_COLUMNS = [/^claim$/i, /^where$/i];
 const COHORT_COLUMNS = [/^cohort$/i, /^type$/i, /^quality$/i, /^status$/i, /^gang\s*\/\s*expert$/i, /^armou?r$/i];
 const FACTION_COLUMNS = [/^faction$/i, /^status$/i];
@@ -271,7 +270,7 @@ function applyFitDCrewFlush(markdown, state, opts = {}) {
 
   // The Stat Sheet's table, and the Crew XP line.
   const stat = e.section('stat sheet');
-  const table = tableOf(stat, ATTR_COLUMNS);
+  const table = tableOf(stat, ATTRIBUTE_COLUMNS);
   const ROWS = [['tier', 'Tier', ['tier']], ['hold', 'Hold', ['hold']], ['rep', 'Rep', ['rep']], ['heat', 'Heat', ['heat']], ['wanted', 'Wanted Level', ['wanted level', 'wanted']], ['coin', 'Coin', ['coin']]];
   for (const [k, field, labels] of ROWS) {
     if (!has(k) || L[k] === n[k]) continue;

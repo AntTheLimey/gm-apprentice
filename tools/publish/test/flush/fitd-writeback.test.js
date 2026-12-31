@@ -82,6 +82,11 @@ describe('fitd flush: each field to its own line or cell, nothing else changed',
   });
   it('both harm slots of one level changed: both cells written', () =>
     expectOnly('Marta Greaves', (b) => { b.harm[2] = ['Broken arm', 'Cracked skull']; }, ['| 2 (Serious) | | |'], ['| 2 (Serious) | Broken arm | Cracked skull |']));
+  it('a Stat | Value table, as the sheet reads it: stress and coin written', () => {
+    const st = variant('stat-header', 'Marta Greaves', (t) => t.replace(/\| Attribute \| Value \|/g, '| Stat | Value |'));
+    expectOnly('Marta Greaves', (b) => { b.stress = 5; }, ['| Stress | 2 / 9 |'], ['| Stress | 5 / 9 |'], st);
+    expectOnly('Marta Greaves', (b) => { b.coin = 1; }, ['| Coin | 4 |'], ['| Coin | 1 |'], st);
+  });
   it('a pipe in harm text cannot make a cell', () =>
     expectOnly('Marta Greaves', (b) => { b.harm[3][0] = 'Cut | deep'; }, ['| 3 (Fatal) | | — |'], ['| 3 (Fatal) | Cut \\| deep | — |']));
   it('healing (the stored ticks)', () => expectOnly('Marta Greaves', (b) => { b.healing = 2; }, ['**Healing:** 0 / 4'], ['**Healing:** 2 / 4']));

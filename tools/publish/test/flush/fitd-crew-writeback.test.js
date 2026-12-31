@@ -119,6 +119,10 @@ describe('fitd crew flush: each field to its own place, nothing else changed', (
     assert.deepEqual(gone.changes, [{ text: '−Turf 1' }]);
     assert.deepEqual(gone.kept, []);
   });
+  it('a Field | Value stat table, as the sheet reads it', () => {
+    const st = make({ [CREW]: (t) => t.replace('| Attribute | Value |', '| Field | Value |') });
+    expectOnly((s) => { s.heat = 5; }, ['| Heat | 3 |'], ['| Heat | 5 |'], st);
+  });
   it('upgrades: the one list, Lair/Training/Quality/Mastery as the note has them', () => {
     expectOnly((s) => { s.lairUp.secure = 2; }, ['- Lair: Secure (1 of 2)'], ['- Lair: Secure']);
     expectOnly((s) => { delete s.upgrades['Thief Rigging']; }, ['- Thief Rigging'], []);
