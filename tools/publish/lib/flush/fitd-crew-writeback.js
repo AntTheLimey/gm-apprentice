@@ -14,7 +14,7 @@ const { yesNo, ATTRIBUTE_COLUMNS } = require('../templates/sheet-parse');
 const { cleanState } = require('../../js/fitd-crew.js');
 const {
   viewSections, noteEditor, fieldLine, lastFieldLine, rowOf, setCell, swapFirst, tableOf, addRow, cellWords, cellValue,
-  oneLine, shown, choice, writeAbilities, writeNotes,
+  oneLine, shown, choice, writeAbilities, writeNotes, SHAPES, HIDES,
 } = require('./fitd-writeback');
 const { plain } = require('./dnd-writeback');
 
@@ -81,6 +81,8 @@ function writeUpgrades(e, sec, T, C, n, L, changes, skipped) {
     const m = e.lines[i].match(/^(\s*[-*+]\s+)(.*?)\s*$/);
     if (!m) continue;
     last = i;
+    // an item with a link or formatting the crew parser leaves as written (takeItems): the GM's, never an upgrade's
+    if (SHAPES.test(m[2]) || HIDES.test(m[2])) continue;
     const id = slotOfItem(plain(m[2]), T, C);
     if (id && !items.has(id)) items.set(id, { i, bullet: m[1] });
   }

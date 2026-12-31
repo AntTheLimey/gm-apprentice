@@ -563,5 +563,5 @@ module.exports = {
   applyFitDFlush,
   // shared with the crew write-back (fitd-crew-writeback.js)
   viewSections, noteEditor, fieldLine, lastFieldLine, rowOf, setCell, swapFirst, tableOf, addRow, cellWords, cellValue,
-  oneLine, shown, choice, writeAbilities, writeNotes, VICE_LABEL,
+  oneLine, shown, choice, writeAbilities, writeNotes, VICE_LABEL, SHAPES, HIDES,
 };

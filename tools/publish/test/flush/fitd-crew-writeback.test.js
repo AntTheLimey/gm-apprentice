@@ -130,6 +130,11 @@ describe('fitd crew flush: each field to its own place, nothing else changed', (
     expectOnly((s) => { s.quality.Tools = 1; }, [], ['- Quality: Tools']);
     expectOnly((s) => { s.lairUp.vault = 1; }, [], ['- Lair: Vault (1 of 2)']);
   });
+  it('an upgrade item holding a link is the GM\'s (the sheet leaves it as written): taking it live adds a plain item', () => {
+    const st = make({ [CREW]: (t) => t.replace('- Thief Rigging', '- [Thief Rigging](https://example.com/rigging)') });
+    expectOnly((s) => { s.upgrades['Thief Rigging'] = 1; }, [], ['- Thief Rigging'], st);
+    assert.ok(st.note(CREW).includes('- [Thief Rigging](https://example.com/rigging)'));
+  });
   it('an upgrade the crew type starts with, unticked live: its line is kept and named, as the sheet would mark it again', () => {
     for (const change of [(s) => { s.training.Prowess = 0; }, (s) => { s.lairUp.hidden = 0; }]) {
       const md = TEXT_OF();
