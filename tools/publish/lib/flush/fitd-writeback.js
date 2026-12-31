@@ -33,6 +33,10 @@ const viewSections = (view, matcher) => splitWidened(view.sections, matcher).sec
 // shows otherwise than as written (a link, formatting, raw HTML).
 const HIDES = /<!--|%%|!\[|\{\{/;
 const SHAPES = /\[\[|\]\(|<|[*_`~\\]/;
+// The escapes this writer itself writes (cellValue's `\|`, safeLine's line-start escape) with what they escape: the
+// player's own words, not GM formatting, so a later edit of them is written.
+const OWN_ESCAPE = /^(\s*)\\(#+|>|<|`{3}|~{3}|=+\s*$|-+\s*$|[*_](\s*[*_]){2,}\s*$)/;
+const withoutOwnEscapes = (text) => String(text).split('\n').map((l) => l.replace(OWN_ESCAPE, '$1')).join('\n').replace(/\\\|/g, '');
 
 // A value as a short printable word for the flush report: the record is public, so no control character reaches it.
 function shown(v) {
@@ -100,7 +104,7 @@ function noteEditor(markdown, rules) {
     after(i, texts) { ops.push({ i, kind: 'after', texts }); },
     deleted: (i) => ops.some((o) => o.i === i && o.kind === 'del'),
     // R17: the note's text at these lines is the player's words only (all shown, nothing hidden or reshaped).
-    plain: (idxs, text) => idxs.every((i) => shown[i] === true) && !HIDES.test(text) && !SHAPES.test(text),
+    plain: (idxs, text) => idxs.every((i) => shown[i] === true) && !HIDES.test(text) && !SHAPES.test(withoutOwnEscapes(text)),
     // A line that holds something the page hides: never removed.
     hiding: (i) => shown[i] !== true || HIDES.test(lines[i]),
     changed: () => ops.length > 0,

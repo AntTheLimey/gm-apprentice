@@ -215,6 +215,16 @@ describe('fitd flush: what is never written', () => {
     assert.deepEqual(d.added, ['Owes Lark a knife.', '\\## GM Notes', 'not a heading']);
     assert.ok(lf(res.markdown).endsWith('## GM Notes\n\n{Keeper-only notes. Protected — skills never modify.}\n'));
   });
+  it('the writer\'s own escapes are the player\'s words: a heading-like line and a pipe in harm are written over next time', () => {
+    const first = flush(siteFor(), 'Marta Greaves', Object.assign(blobFor(siteFor(), 'Marta Greaves'), { notes: '# Remember' }));
+    const second = (() => { const b = blobFor(siteFor(), 'Marta Greaves'); b.harm[3][0] = 'Cut | deep'; return flush(siteFor(), 'Marta Greaves', b); })();
+    assert.ok(first.markdown.includes('\\# Remember') && second.markdown.includes('Cut \\| deep'));
+    const st = variant('own-escapes', 'Marta Greaves', (t) => t.replace('{Player-facing notes. Protected — skills never modify.}', '\\# Remember')
+      .replace('| 3 (Fatal) | | — |', '| 3 (Fatal) | Cut \\| deep | — |'));
+    const res = flush(st, 'Marta Greaves', (() => { const b = blobFor(st, 'Marta Greaves'); b.notes = 'New words.'; b.harm[3][0] = 'Scar'; return b; })());
+    assert.deepEqual(res.held, []);
+    assert.ok(res.markdown.includes('## Notes\n\nNew words.\n') && res.markdown.includes('| 3 (Fatal) | Scar | — |'), res.markdown);
+  });
   it('Notes holding a gm-only block are not rewritten: the player\'s text is handed back (R17)', () => {
     const st = variant('gm-only', 'Marta Greaves', (t) => t.replace('{Player-facing notes. Protected — skills never modify.}', 'Mine.\n\n<!-- gm-only -->\nSECRET\n<!-- /gm-only -->'));
     const md = st.pcNote('Marta Greaves');
