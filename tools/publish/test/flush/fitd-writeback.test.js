@@ -160,6 +160,25 @@ describe('fitd flush: each field to its own line or cell, nothing else changed',
   });
 });
 
+describe('fitd flush: a project the player started on the sheet', () => {
+  const started = (label, size, filled = 0) => ({ kind: 'project', id: label.toLowerCase().replace(/[^a-z0-9]+/g, '-'), label, size, filled, added: true });
+  it('fills the template\'s unnamed row', () => {
+    expectOnly('Marta Greaves', (b) => { b.projects.push(started('Buy a share of the Lamp', 6, 2)); },
+      ['| | 8 | |'], ['| Buy a share of the Lamp | 6 | 2 |']);
+  });
+  it('goes after the last row when none is unnamed, and reads back with the sheet\'s id', () => {
+    const res = expectOnly('Tobin Fell', (b) => { b.projects.push(started('Forge | papers', 8)); },
+      [], ['| Forge \\| papers | 8 | 0 |']);
+    assert.ok(res.changes.some((c) => /Forge/.test(c.field) && c.to === '0 / 8'), JSON.stringify(res.changes));
+    const st = variant('started', 'Tobin Fell', () => res.markdown);
+    assert.ok(st.pcIsland('tobin-fell').model.projects.some((p) => p.id === 'forge-papers' && p.size === 8));
+  });
+  it('one the note already has (written at an earlier wrap-up) writes only its progress', () => {
+    expectOnly('Nyra Vale', (b) => { b.projects[0] = { ...b.projects[0], filled: 4, added: true }; },
+      ['| Map the bell tower\'s hidden stair | 8 | 3 |'], ['| Map the bell tower\'s hidden stair | 8 | 4 |']);
+  });
+});
+
 describe('fitd flush: special abilities and Veteran picks', () => {
   const cutter = B.playbooks.cutter;
   const text = (name) => cutter.abilities.find((a) => a.name === name).text;

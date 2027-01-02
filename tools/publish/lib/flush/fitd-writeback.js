@@ -523,8 +523,9 @@ function applyFitDFlush(markdown, record, options = {}) {
     }
   }
 
-  // Long-term projects: the progress of the row of the same name. A project the note no longer has is named, never
-  // added back; a row the page could not read is left as it is.
+  // Long-term projects: the progress of the row of the same name. A project the player started on the sheet
+  // (`added`) and the note lacks gets its row: into the template's unnamed row, else after the last. Any other project
+  // the note no longer has is named, never added back; a row the page could not read is left as it is.
   if (has('projects')) {
     const sec = e.section('long-term projects');
     const pt = sec && tableOf(sec, PROJECT_COLUMNS);
@@ -534,6 +535,15 @@ function applyFitDFlush(markdown, record, options = {}) {
     for (const p of L.projects) {
       if (!p.id) continue;
       const np = n.projects.find((q) => q.id === p.id);
+      if (!np && p.added) {
+        const label = cellValue(p.label || '');
+        if (!pt || !label) { skipped.push(`project "${shown(p.label)}" (no Long-Term Projects table)`); retry.add('projects'); continue; }
+        const cells = [label, String(p.size), String(p.filled || 0)];
+        const unnamed = pt.rows.find((r) => e.open(r.i) && !e.deleted(r.i) && !r.used && !cellWords(r.cells[0] || '').trim());
+        if (unnamed) { unnamed.used = true; cells.forEach((c, i) => setCell(e, unnamed, i, c)); } else addRow(e, pt, cells);
+        changes.push({ field: `Project ${shown(p.label)}`, from: '—', to: `${p.filled || 0} / ${p.size}` });
+        continue;
+      }
       if (!np) { skipped.push(`project "${shown(p.label)}" (not in the note)`); continue; }   // never retried: never re-added
       if (np.filled === p.filled) continue;
       const row = clockRows[rowIds.indexOf(p.id)];

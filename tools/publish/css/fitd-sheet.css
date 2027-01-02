@@ -72,6 +72,9 @@
 /* Vigorous: a healing segment filled for good, which a tap cannot clear */
 .bs .seg.fixed { cursor: default; }
 .bs .proj { display: flex; gap: 10px; align-items: center; margin: 6px 0; }
+.bs .projadd { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.bs .projadd input { flex: 1 1 14em; min-width: 0; font: inherit; font-size: 16px; min-height: 36px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-card); color: var(--text); }
+.bs .projadd .sizes { display: flex; gap: 4px; }
 
 /* Notes from the sheet: it says, the player decides */
 .bs .note { border-left: 4px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, transparent); padding: 6px 10px; margin: 6px 0; font-size: 0.9rem; }
@@ -302,7 +305,7 @@
 .bs .cohort .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .bs .tierc { display: inline-flex; gap: 3px; }
 .bs .codebar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 10px; background: var(--bg-card); }
-.bs .codebar input { font: inherit; font-size: 16px; width: 7rem; min-height: 36px; padding: 2px 8px; text-transform: uppercase; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-card); color: var(--text); }
+.bs .codebar input { font: inherit; font-size: 16px; width: 10rem; min-height: 36px; padding: 2px 8px; text-transform: uppercase; border: 1px solid var(--line); border-radius: 4px; background: var(--bg-card); color: var(--text); }
 .bs .codebar.open { border-color: var(--accent); }
 .bs .nudge { animation: bs-nudge .4s; }
 @keyframes bs-nudge { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }

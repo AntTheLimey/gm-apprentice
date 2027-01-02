@@ -282,3 +282,19 @@ test('a one-segment clock is a whole circle, so its fill shows', () => {
   assert.match(S.clock(1, 0, 'proj-0'), /class="seg"/);
   assert.match(S.clock(1, 1, 'proj-0'), /class="seg on"/);
 });
+
+// A project the player starts on the sheet: its id is made as the note's rows make theirs, it is new until the note
+// has it, and a blob's `added` mark survives cleaning.
+test('a started project gets the note\'s kind of id, a book size, and stays new until the note has it', () => {
+  const lantern = { kind: 'project', id: 'get-map', label: 'Get map', size: 8, filled: 0 };
+  const p = L.newProject([lantern], '  Get   map ', 5);
+  assert.deepEqual(p, { kind: 'project', id: 'get-map-2', label: 'Get map', size: 8, filled: 0, added: true });
+  assert.equal(L.newProject([], '   '), null);
+  assert.equal(L.newProject([], 'Boat', 12).size, 12);
+  const m = model('cutter', { projects: [lantern] });
+  const kept = L.stateFrom(m, { projects: [lantern, p] }, B);
+  assert.equal(kept.projects[1].added, true);
+  const written = L.stateFrom(model('cutter', { projects: [lantern, { ...p, added: undefined }] }), { projects: [lantern, { ...p, filled: 2 }] }, B);
+  assert.equal(written.projects[1].added, undefined);
+  assert.equal(written.projects[1].filled, 2);
+});

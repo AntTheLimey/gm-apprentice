@@ -83,7 +83,8 @@
         if (!isObj(p)) return null;
         if (typeof p.id === 'string') {
           const size = intIn(p.size, 1, CLOCK_TOP, 4);
-          return { kind: 'project', id: p.id.slice(0, 200), label: text(p.label, 200), size, filled: intIn(p.filled, 0, size, 0) };
+          const out = { kind: 'project', id: p.id.slice(0, 200), label: text(p.label, 200), size, filled: intIn(p.filled, 0, size, 0) };
+          return p.added === true ? { ...out, added: true } : out;
         }
         return typeof p.text === 'string' ? { text: text(p.text, 2000) } : null;
       }).filter(Boolean);
@@ -93,14 +94,28 @@
 
   // The sheet's state: the note's (its model, the vault layer), the store's blob laid over it. The playbook is always
   // the note's. Projects merge by id: the blob saves the whole list, so one the note gained since (a change request
-  // adds them; none is deleted live) is added after the saved ones, which keep their saved progress.
+  // adds them; none is deleted live) is added after the saved ones, which keep their saved progress. A project the
+  // player started (`added`) is new until the note has it: wrap-up writes it there, and from then it is the note's.
   function stateFrom(model, blob, B) {
     const note = S.pcState(model), saved = cleanBlob(blob, B, model.playbook);
     if (Array.isArray(saved.projects)) {
       const ids = new Set(saved.projects.map((p) => p.id).filter(Boolean));
-      saved.projects = [...saved.projects, ...(note.projects || []).filter((p) => p.id && !ids.has(p.id))];
+      const inNote = new Set((note.projects || []).map((p) => p.id).filter(Boolean));
+      saved.projects = [...saved.projects.map((p) => (p.added && inNote.has(p.id) ? (({ added, ...rest }) => rest)(p) : p)),
+        ...(note.projects || []).filter((p) => p.id && !ids.has(p.id))];
     }
     return { ...note, ...saved, playbook: model.playbook, view: 'sheet' };
+  }
+
+  // A project the player starts: its id made as the note's rows make theirs (lib/templates/fitd/clocks.js), so the row
+  // wrap-up adds reads back with the same id. Null for a name with nothing in it.
+  function newProject(projects, label, size) {
+    const name = String(label || '').replace(/\s+/g, ' ').trim().slice(0, S.PROJECT_NAME_MAX);
+    if (!name) return null;
+    const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), used = new Set(projects.map((p) => p.id).filter(Boolean));
+    let id = base;
+    for (let k = 2; used.has(id); k++) id = `${base}-${k}`;
+    return { kind: 'project', id, label: name, size: S.PROJECT_SIZES.includes(size) ? size : 8, filled: 0, added: true };
   }
 
   // The crew figures that change a scoundrel's sheet, cleaned: Mastery and the upgrades.
@@ -148,7 +163,7 @@
     return { start, poll };
   }
 
-  const api = { LIVE_KEYS, blobOf, cleanBlob, stateFrom, cleanCrew, createCrewWatch, POLL_MS };
+  const api = { LIVE_KEYS, blobOf, cleanBlob, stateFrom, newProject, cleanCrew, createCrewWatch, POLL_MS };
   if (node) module.exports = api;
   root.BladesLive = api;
 
@@ -176,9 +191,16 @@
     const effects = () => S.effectsFor(B, s, crew ? { type: crew.type, state: crewNow } : null, data.crewName);
     const attrOf = (a) => Object.keys(C.actions).find((k) => C.actions[k].map((x) => x.toLowerCase()).includes(a));
 
-    // The text box a redraw must give back: a Who field, the notes, or a harm cell.
+    // The text box a redraw must give back: a Who field, the notes, a harm cell, or a new project's name.
     const textBox = (a) => (!a || !host.contains(a) || !/^(INPUT|TEXTAREA)$/.test(a.tagName) ? null
-      : a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.dataset.h ? `[data-h="${a.dataset.h}"]` : null);
+      : a.id === 'bs-proj-name' ? '#bs-proj-name' : a.dataset.f ? `[data-f="${a.dataset.f}"]` : a.dataset.h ? `[data-h="${a.dataset.h}"]` : null);
+    // A new project's name box: its words kept on the page (never saved) while the player picks a size.
+    const projName = () => { const el = host.querySelector('#bs-proj-name'); if (el && s.projAdd) s.projAdd.label = el.value; return el ? el.value : ''; };
+    function addProject() {
+      const p = newProject(s.projects, projName(), s.projAdd && s.projAdd.size);
+      if (!p) { Cl.toast('Give the project a name first'); return; }
+      s.projects = [...s.projects, p]; s.projAdd = null; save();
+    }
     const redraw = Cl.createRedraw({
       host, textBox,
       render: () => S.renderPc(s, B, { effects: effects(), playbookName: data.playbookName, refOpen: matchMedia('(min-width: 761px)').matches }),
@@ -247,6 +269,11 @@
       else if (act === 'endscore') { s.load = null; s.used = {}; s.armor.armor = false; s.armor.heavy = false; }
       else if (act === 'tab') { s.tab = v; Cl.store.set(viewKey, v); draw(); Cl.scrollToTabs(host); return; }
       else if (act === 'tpick') s.traumaOpen = !s.traumaOpen;
+      else if (act === 'proj-open') { s.projAdd = { open: true, size: 8, label: '' }; draw(); const el = host.querySelector('#bs-proj-name'); if (el) el.focus(); return; }
+      else if (act === 'proj-size') { projName(); s.projAdd.size = Number(v); draw(); return; }
+      else if (act === 'proj-cancel') { s.projAdd = null; draw(); return; }
+      else if (act === 'proj-add') { addProject(); return; }
+      else if (act === 'proj-del') { const p = s.projects[i]; if (!p || !p.added) return; s.projects = s.projects.filter((_, j) => j !== i); Cl.toast(`${p.label}: removed`, undo); }
       else return;
       save();
     });
@@ -254,6 +281,7 @@
     // in as a new element, which may then fire no change of its own. The same words saved twice send nothing.
     function saveBox(t) {
       if (!t || !t.closest || !t.closest('.bs') || !textBox(t)) return;
+      if (t.id === 'bs-proj-name') { projName(); return; }
       if (t.dataset.f) { if (s[t.dataset.f] !== t.value) { s[t.dataset.f] = t.value; persist(); } return; }
       const [l, j] = t.dataset.h.split('-'), had = s.harm[l][Number(j)], now = t.value.trim();
       if (had === now) return;
@@ -263,6 +291,7 @@
     }
     host.addEventListener('change', (e) => saveBox(e.target));
     host.addEventListener('focusout', (e) => saveBox(e.target));
+    host.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'bs-proj-name') { e.preventDefault(); addProject(); } });
     Cl.keyActivate(host);
     Cl.pinOnSheetPage();
 
@@ -280,7 +309,7 @@
     // KV, when it has this sheet, over this browser's copy; this phone's view stays
     if (live) {
       pcStore.hydrate((remote) => {
-        const keep = { tab: s.tab, adv: s.adv, traumaOpen: s.traumaOpen, vetOpen: s.vetOpen, vetSrc: s.vetSrc, newHarm: s.newHarm };
+        const keep = { tab: s.tab, adv: s.adv, traumaOpen: s.traumaOpen, vetOpen: s.vetOpen, vetSrc: s.vetSrc, newHarm: s.newHarm, projAdd: s.projAdd };
         s = { ...stateFrom(model, remote, B), ...keep };
         saved = JSON.stringify(blobOf(s));
         redraw.drawSoon();

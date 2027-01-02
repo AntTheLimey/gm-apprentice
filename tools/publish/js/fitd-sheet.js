@@ -225,7 +225,8 @@
           <div><div class="bar"><span>Stash</span><span class="right">${esc(s.stash)} / 40</span></div><div class="stash10">${boxes(40, s.stash, 'stash', { name: 'Stash' }).replace(/^<span class="track">|<\/span>$/g, '')}</div>
             <p class="hint">${s.stash <= 10 ? 'Lifestyle 0–1: poor soul' : s.stash <= 20 ? 'Lifestyle 2: meager' : s.stash < 40 ? 'Lifestyle 3: modest' : 'Lifestyle 4: fine'}</p></div></div>`)}
       ${blk('life', 'proj', `<div class="bar"><span>Long-term projects</span></div>
-          ${s.projects.length ? s.projects.map((pr, i) => pr.id ? `<div class="proj">${clock(pr.size, pr.filled, 'proj-' + i, '')}<div><b>${esc(pr.label)}</b><div class="mut small">${esc(pr.filled)} / ${esc(pr.size)}</div></div></div>` : `<p class="mut small"><i>${esc(pr.text)}</i> (kept as written: no clock size)</p>`).join('') : '<p class="mut small">None.</p>'}`)}
+          ${s.projects.length ? s.projects.map((pr, i) => pr.id ? `<div class="proj">${clock(pr.size, pr.filled, 'proj-' + i, '')}<div><b>${esc(pr.label)}</b><div class="mut small">${esc(pr.filled)} / ${esc(pr.size)}${pr.added ? ` · new, goes in your notes at wrap-up <button type="button" class="lnk" data-act="proj-del" data-i="${i}" aria-label="Remove ${esc(pr.label)}">remove</button>` : ''}</div></div></div>` : `<p class="mut small"><i>${esc(pr.text)}</i> (kept as written: no clock size)</p>`).join('') : '<p class="mut small">None.</p>'}
+          ${projAdd(s.projAdd)}`)}
       </div><div class="pcol">
       ${blk('advance', 'allab', `<div class="bar"><span>${esc(P.name)} abilities</span><span class="right">${ownedN} taken</span></div>
           ${P.abilities.map(a => { const n = s.abilities[a.name] || 0; return `<div class="ab${n ? ' own' : ''}${s.adv === 'playbook' && n < a.circles ? ' adv' : ''}"><span class="cs">${Array.from({ length: a.circles }, (_, i) => `<button type="button" class="circ${i < n ? ' on' : ''}" data-k="ab" data-v="${esc(a.name)}" data-i="${i}" aria-label="${esc(a.name)}${a.circles > 1 ? ' ' + (i + 1) : ''}${i < n ? ', taken' : ''}"></button>`).join('')}</span><span><b>${esc(a.name)}:</b> ${esc(a.text)}</span></div>${a.name === VET ? vetRows(B, 'pc', pbId, s) : ''}`; }).join('')}
@@ -245,7 +246,17 @@
       </div></div>`;
   }
 
-  const api = { renderPc, pcState, noCrewEffects, effectsFor, loadsFor, TEXT_MAX, boxes, clock, opts, vetRows, vetPicks, vetAbility, LOADS, VET, esc, cap, keyOf };
+  // A new long-term project: its name and its clock's size (the book's 4, 6, 8 or 12), opened from a button.
+  const PROJECT_SIZES = [4, 6, 8, 12], PROJECT_NAME_MAX = 120;
+  function projAdd(a) {
+    if (!a || !a.open) return `<button type="button" class="btn ghost" data-act="proj-open">Start a project</button>`;
+    const size = PROJECT_SIZES.includes(a.size) ? a.size : 8;
+    return `<div class="projadd"><input id="bs-proj-name" type="text" maxlength="${PROJECT_NAME_MAX}" aria-label="Project name" placeholder="What are you working on?" value="${esc(a.label || '')}">
+      <div class="sizes" role="group" aria-label="Clock size">${PROJECT_SIZES.map((n) => `<button type="button" class="chip${n === size ? ' on' : ''}" data-act="proj-size" data-v="${n}" aria-pressed="${n === size}">${n}</button>`).join('')}</div>
+      <button type="button" class="btn" data-act="proj-add">Add</button><button type="button" class="btn ghost" data-act="proj-cancel">Cancel</button></div>`;
+  }
+
+  const api = { renderPc, PROJECT_SIZES, PROJECT_NAME_MAX, pcState, noCrewEffects, effectsFor, loadsFor, TEXT_MAX, boxes, clock, opts, vetRows, vetPicks, vetAbility, LOADS, VET, esc, cap, keyOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.BladesSheet = api;
 })(typeof window !== 'undefined' ? window : globalThis);
