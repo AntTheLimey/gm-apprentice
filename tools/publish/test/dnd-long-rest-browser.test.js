@@ -35,10 +35,10 @@ describe('a D&D live sheet\'s Long rest, pressed in a browser', { skip: browserS
           loh: left('class:lay on hands'), steed: left('class:faithful steed'), cd: left('class:channel divinity'), wand: left('item:wand of magic missiles'),
           chips: q('[data-act="open"][data-arg="cond"]').textContent };
       })()`);
-      // a page may scroll smoothly: bring the target to the middle at once, as a scroll that has finished, then click it
+      // a page may scroll smoothly, or settle after a load: bring the target to the middle at once, and click it once it stands still
       const press = async (s, opts) => {
         await page.evaluate(`document.querySelector(${JSON.stringify(s)}).scrollIntoView({ behavior: 'instant', block: 'center' })`);
-        await page.waitFor(`(() => { const y = window.scrollY, was = window.__pressY; window.__pressY = y; return was === y; })()`, 3000);
+        await page.still(s);
         const r = await page.click(s, opts);
         assert.ok(r.inView && r.hit, `click ${s}: ${JSON.stringify(r)}`);
         return r;

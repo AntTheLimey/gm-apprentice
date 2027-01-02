@@ -104,6 +104,7 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
   // a real click on something that must be on screen and on top
   const press = async (page, sel) => {
     await page.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ behavior: 'instant', block: 'center' })`);
+    await page.still(sel);
     const r = await page.click(sel);
     assert.ok(r.inView && r.hit, `click ${sel}: ${JSON.stringify(r)}`);
   };
@@ -541,6 +542,7 @@ describe('the Blades scoundrel sheet, live in a browser', { skip: browserSkip() 
   const reset = async () => { api.store.clear(); api.requests.length = 0; await api.kv.put('config:code', CODE); };
   const press = async (page, sel) => {
     await page.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ behavior: 'instant', block: 'center' })`);
+    await page.still(sel);
     const r = await page.click(sel);
     assert.ok(r.inView && r.hit, `click ${sel}: ${JSON.stringify(r)}`);
   };
@@ -765,6 +767,7 @@ describe('the Blades party board, live in a browser', { skip: browserSkip() }, (
   const reset = async () => { api.store.clear(); api.requests.length = 0; await api.kv.put('config:code', CODE); };
   const press = async (page, sel) => {
     await page.evaluate(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ behavior: 'instant', block: 'center' })`);
+    await page.still(sel);
     const r = await page.click(sel);
     assert.ok(r.inView && r.hit, `click ${sel}: ${JSON.stringify(r)}`);
   };

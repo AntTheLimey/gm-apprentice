@@ -333,6 +333,23 @@ async function withPage({ width = 1449, height = 762, chrome = findChrome(), ste
             if (!done.wanted) throw new Error(`could not choose "${text}" on ${selector} on ${process.platform}: Enter left it on "${done.text}" (route ${route})`);
             return done.text;
           },
+          // Waits until an element has stood still for `quietMs`, frame by frame: a page still gliding to a place it was
+          // sent (html scrolls smoothly), or settling after a load, puts a click on whatever is under the old point.
+          async still(selector, { quietMs = 120, ms = 3000 } = {}) {
+            const ok = await evaluate(`new Promise((done) => {
+              const t0 = performance.now(); let was = null, since = t0;
+              const look = () => {
+                const e = document.querySelector(${JSON.stringify(selector)}), now = performance.now();
+                const r = e && e.getBoundingClientRect(), at = r ? [r.left, r.top, r.width, r.height].join() : null;
+                if (at === null || at !== was) { was = at; since = now; }
+                if (at !== null && now - since >= ${quietMs}) done(true);
+                else if (now - t0 > ${ms}) done(false);
+                else requestAnimationFrame(look);
+              };
+              look();
+            })`);
+            if (!ok) throw new Error(`still: ${selector} did not stand still for ${quietMs} ms within ${ms} ms`);
+          },
           // Real pointer input (Input.dispatchMouseEvent), the way a hand moves it. `type` is mouseMoved,
           // mousePressed, mouseReleased or mouseWheel; `buttons` is the bit mask held down (1 = left).
           mouse(type, x, y, { buttons = 0, clickCount = 1, deltaX = 0, deltaY = 0 } = {}) {
