@@ -173,6 +173,50 @@ describe('fitd flush: a project the player started on the sheet', () => {
     const st = variant('started', 'Tobin Fell', () => res.markdown);
     assert.ok(st.pcIsland('tobin-fell').model.projects.some((p) => p.id === 'forge-papers' && p.size === 8));
   });
+  // The note after a wrap-up, rebuilt, read by the phone that still holds the night's blob: one project, no longer
+  // new, and the next wrap-up writes only its progress.
+  const roundTrip = (key, name, edit, projects) => {
+    const first = variant(`${key}-1`, name, edit);
+    const blob = blobFor(first, name);
+    blob.projects.push(...projects);
+    const res = flush(first, name, blob);
+    const st = variant(`${key}-2`, name, () => res.markdown);
+    const model = st.pcIsland(slugOf(name)).model;
+    const state = stateFrom(model, blob, B);
+    assert.deepEqual(state.projects.filter((p) => p.added), []);
+    assert.equal(state.projects.length, model.projects.length, state.projects.map((p) => p.id).join(', '));
+    assert.equal(flush(st, name, blob).markdown, res.markdown, 'a second wrap-up of the same record writes nothing');
+    return { res, model };
+  };
+  it('a name with markdown, comment or typographer marks reads back as typed and is never written twice', () => {
+    const names = ['Learn **Old Tongue**', 'The _red_ sash', 'Ask [[Lord Scurlock]]', 'Map `x` ~~y~~', 'Find %%the%% vault', 'A <!-- b --> c',
+      'Copy (c) the seal', 'Salt &amp; smoke', 'Two {{x}} y'];
+    for (const [i, name] of names.entries()) {
+      const { model } = roundTrip(`marks-${i}`, 'Tobin Fell', (t) => t, [started(name, 8, 3)]);
+      const got = model.projects.filter((p) => p.filled === 3 && p.size === 8);
+      assert.deepEqual(got.map((p) => p.label), [name.replace('--', '–')]);   // the site's own dash
+    }
+  });
+  it('a second project of the same name whose first was removed takes the id its row gets', () => {
+    roundTrip('twice', 'Tobin Fell', (t) => t, [{ ...started('Get map', 6, 1), id: 'get-map-2' }]);
+  });
+  const blankRow = (row, after = '') => (t) => t.replace('| | 8 | |', row + after);
+  it('a row with the GM\'s words, or short of its cells, is never the unnamed row', () => {
+    for (const [i, row] of ['| | 8 | GM: wait for the contact |', '| | ask Ant | |', '| | 8 | | later |', '| |', '| %%secret%% | 8 | |'].entries()) {
+      const st = variant(`not-blank-${i}`, 'Marta Greaves', blankRow(row));
+      expectOnly('Marta Greaves', (b) => { b.projects.push(started('Get map', 6, 2)); }, [], ['| Get map | 6 | 2 |'], st);
+    }
+  });
+  it('the unnamed row above a project of the same id is left: filling it would swap their clocks', () => {
+    const edit = blankRow('| | 8 | |', '\n| Get map | 4 | 1 |');
+    const st = variant('swap', 'Marta Greaves', edit);
+    expectOnly('Marta Greaves', (b) => { b.projects.push({ ...started('Get-map', 6, 2), id: 'get-map-2' }); }, [], ['| Get-map | 6 | 2 |'], st);
+    roundTrip('swap', 'Marta Greaves', edit, [{ ...started('Get-map', 6, 2), id: 'get-map-2' }]);
+  });
+  it('two started the same night: the unnamed row, then a row of its own', () => {
+    const { model } = roundTrip('two', 'Marta Greaves', (t) => t, [started('Get map', 6, 2), { ...started('Get-map', 4, 1), id: 'get-map-2' }]);
+    assert.deepEqual(model.projects.map((p) => [p.id, p.label, p.filled]), [['get-map', 'Get map', 2], ['get-map-2', 'Get-map', 1]]);
+  });
   it('one the note already has (written at an earlier wrap-up) writes only its progress', () => {
     expectOnly('Nyra Vale', (b) => { b.projects[0] = { ...b.projects[0], filled: 4, added: true }; },
       ['| Map the bell tower\'s hidden stair | 8 | 3 |'], ['| Map the bell tower\'s hidden stair | 8 | 4 |']);

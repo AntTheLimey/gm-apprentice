@@ -21,7 +21,7 @@ const { readPc, isFitDConsumedTitle, findIn, idByName, loose } = require('../tem
 const { projectIds, isClockRow } = require('../templates/fitd/clocks');
 const { blades } = require('../templates/fitd/data');
 const { ATTRIBUTE_COLUMNS } = require('../templates/sheet-parse');
-const { cleanBlob } = require('../../js/fitd-live.js');
+const { cleanBlob, settleProjects } = require('../../js/fitd-live.js');
 
 const lower = (s) => String(s).toLowerCase();
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -48,6 +48,10 @@ function shown(v) {
 // One line of text for a `**Label:** value` line or a table cell.
 const oneLine = (s) => String(s == null ? '' : s).replace(/\s*[\r\n]+\s*/g, ' ').trim();
 const cellValue = (s) => oneLine(s).replace(/\\?\|/g, '\\|');
+
+// A name the player typed, as a cell that reads back as typed: markdown, comment and typographer marks escaped, so the
+// row's id is the one the sheet gave it.
+const typedCell = (s) => oneLine(s).replace(/[\\`*_[\]<~|]|%(?=%)|(?<=%)%|\{(?=\{)|(?<=<)!|&(?=#?\w+;)|\((?=(?:c|r|tm|p)\))/gi, '\\$&');
 
 // A cell's words as the page shows them: wikilinks as their text, markdown rendered, tags gone.
 const cellWords = (raw) => plain(resolveWikiLinks(String(raw == null ? '' : raw), {}, 'x/page.html'));
@@ -203,6 +207,9 @@ function addRow(e, table, cells) {
     cells.forEach((c, i) => setCell(e, blank, i, c));
     return;
   }
+  appendRow(e, table, cells);
+}
+function appendRow(e, table, cells) {
   const at = table.rows.length ? table.rows[table.rows.length - 1].i : table.head + 1;
   e.after(at, ['|' + cells.map((c) => (c ? ` ${c} ` : ' ')).join('|') + '|']);
 }
@@ -524,7 +531,8 @@ function applyFitDFlush(markdown, record, options = {}) {
   }
 
   // Long-term projects: the progress of the row of the same name. A project the player started on the sheet
-  // (`added`) and the note lacks gets its row: into the template's unnamed row, else after the last. Any other project
+  // (`added`) and the note lacks gets its row: into the template's unnamed row, else after the last (also when a row filled there would
+  // change another project's id, which its place in the list can decide). Any other project
   // the note no longer has is named, never added back; a row the page could not read is left as it is.
   if (has('projects')) {
     const sec = e.section('long-term projects');
@@ -532,15 +540,30 @@ function applyFitDFlush(markdown, record, options = {}) {
     // The rows the sheet reads as clocks, by their ids as the sheet gives them (parse.js).
     const clockRows = pt ? pt.rows.filter((r) => e.open(r.i) && isClockRow(...[0, 1, 2].map((k) => cellWords(r.cells[k] || '').trim()))) : [];
     const rowIds = projectIds(clockRows.map((r) => cellWords(r.cells[0]).trim()));
-    for (const p of L.projects) {
+    const unnamed = pt ? pt.rows.filter((r) => e.open(r.i) && !e.deleted(r.i) && r.cells.length >= 3
+      && r.cells.every((c, i) => (i === 1 ? /^\d*$/ : /^$/).test(c))) : [];
+    let list = clockRows.map((r, k) => ({ i: r.i, label: cellWords(r.cells[0]).trim(), id: rowIds[k] }));
+    // The list with a row at line `i`, or null when that changes an id.
+    const withRow = (i, p) => {
+      const next = [...list, { i, label: p.label, id: p.id }].sort((a, b) => a.i - b.i);
+      return projectIds(next.map((r) => r.label)).every((id, k) => id === next[k].id) ? next : null;
+    };
+    for (const p of settleProjects(L.projects, n.projects)) {
       if (!p.id) continue;
       const np = n.projects.find((q) => q.id === p.id);
       if (!np && p.added) {
-        const label = cellValue(p.label || '');
+        const label = typedCell(p.label || '');
         if (!pt || !label) { skipped.push(`project "${shown(p.label)}" (no Long-Term Projects table)`); retry.add('projects'); continue; }
         const cells = [label, String(p.size), String(p.filled || 0)];
-        const unnamed = pt.rows.find((r) => e.open(r.i) && !e.deleted(r.i) && !r.used && !cellWords(r.cells[0] || '').trim());
-        if (unnamed) { unnamed.used = true; cells.forEach((c, i) => setCell(e, unnamed, i, c)); } else addRow(e, pt, cells);
+        const blank = unnamed.findIndex((r) => withRow(r.i, p));
+        if (blank >= 0) {
+          const [row] = unnamed.splice(blank, 1);
+          list = withRow(row.i, p);
+          cells.forEach((c, i) => setCell(e, row, i, c));
+        } else {
+          list.push({ i: Infinity, label: p.label, id: p.id });
+          appendRow(e, pt, cells);
+        }
         changes.push({ field: `Project ${shown(p.label)}`, from: '—', to: `${p.filled || 0} / ${p.size}` });
         continue;
       }

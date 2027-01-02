@@ -92,6 +92,24 @@
     return out;
   }
 
+  const projectBase = (label) => String(label).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+
+  // The saved projects against the note's: one the player started (`added`) is the note's once its row is there. A row
+  // of its name that no saved project has is its row too, whatever number its id was given (an earlier one of the same
+  // name was removed before wrap-up, so the row took that one's id).
+  function settleProjects(saved, inNote) {
+    const rows = (inNote || []).filter((p) => p.id), noteIds = new Set(rows.map((p) => p.id));
+    const taken = new Set(saved.map((p) => p.id).filter(Boolean));
+    return saved.map((p) => {
+      if (!p.added) return p;
+      const row = noteIds.has(p.id) ? p : rows.find((r) => !taken.has(r.id) && projectBase(r.label) === projectBase(p.label));
+      if (!row) return p;
+      taken.add(row.id);
+      const { added, ...rest } = p;
+      return { ...rest, id: row.id };
+    });
+  }
+
   // The sheet's state: the note's (its model, the vault layer), the store's blob laid over it. The playbook is always
   // the note's. Projects merge by id: the blob saves the whole list, so one the note gained since (a change request
   // adds them; none is deleted live) is added after the saved ones, which keep their saved progress. A project the
@@ -99,10 +117,8 @@
   function stateFrom(model, blob, B) {
     const note = S.pcState(model), saved = cleanBlob(blob, B, model.playbook);
     if (Array.isArray(saved.projects)) {
-      const ids = new Set(saved.projects.map((p) => p.id).filter(Boolean));
-      const inNote = new Set((note.projects || []).map((p) => p.id).filter(Boolean));
-      saved.projects = [...saved.projects.map((p) => (p.added && inNote.has(p.id) ? (({ added, ...rest }) => rest)(p) : p)),
-        ...(note.projects || []).filter((p) => p.id && !ids.has(p.id))];
+      const settled = settleProjects(saved.projects, note.projects), ids = new Set(settled.map((p) => p.id).filter(Boolean));
+      saved.projects = [...settled, ...(note.projects || []).filter((p) => p.id && !ids.has(p.id))];
     }
     return { ...note, ...saved, playbook: model.playbook, view: 'sheet' };
   }
@@ -112,7 +128,7 @@
   function newProject(projects, label, size) {
     const name = String(label || '').replace(/\s+/g, ' ').trim().slice(0, S.PROJECT_NAME_MAX);
     if (!name) return null;
-    const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-'), used = new Set(projects.map((p) => p.id).filter(Boolean));
+    const base = projectBase(name), used = new Set(projects.map((p) => p.id).filter(Boolean));
     let id = base;
     for (let k = 2; used.has(id); k++) id = `${base}-${k}`;
     return { kind: 'project', id, label: name, size: S.PROJECT_SIZES.includes(size) ? size : 8, filled: 0, added: true };
@@ -163,7 +179,7 @@
     return { start, poll };
   }
 
-  const api = { LIVE_KEYS, blobOf, cleanBlob, stateFrom, newProject, cleanCrew, createCrewWatch, POLL_MS };
+  const api = { LIVE_KEYS, blobOf, cleanBlob, stateFrom, settleProjects, newProject, cleanCrew, createCrewWatch, POLL_MS };
   if (node) module.exports = api;
   root.BladesLive = api;
 
