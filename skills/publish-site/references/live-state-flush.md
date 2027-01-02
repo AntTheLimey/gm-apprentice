@@ -174,6 +174,7 @@ changes; the rest of the note stays exactly as it was.
 | Abilities | `## Special Abilities`: `**Name:** text` per circle, a Veteran pick as `**Name** (Veteran, Lurk): text`, the text from the book's data |
 | Friends and rivals | `## Friends & Rivals`, the Relationship cell |
 | Project progress | `## Long-Term Projects`, the Progress cell of the row of that name |
+| A project the player started | `## Long-Term Projects`, the blank row, else a new row after the last |
 | Coin, stash | `## Stash & Coin` |
 | Notes | `## Notes`, only when the player changed them |
 

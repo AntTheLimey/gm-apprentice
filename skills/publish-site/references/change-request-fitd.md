@@ -16,8 +16,9 @@ There is no points pool and no player override.
 - **On the sheet: `advice`.** For a scoundrel: alias, look, heritage,
   background, vice, action dots, stress, trauma, harm, healing, armour,
   XP, abilities, friends and rivals, a project's progress, a new project
-  (name and clock size), coin, stash and Notes. For the crew: everything its sheet shows. Apply nothing; the
-  value reaches the note at the flush on stop. Finalize:
+  (name and clock size), coin, stash and Notes. For the crew: everything
+  its sheet shows. Apply nothing; the value reaches the note at the flush
+  on stop. Finalize:
 
   ```bash
   npx gm-apprentice-publish inbox reply <id> advice "That's on your sheet: tap it there and it saves straight away."
@@ -27,9 +28,5 @@ There is no points pool and no player override.
   page start again from the note at the next build, and the night's crew
   taps are lost. A crew request no tap covers (its name, its type) is the
   GM's: reply `advice` saying so and log a `⚠ NEEDS YOU` line.
-- **A new long-term project: apply.** Add a row to the scoundrel's
-  `## Long-Term Projects` table (`| Project | Clock | Progress |`) with the
-  clock size asked for (8 if none) and Progress `0`. Collect it into the
-  applied batch; log a `✓`.
 - **A scoundrel's name or playbook: the GM's.** Reply `advice` that it's
   one for the GM at the table, and log a `⚠ NEEDS YOU` line.
