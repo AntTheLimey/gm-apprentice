@@ -55,7 +55,7 @@ const readSrc = () => fs.readFileSync(require('path').join(__dirname, '../js/cha
 test('default widget copy is unchanged without data-sheets', () => {
   const html = cr.widgetHtml(cr.copyFor(false));
   assert.ok(html.includes('✎ Request a change / ask a question'));
-  assert.ok(html.includes('Type a change ("spend 1 xp to raise Streetwise") or a question ("is it worth raising DX?").'));
+  assert.ok(html.includes('Type a change ("add a coil of rope to my gear") or a question ("what does my ability do?").'));
   assert.ok(html.includes('placeholder="Type your change or question…"'));
   assert.ok(html.includes('💬 History'));
   const c = cr.copyFor(false);
