@@ -648,6 +648,17 @@ class ActivePcsCommandTests(unittest.TestCase):
                          ["PC\tBo.md\tBo; aliases: none; asOfSession: ?; "
                           "player: ?; status: ?"])
 
+    def test_crew_is_not_a_pc(self):
+        vault = make_vault(self)
+        crew = (ROOT / "tools/publish/test/fixtures/fitd-vault/Characters/Crew/"
+                "The Silk Lanterns.md").read_text(encoding="utf-8")
+        (vault / "The Silk Lanterns.md").write_text(crew, encoding="utf-8")
+        (vault / "Bo.md").write_text("---\ntype: pc\n---\n", encoding="utf-8")
+        self.assertEqual([r.split("\t")[1] for r in vc.list_active_pcs(vault)],
+                         ["Bo.md"])
+        self.assertEqual([r.split("\t")[1] for r in vc.list_active_pcs(vault, everyone=True)],
+                         ["Bo.md"])
+
     def test_retired_pcs_are_excluded(self):
         vault = make_vault(self)
         (vault / "Gone.md").write_text("---\ntype: pc\nstatus: retired\n---\n",

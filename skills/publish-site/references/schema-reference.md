@@ -23,10 +23,10 @@ the site does with a field, or reads though the template does not carry it.
 `type: pc`
 
 <!-- generated:fields-pc (scripts/gen_field_lists.py) -->
-Template fields: `player_name`, `occupation`, `age`, `gender`,
-`nationality`, `status` (alive/dead/missing/retired/unknown),
-`key_traits`, `portrait`, `display_meta`, `voice`, `sheet_source`,
-`hook`, `dndbeyond`.
+Template fields: `sheet_kind` (crew), `player_name`, `occupation`,
+`age`, `gender`, `nationality`, `status`
+(alive/dead/missing/retired/unknown), `key_traits`, `portrait`,
+`display_meta`, `voice`, `sheet_source`, `hook`, `dndbeyond`.
 <!-- /generated:fields-pc -->
 
 | Field | Status | Description |

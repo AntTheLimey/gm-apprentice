@@ -75,7 +75,7 @@ function cutterBody() {
   b = replace(b, '**Heritage:** {Heritage}', '**Heritage:** Marrow Coast');
   b = replace(b, '**Background:** {Background}', '**Background:** Labor');
   b = replace(b, '**Vice/Purveyor:** {Vice type — Purveyor name}', '**Vice/Purveyor:** Obligation — the old crew');
-  b = replace(b, '{Selected special abilities from playbook list.}', '**Battleborn.** Reduce harm when you resist in a fight.');
+  b = replace(b, '{Selected special abilities from playbook list.}', '**Battleborn:** You may expend your special armor to reduce harm from an attack in combat or to push yourself during a fight.');
   b = setRow(b, 'Coin', ['2']);
   b = setRow(b, 'Stash', ['12 / 40']);
   return b;

@@ -1,19 +1,18 @@
 /* Change-request widget. Prepended to PC sheet pages via #cr-root. Submits
    natural-language sheet-edit requests to the Pages Function (Part 1), remembers
-   the session code for 72h, and auto-refreshes when the player's change goes live.
+   the campaign's code word until the server turns it down, and auto-refreshes when the player's change goes live.
    When #cr-root carries data-sheets="off" there is no sheet to change: the same
    widget is only a question channel (question copy, no page refresh on a reply).
    Pure helpers are exported for node tests; the DOM bootstrap only runs in a browser. */
 (function () {
-  var CODE_TTL_MS = 72 * 3600 * 1000;
   var POLL_MS = 15000;
   var ENDPOINT = '/api/request';
   var LOG_MAX = 50;
   var K_CODE = 'cr:code', K_PENDING = 'cr:pending', K_LIVE = 'cr:live', K_LOG = 'cr:log';
 
-  function shouldPromptForCode(stored, nowMs) {
-    if (!stored || typeof stored.at !== 'number' || !stored.code) return true;
-    return (nowMs - stored.at) >= CODE_TTL_MS;
+  // The code word is kept until the server turns it down (the GM changed it): asked for only when none is kept.
+  function shouldPromptForCode(stored) {
+    return !stored || !stored.code;
   }
 
   function resolvedResults(results, pendingIds) {
@@ -85,7 +84,7 @@
   // only a question channel, so nothing may mention a sheet or a change.
   var COPY_DEFAULT = {
     toggle: '✎ Request a change / ask a question',
-    hint: 'Type a change ("spend 1 xp to raise Streetwise") or a question ("is it worth raising DX?"). Can\'t afford something but the GM okayed it? Add "GM said OK" and it\'ll go through anyway.',
+    hint: 'Type a change ("add a coil of rope to my gear") or a question ("what does my ability do?"). Can\'t afford something but the GM okayed it? Add "GM said OK" and it\'ll go through anyway.',
     placeholder: 'Type your change or question…',
     empty: 'Type your request first.',
     received: 'Request received.',
@@ -120,7 +119,6 @@
   // ---- exports for node tests (no-op in browser) ----
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
-      CODE_TTL_MS: CODE_TTL_MS,
       LOG_MAX: LOG_MAX,
       shouldPromptForCode: shouldPromptForCode,
       resolvedResults: resolvedResults,
@@ -255,7 +253,7 @@
       msg.textContent = copy.live;
       panel.hidden = false;
       toggle.setAttribute('aria-expanded', 'true');
-      codeInput.hidden = !shouldPromptForCode(readJSON(K_CODE), Date.now());
+      codeInput.hidden = !shouldPromptForCode(readJSON(K_CODE));
     }
 
     // Strip the cache-busting param left over from the forced reload above.
@@ -269,7 +267,7 @@
       var open = panel.hidden;
       panel.hidden = !open;
       toggle.setAttribute('aria-expanded', String(open));
-      if (open) codeInput.hidden = !shouldPromptForCode(readJSON(K_CODE), Date.now());
+      if (open) codeInput.hidden = !shouldPromptForCode(readJSON(K_CODE));
     });
 
     send.addEventListener('click', function () {
@@ -285,7 +283,7 @@
         body: JSON.stringify({ code: code, character: character, text: text }),
       }).then(function (res) {
         if (res.ok) return res.json().then(function (out) {
-          writeJSON(K_CODE, { code: code, at: Date.now() });   // refresh 72h window
+          writeJSON(K_CODE, { code: code, at: Date.now() });
           var ids = getPending(); ids.push(out.id); setPending(ids);
           setLog(appendLog(getLog(), { id: out.id, ts: Date.now(), message: text }));
           renderLog();
@@ -297,7 +295,7 @@
         if (kind === 'code') {
           localStorage.removeItem(K_CODE);
           codeInput.hidden = false; codeInput.value = '';
-          msg.textContent = 'Code expired — enter the new one.';
+          msg.textContent = 'That code word has changed: enter the new one.';
         } else if (kind === 'rate') {
           msg.textContent = 'Too many requests — wait a moment.';
         } else {
@@ -354,7 +352,7 @@
             msg.textContent = newest.length > 240 ? newest.slice(0, 237) + '… (full reply in 💬 History)' : newest;
             panel.hidden = false;
             toggle.setAttribute('aria-expanded', 'true');
-            codeInput.hidden = !shouldPromptForCode(readJSON(K_CODE), Date.now());
+            codeInput.hidden = !shouldPromptForCode(readJSON(K_CODE));
           }
           if (!getPending().length) { clearInterval(timer); timer = null; }
         }

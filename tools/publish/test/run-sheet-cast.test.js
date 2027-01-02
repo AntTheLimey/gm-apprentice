@@ -28,6 +28,22 @@ function copy(settings = { 'vault.system': 'dnd5e' }) {
 }
 
 describe('run sheet cast', () => {
+  it('crew is not a PC: a Blades crew is no cast member, so the Fight\'s Add makes it no PC row', () => {
+    const dir = copy();
+    const CREW = 'Characters/Crew/The Silk Lanterns.md';
+    fs.mkdirSync(path.join(dir, 'Characters', 'Crew'), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, 'fixtures', 'fitd-vault', CREW), path.join(dir, CREW));
+    const cast = readCast(buildIndex(dir), { carried: null });
+    assert.strictEqual(cast.some((c) => c.note === CREW), false);
+    const M = require('../lib/run-sheet/web/fight-math');
+    const model = { cast, pcs: [], beats: [], notes: {} };
+    let out;
+    try {
+      out = M.joinRows({ model, derived: { beats: [] }, state: {}, fight: { groups: [], rows: [], thresholds: [] }, add: { cast: CREW }, idBase: 'j' });
+    } catch (e) { out = { error: e }; }
+    assert.ok(!out.rows || !out.rows.some((r) => r.kind === 'pc'), 'no PC row for the crew');
+  });
+
   it('cast lists every npc, creature and pc with aliases and gm aliases', () => {
     // Broken.md's frontmatter does not parse, so it has no type to list
     const cast = readCast(buildIndex(copy()), { carried: null });

@@ -1,0 +1,190 @@
+{
+ "heritages": [
+  "Akoros",
+  "The Dagger Isles",
+  "Iruvia",
+  "Severos",
+  "Skovlan",
+  "Tycheros"
+ ],
+ "backgrounds": [
+  "Academic",
+  "Labor",
+  "Law",
+  "Trade",
+  "Military",
+  "Noble",
+  "Underworld"
+ ],
+ "vices": [
+  "Faith",
+  "Gambling",
+  "Luxury",
+  "Obligation",
+  "Pleasure",
+  "Stupor",
+  "Weird"
+ ],
+ "traumas": [
+  "Cold",
+  "Haunted",
+  "Obsessed",
+  "Paranoid",
+  "Reckless",
+  "Soft",
+  "Unstable",
+  "Vicious"
+ ],
+ "reputations": [
+  "Ambitious",
+  "Brutal",
+  "Daring",
+  "Honorable",
+  "Professional",
+  "Savvy",
+  "Subtle",
+  "Strange"
+ ],
+ "actions": {
+  "Insight": [
+   "Hunt",
+   "Study",
+   "Survey",
+   "Tinker"
+  ],
+  "Prowess": [
+   "Finesse",
+   "Prowl",
+   "Skirmish",
+   "Wreck"
+  ],
+  "Resolve": [
+   "Attune",
+   "Command",
+   "Consort",
+   "Sway"
+  ]
+ },
+ "standardItems": [
+  {
+   "name": "A Blade or Two",
+   "load": 1
+  },
+  {
+   "name": "Throwing Knives",
+   "load": 1
+  },
+  {
+   "name": "A Pistol",
+   "load": 1
+  },
+  {
+   "name": "A 2nd Pistol",
+   "load": 1
+  },
+  {
+   "name": "A Large Weapon",
+   "load": 2
+  },
+  {
+   "name": "An Unusual Weapon",
+   "load": 1
+  },
+  {
+   "name": "Armor",
+   "load": 2
+  },
+  {
+   "name": "+Heavy",
+   "load": 3
+  },
+  {
+   "name": "Burglary Gear",
+   "load": 1
+  },
+  {
+   "name": "Climbing Gear",
+   "load": 2
+  },
+  {
+   "name": "Arcane Implements",
+   "load": 1
+  },
+  {
+   "name": "Documents",
+   "load": 1
+  },
+  {
+   "name": "Subterfuge Supplies",
+   "load": 1
+  },
+  {
+   "name": "Demolition Tools",
+   "load": 2
+  },
+  {
+   "name": "Tinkering Tools",
+   "load": 1
+  },
+  {
+   "name": "Lantern",
+   "load": 1
+  }
+ ],
+ "xpGeneral": [
+  "You expressed your beliefs, drives, heritage, or background.",
+  "You struggled with issues from your vice or traumas during the session."
+ ],
+ "teamwork": [
+  "Assist a teammate",
+  "Lead a group action",
+  "Protect a teammate",
+  "Set up a teammate"
+ ],
+ "plans": [
+  [
+   "Assault",
+   "Point of attack"
+  ],
+  [
+   "Deception",
+   "Method"
+  ],
+  [
+   "Stealth",
+   "Entry point"
+  ],
+  [
+   "Occult",
+   "Arcane power"
+  ],
+  [
+   "Social",
+   "Connection"
+  ],
+  [
+   "Transport",
+   "Route"
+  ]
+ ],
+ "quality": [
+  "Documents",
+  "Gear",
+  "Implements",
+  "Supplies",
+  "Tools",
+  "Weapons"
+ ],
+ "training": [
+  "Insight",
+  "Prowess",
+  "Resolve",
+  "Personal"
+ ],
+ "mastery": {
+  "boxes": 4,
+  "effects": {
+   "fourthDot": true
+  }
+ }
+}

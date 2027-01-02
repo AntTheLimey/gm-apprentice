@@ -8,6 +8,7 @@ const { foesOf, sideOf, groupLines, GROUP_TYPES } = require('./foes');
 const { playAsOf, wantsOf } = require('./people-from-notes');
 const { nameList, gmAliasList, isWithheld } = require('../processor');
 const fate = require('../fate');
+const { isCrew } = require('../crew');
 
 const TYPES = new Set(['npc', 'creature', 'pc']);
 
@@ -20,6 +21,7 @@ function readCast(index, { carried = null, sides = null, system } = {}) {
     const { fm, body } = index.read(p);
     const type = String((fm && fm.type) || '').trim().toLowerCase();
     if (!TYPES.has(type)) continue;
+    if (isCrew(fm)) continue;   // a Blades crew sheet is no one the GM brings into a scene or a fight
     const pc = type === 'pc';
     const foe = pc ? { foes: [], warnings: [] } : foesOf(p, index, 1, `cast.${p}`, new Set(), carried, sides, system);
     const side = pc ? { ally: false, allyFrom: null, allyBy: null } : sideOf(p, index, sides, null, foe.foes[0] ? foe.foes[0].stats : '');

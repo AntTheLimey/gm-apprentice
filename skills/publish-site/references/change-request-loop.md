@@ -24,7 +24,10 @@ does the waiting, and you only wake when a request actually arrives.
   family, e.g. `{'characterSheets': True, 'liveStats': False, 'inbox': True} coc`.
   - `inbox` is `False`: the site has no widget, so there is nothing to
     drain. Tell the GM (the `player_site.features.inbox` setting, or
-    `setup-inbox`) and stop.
+    `setup-inbox`) and stop. For Blades (`fitd`) this is the usual set-up:
+    the sheets are tapped live and wrap-up's `flush` saves them, so say
+    no loop is needed, and that the crew sheet takes the code word
+    `inbox code` prints.
   - `characterSheets` is `False`: run the loop as a question channel. See
     "When character sheets are off" below.
   - The command fails: act as if character sheets are on, and tell the GM
@@ -32,25 +35,31 @@ does the waiting, and you only wake when a request actually arrives.
   - It fails or prints `None` for the family: read the system with
     `npx gm-apprentice-publish settings get vault.system` (it prints the
     full id): `gurps-4e` → `gurps`; `coc-7e` or `coc-7e-regency` → `coc`;
-    `dnd-5e-2024` → `dnd`; anything else → `None`.
+    `dnd-5e-2024` → `dnd`; `fitd` → `fitd`; anything else → `None`.
 - With character sheets on, read the one file for the sheet family, and only
   that one: `gurps` → `change-request-gurps.md` (GURPS 4e), `coc` →
   `change-request-coc.md` (CoC 7e, Regency Cthulhu included), `dnd` →
-  `change-request-dnd.md` (D&D 5e 2024). It is step 2 below for that system.
+  `change-request-dnd.md` (D&D 5e 2024), `fitd` → `change-request-fitd.md`
+  (Blades in the Dark: its sheets are tapped live; the crew sheet needs the
+  campaign's code word). It is step 2 below for that system.
   For `None` (any other system), stop and tell the GM sheet changes aren't
   supported yet. With character sheets off this gate does not apply: the
   loop is a question channel for every system, and no system file is read.
 
 ## Start
 
-1. Pick a memorable 4-character code (letters, e.g. `WOLF`, `BEAR`, `MOTH`).
-2. Set it live:  `npx gm-apprentice-publish inbox open WOLF`
-   (or `gma publish inbox open WOLF`). A new code starts a
-   new session: the watcher forgets which requests it showed you before, and
-   runs 5 hours from now (`--hours N` for another length, 1 to 12). A
-   watcher already running picks the new session up on its next poll.
-3. Print it prominently for the GM to read to the table:
-   `╔═══════════════╗  SESSION CODE: WOLF  ╚═══════════════╝`
+1. The campaign has one code word, kept from session to session: players'
+   phones remember it until it changes. Only when `npx gm-apprentice-publish
+   inbox code` prints `(none)`, pick a memorable 4-letter one (`WOLF`,
+   `BEAR`, `MOTH`); never change one that is set unless the GM asks.
+2. Open the session:  `npx gm-apprentice-publish inbox open` (or `gma
+   publish inbox open`), which keeps the code word; the first time, `inbox
+   open WOLF`. Opening starts a new session: the watcher forgets which
+   requests it showed you before, and runs 5 hours from now (`--hours N`
+   for another length, 1 to 12). A watcher already running picks the new
+   session up on its next poll.
+3. Print it prominently for the GM, for any player whose phone lacks it:
+   `╔═══════════════╗  CODE WORD: WOLF  ╚═══════════════╝`
 4. Launch the **watcher** from `<site_dir>`, then leave the session idle.
    `inbox watch` polls the queue every 30s, writes the Unix time to
    `<site_dir>/.watcher-heartbeat` on every poll, and prints a batch only
@@ -85,8 +94,8 @@ does the waiting, and you only wake when a request actually arrives.
    ask, and never take a quiet table for the end of the session. If
    `inbox reply` prints `Note: no inbox watch is running`, relaunch it at
    once. **On `WATCHER: session time is up`**, ask the GM once whether to
-   keep watching; on yes, run `inbox open` again with the same code (it
-   restarts the clock) and relaunch the watcher. **On `WATCHER: stopped`**,
+   keep watching; on yes, run `inbox open` again (it keeps the code word
+   and restarts the clock) and relaunch the watcher. **On `WATCHER: stopped`**,
    do nothing: a newer launch took over, or you ran `inbox watch --stop`.
    `--every N` sets another interval in seconds (kept between 1 and 300).
 
@@ -301,7 +310,8 @@ not relaunch it:
 1. Run `npx gm-apprentice-publish flush` (or `gma publish flush`). This snapshots each PC's current live vitals back into their vault
    `.md` (GURPS: current HP and FP into the `## Current Status` block; CoC:
    the Derived table, Reputation and Status; D&D: each live value into its
-   own cell; `live-state-flush.md` has the detail), so the site's fallback
+   own cell; Blades: each scoundrel's and the crew's tapped values;
+   `live-state-flush.md` has the detail), so the site's fallback
    seed stays fresh past
    KV's 30-day TTL. It edits the vault source only (no rebuild/deploy); the
    values ride into the site on the next build. Report its per-PC
@@ -318,8 +328,8 @@ not relaunch it:
    nothing. If `--stop` says the watcher would not stop, tell the GM the
    process id it names, which they can end.
 
-The session code stays set in KV until the next "start your checking loop"
-replaces it. `flush` is also safe to run ad hoc at any time — it is idempotent,
+The code word stays set in KV between sessions: the next `inbox open` keeps
+it, and only the GM asking for a new one changes it (`inbox code <CODE>`). `flush` is also safe to run ad hoc at any time — it is idempotent,
 so re-running it when nothing changed is a harmless no-op.
 
 ## Editing the PC `.md`

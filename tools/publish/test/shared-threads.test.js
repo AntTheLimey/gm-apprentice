@@ -613,6 +613,15 @@ test('party threads: an out-of-play PC\'s own threads are left off; a page with 
   assert.doesNotMatch(bare.read('characters', 'pcs', 'index.html'), /party-threads/);
 });
 
+test('crew is not a PC: a Blades crew filed with the PCs gives the party page none of its threads', () => {
+  const crew = lf(fs.readFileSync(path.join(__dirname, 'fixtures', 'fitd-vault', 'Characters', 'Crew', 'The Silk Lanterns.md'), 'utf8'))
+    .replace('## Notes', '## Current Status\n\n**Open threads:**\n- Pay back the Lampblack tax\n\n## Notes');
+  const site = partyVault(PARTY_OVERVIEW, { Corwin_Hale: pc('Corwin_Hale'), 'The Silk Lanterns': crew });
+  const s = /<section class="dashboard-section party-threads"[\s\S]*?<\/section>/.exec(site.read('characters', 'pcs', 'index.html'))[0];
+  assert.match(s, /Ferrywoman.s debt/);
+  assert.doesNotMatch(s, /Lampblack tax/);
+});
+
 test('party threads: a PC out of play stays off when the site hides the status field', () => {
   const retired = pc('Ines_Marlowe').replace('---\n', '---\nstatus: retired\n');
   const files = { '_meta/vault-config.yaml': settingsText({ 'player_site.title': 'T', 'player_site.folder_map': { 'Characters/PCs': 'characters/pcs', _Campaign: 'campaign' }, 'player_site.hide.fields': ['status'] }),

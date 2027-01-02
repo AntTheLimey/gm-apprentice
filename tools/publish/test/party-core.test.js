@@ -52,3 +52,23 @@ test('createPoller does not schedule while hidden', () => {
   poller.start();
   assert.equal(Object.keys(timers).length, 0);
 });
+
+test('createPoller: activity seen elsewhere (a crew record changing) keeps an idle board polling', async () => {
+  let t = 0; const timers = {}; let id = 0;
+  const poller = core.createPoller({
+    now: () => t,
+    setTimer: (fn, ms) => { const k = ++id; timers[k] = { fn, at: t + ms }; return k; },
+    clearTimer: (k) => { delete timers[k]; },
+    isHidden: () => false,
+    poll: () => Promise.resolve({ 'loadout:c:x:p': { updatedAt: 1 } }),   // no PC changes after the first
+    pollMs: 1000, idleMs: 5000,
+  });
+  await poller.start();
+  t = 6000;                                    // idle: the next tick schedules nothing
+  const k = Object.keys(timers)[0]; const { fn } = timers[k]; delete timers[k];
+  await fn();
+  assert.equal(Object.keys(timers).length, 0, 'idle');
+  poller.touch();                              // the crew record changed
+  assert.equal(Object.keys(timers).length, 1, 'polling again');
+  assert.equal(poller.isActive(), true);
+});

@@ -77,6 +77,8 @@ createdSession: ""
 | 2 (Serious) | | |
 | 1 (Minor) | | |
 
+**Healing:** 0 / 4
+
 ### Armor Uses
 
 | Type | Used |
@@ -88,6 +90,12 @@ createdSession: ""
 ### XP
 
 **Playbook XP:** 0 / 8
+
+**Insight XP:** 0 / 6
+
+**Prowess XP:** 0 / 6
+
+**Resolve XP:** 0 / 6
 
 ## Background
 
@@ -117,7 +125,7 @@ createdSession: ""
 
 | Project | Clock | Progress |
 |---------|-------|----------|
-| | /8 | |
+| | 8 | |
 
 ## Stash & Coin
 

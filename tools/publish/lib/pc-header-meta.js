@@ -28,9 +28,14 @@ function headerMetaFields(fm, defaults) {
 const BARE_NOTE_NAME = /^\p{Lu}[^\s\[\]|]*_[^\s\[\]|]*$/u;
 const namesNote = (field, raw) => NOTE_NAME_FIELDS.has(field) || (typeof raw === 'string' && BARE_NOTE_NAME.test(raw.trim()));
 
-function headerMeta(fm, defaults) {
+// The badges a Blades scoundrel's page leaves out: the sheet's Who block is who they are (#1064).
+const BLADES_DROPPED = /^(Age|Nationality)$/;
+
+// `drop`: labels the page leaves out (BLADES_DROPPED on a Blades scoundrel's page).
+function headerMeta(fm, defaults, drop = null) {
   return headerMetaFields(fm, defaults)
     .filter(field => fm[field] != null && fm[field] !== '')
+    .filter(field => !(drop && drop.test(formatLabel(field))))
     .map(field => [formatLabel(field), (namesNote(field, fm[field]) ? plainRefValue(fm[field]) : plainMetaValue(fm[field])).trim()]);
 }
 
@@ -69,4 +74,4 @@ function pcEpithetText(page, { cocFolio = false } = {}) {
   return !cocFolio || quote.from === 'hook' || quote.from === 'backstory' ? quote.text : '';
 }
 
-module.exports = { headerMetaFields, headerMeta, pcEpithet, pcEpithetText };
+module.exports = { BLADES_DROPPED, headerMetaFields, headerMeta, pcEpithet, pcEpithetText };

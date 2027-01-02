@@ -169,7 +169,9 @@ describe('Pathfinder and Forged in the Dark keep their inline tab list', () => {
     it(system, () => {
       const html = pcTemplate(page, { html: '' }, [], () => '', { siteTitle: 'S', footer: '' }, {}, undefined,
         { publishConfig: { system }, systemSheetHtml: '<div>sheet</div>' });
-      assert.deepEqual([...html.matchAll(/<button class="pc-tab[^>]*data-tab="([^"]+)"/g)].map(m => m[1]), ['sheet', 'equipment', 'story', 'journey']);
+      // A Blades scoundrel's items are on its sheet: no Equipment tab (#1064).
+      const tabs = system === 'fitd' ? ['sheet', 'story', 'journey'] : ['sheet', 'equipment', 'story', 'journey'];
+      assert.deepEqual([...html.matchAll(/<button class="pc-tab[^>]*data-tab="([^"]+)"/g)].map(m => m[1]), tabs);
     });
   }
 });

@@ -530,27 +530,101 @@ its unfilled `Lore ({topic})` row are not content.
 
 ## 11. FitD PC sheet — structure the publish tool reads
 
-`tools/publish/lib/templates/pc-fitd.js` renders Forged in the Dark PC
-pages from the body of the PC file, with the same no-loss rule as §9.
-The shipped template (`skills/shared/templates/pc-fitd.md`) must keep
-this structure; its tests build a PC from the real template.
+`tools/publish/lib/templates/fitd/pc.js` renders a Blades scoundrel's
+page: `fitd/parse.js` reads the body of the PC file into the sheet's
+state, and `js/fitd-sheet.js` draws the sheet (the same module the
+browser redraws with). The playbook's lists (abilities, items, friends)
+come from the tool's data, not the note. The same no-loss rule as §9
+holds: what the sheet cannot place is shown under it, as written. The
+shipped template (`skills/shared/templates/pc-fitd.md`) must keep this
+structure; its tests build a PC from the real template.
 
-| Section | Subsection | What the renderer reads |
+| Section | Subsection | What the sheet reads |
 |---------|-----------|--------------------------|
-| `## Stat Sheet` | (top) | the `**Playbook:**` line, for the identity block |
+| `## Stat Sheet` | (top) | `**Playbook:**`, `**Alias:**` (also the page header's first fact), `**Crew:**` |
 | | `### Action Ratings` | a bold attribute name (`**Insight**`) on its own line over each `Action \| Rating` table; a rating of 0 to 4 becomes dots |
-| | `### Stress & Trauma` | `Attribute \| Value`; `Stress` as `n / max` becomes a track, `Trauma` a list split on commas or semicolons, any other row a tile |
-| | `### Armor Uses` | `Type \| Used` with a yes or no word |
-| | `### Harm`, `### XP`, others | shown as written |
-| `## Background` | — | every filled `**Label:** value` line of up to 80 characters that does not wrap (Heritage, Background, Look, Vice/Purveyor), each shown under its own label in the identity block |
-| `## Special Abilities` | — | shown as written |
-| `## Stash & Coin` | — | `Attribute \| Value`, every row a tile |
+| | `### Stress & Trauma` | `Attribute \| Value`; `Stress` as `n / max`, `Trauma` a list split on commas or semicolons |
+| | `### Harm` | the `Level \| Slot 1 \| Slot 2` table and `**Healing:** n / 4` |
+| | `### Armor Uses` | `Type \| Used` (Armor, Heavy, Special) with a yes or no word |
+| | `### XP` | the four XP lines (see below) |
+| `## Background` | — | Heritage, Background, Look, Vice/Purveyor for the sheet's Who block; `Choice — detail` splits when the choice is on the book's list, otherwise the whole value is the detail. The section stays on the page as before |
+| `## Special Abilities` | — | the lines below; one naming no ability of the playbook is shown under the sheet |
+| `## Friends & Rivals` | — | `NPC \| Relationship` (Friend or Rival); a name not on the playbook's list joins it |
+| `## Long-Term Projects` | — | a clock per row (see below) |
+| `## Stash & Coin` | — | `Coin` (0 to 4) and `Stash` (`n / 40`) |
+| `## Equipment` | — | the `**Load:**` line is not kept (load is chosen each score); anything else is shown under the sheet |
+| `## Notes` | — | the player's notes, as text in the sheet's Notes box |
 
-Consumed sections: Stat Sheet, Special Abilities, Stash & Coin. Friends
-& Rivals, Long-Term Projects and Background stay accordions; Equipment
-stays on its tab. An action table with no attribute name over it, a
-rating outside 0 to 4 and a stress value that is not `n / max` are
-shown as written.
+Consumed sections: all of the above but Background. Current Status and
+Background stay accordions; the page has no Equipment tab (the items
+are on the sheet).
+
+A crew note (below) gets the crew sheet instead: `fitd/crew-parse.js`
+reads it, `js/fitd-crew-sheet.js` draws it, read-only on the static
+page. It takes Stat Sheet, Background (Lair, Reputation, Hunting
+Grounds, and a Cult's Deity and Features), Special Abilities, Claims, Cohorts, Crew Upgrades, Faction
+Status, Contacts and Notes; Prison Claims stays an accordion. The sheet
+shows the page title as the crew's name. A claim's Where column has no
+place on the sheet, so a claim with one is marked on the map and its
+row is also shown under the sheet. A cohort's Quality is not read (the
+crew's tier sets it). A note naming no crew type the tool knows has no
+sheet.
+
+The players change the crew sheet at the table (`js/fitd-crew.js`): with
+live stats on, every phone shares one record (`/api/crew`, KV key
+`crew:<campaign>:<crew page slug>`), changed only with tonight's session
+code; with live stats off, the sheet is saved in each browser. The page
+carries the note's crew state as the record's seed (`#fitd-crew-data`),
+so a hand edit of the note replaces the shared record on the next visit.
+
+A player changes their own scoundrel sheet at the table (`js/fitd-live.js`),
+advances included. It saves through the PC store every system's live sheet
+uses (`/api/loadout`, then the browser, then the note; with live stats off,
+the browser only). The note's state rides in `#fitd-live-data`. The sheet
+also reads its crew's record, never writing it: the crew's full Mastery
+opens the fourth dot and a full stress or trauma upgrade adds a box. A
+scoundrel's own Mule (loads 5/7/8), Survivor (a stress box) and Vigorous
+(a healing segment filled for good) count too, taken directly or through
+Veteran. Load and the items in use are tonight's only.
+
+The party page shows the crew strip (tier and hold, heat, wanted, coin of its
+cap, rep of its turf-adjusted maximum, crew XP) and a card per scoundrel
+(stress of its maximum, trauma, worst harm, healing, armour left, load, coin
+and stash), as `js/fitd-party.js` draws them. The build writes the notes'
+values; with live stats on the board repaints from each scoundrel's saved
+state and the crew's record (read only) on its own poll, never while the page
+is hidden. The crew is never a card.
+
+### The note shapes (1.14.4)
+
+The templates write these shapes, and the `fitd-sheets` update step
+brings an older note to them, keeping what it cannot read as written
+and reporting it.
+
+**A scoundrel** (`skills/shared/templates/pc-fitd.md`):
+
+| Where | Shape |
+|-------|-------|
+| `### Harm` | the Harm table, then `**Healing:** n / 4` (the healing clock) |
+| `### XP` | `**Playbook XP:** n / 8`, then `**Insight XP:**`, `**Prowess XP:**`, `**Resolve XP:**`, each `n / 6` |
+| `## Special Abilities` | one `**Name:** text` line each; a Veteran pick from another playbook is `**Name** (Veteran, Playbook): text`; a filled Veteran circle is its own `**Veteran:** …` line, kept as on paper |
+| `## Long-Term Projects` | `Project \| Clock \| Progress`: Clock is the clock's size (`8`), Progress the segments filled; a row whose Clock is not a size shows as text |
+
+**A crew** (`skills/shared/templates/crew-fitd.md`) is a `type: pc` note
+with `sheet_kind: crew` in its frontmatter (absent: a character). That
+field alone marks it (`lib/crew.js` `isCrew`, `vaultlib.is_crew`): no
+list of PCs counts it, and its page still renders.
+
+| Where | Shape |
+|-------|-------|
+| `## Stat Sheet` | `**Crew Type:**`, the `Attribute \| Value` table (Tier, Hold, Rep, Heat, Wanted Level, Coin; no Vaults row: the Vault is a lair upgrade), `**Crew XP:** n / 8` |
+| `## Background` | `**Lair:**`, `**Reputation:**`, `**Hunting Grounds:**` (`Choice — detail`); a Cult's `**Deity:**` and `**Features:**` (two of the crew type's deity features, comma-separated; a word not on the list keeps the line under the sheet), left unfilled on other crew types |
+| `## Special Abilities` | as a scoundrel's; a Veteran pick is `**Name** (Veteran, Crew type): text` |
+| `## Claims` | `Claim \| Where`; a held turf square is `Turf n`, the turf squares numbered in reading order with the lair skipped |
+| `## Crew Upgrades` | one list: `- Name`, or `- Name (n of m)` for one with several boxes; `- Lair: Secure (1 of 2)`, `- Quality: Tools`, `- Training: Insight`, `- Mastery (n of 4)` |
+| `## Faction Status` | `Faction \| Status`, a status from -3 to +3 |
+| `## Contacts` | `Contact \| Relationship`; `Favourite` marks the crew's favourite contact (the ▶ on the sheet) |
+| `## Prison Claims` | optional, as written |
 
 ---
 

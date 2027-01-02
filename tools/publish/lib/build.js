@@ -1,3 +1,4 @@
+const { isCrew } = require('./crew');
 const { scopeColorScheme, headScript, storageKey } = require('./color-mode');
 const { configureColorMode, configureLinkPreviews, configureConnections, configureCredit, configureExtraStylesheets, configureThemeHooks, EXTRA_CSS_DIR } = require('./templates/base');
 const { hasSheetStructure } = require('./templates/sheet-parse');
@@ -32,6 +33,8 @@ const { resolveConfig, loadPublishConfig, assertNoStops, vaultRelPath, scanConfi
 const { clipValue, isDressed, skinsCss, fontFamiliesFor } = require('./skins');
 const { loadManifest } = require('./manifest');
 const { canonicalNfc } = require('./unicode');
+const { systemId } = require('./shared-lists');
+const { CREW_SCRIPTS, PC_SCRIPTS } = require('./templates/live-mount');
 const { real, resolveGmFolder, gmFolderProblem, insideGitWorkTree, gmPage, writeMarker, ROBOTS_TXT } = require('./gm-site');
 const { publishView: sharedPublishView } = require('./published-view');
 const { overviewView, houseRulesOf, sharedEntries, threadsOnPage, withSharedThreads, pcOwnThreads, newestFirst } = require('./shared-threads');
@@ -48,6 +51,7 @@ const { isSessionStory, sessionLines } = require('./story-sessions');
 const { backgroundParts } = require('./pc-background');
 const { partyDataScript } = require('./party-manifest');
 const { boardFor } = require('./party-board-registry');
+const { getBoardData } = require('./templates/pc-registry');
 const { hasRealKvId, detectInbox, detectStatusBar } = require('./backend-flags');
 const { publishesPage, autoExcludeCode, isHousekeepingNote, ALWAYS_EXCLUDE_DIRS } = require('./publish-decision');
 const { WORKSPACE_DIRS } = require('./excluding-values');
@@ -261,6 +265,8 @@ function buildSite(options) {
   const onlySheets = options.only === 'sheets' && !dry;
   // What this build writes: 'all' (a full build), 'sheets' (the PC pages alone) or 'none' (in memory).
   const writes = dry ? 'none' : onlySheets ? 'sheets' : 'all';
+  // When this build ran (ms): the generation a live Blades crew sheet's seed carries.
+  const buildGen = Date.now();
   const configPath = options.configPath || './vault.config.json';
   const resolvedConfigPath = path.resolve(configPath);
   const configDir = path.dirname(resolvedConfigPath);
@@ -765,6 +771,26 @@ function buildSite(options) {
     ensureDir(dest);
     const tohit = fs.readFileSync(path.join(__dirname, '../css/tohit.css'), 'utf8');
     writeOut(dest, scopeColorScheme(joinTohitCss(fs.readFileSync(src, 'utf8'), tohit)));
+  }
+
+  // A Blades site's scoundrel sheet has its own stylesheet, linked from the PC pages that show the sheet
+  // (templates/pc.js). A sheets-only build writes those pages, so it writes the stylesheet with them.
+  function copyFitdSheetCSS() {
+    if (!(writes === 'all' || writes === 'sheets') || systemId(publishConfig.system) !== 'fitd') return;
+    const dest = path.join(outputDir, 'css/fitd-sheet.css');
+    ensureDir(dest);
+    if (writeOut(dest, scopeColorScheme(fs.readFileSync(path.join(__dirname, '../css/fitd-sheet.css'), 'utf8')))) console.log('  wrote css/fitd-sheet.css');
+  }
+
+  // A Blades site's sheet scripts read the Blades data from js/fitd-data.js (window.BLADES), written from the one
+  // data source (lib/templates/fitd/data). A sheets-only build writes the sheet pages, so it writes their scripts too
+  // (a full build copies every script in js/).
+  function writeFitdScripts() {
+    if (!(writes === 'all' || writes === 'sheets') || systemId(publishConfig.system) !== 'fitd') return;
+    const dest = path.join(outputDir, 'js', 'fitd-data.js');
+    ensureDir(dest);
+    if (writeOut(dest, require('./templates/fitd/data').browserScript())) console.log('  wrote js/fitd-data.js');
+    if (writes === 'sheets') for (const f of new Set([...CREW_SCRIPTS, ...PC_SCRIPTS])) if (f !== 'fitd-data.js') copyOneJS(f);
   }
 
   // The GM site's own files: the band and mark styles, and a robots.txt that asks every crawler to stay out.
@@ -1498,7 +1524,7 @@ function buildSite(options) {
     const byKey = new Map();
     for (const page of pages) {
       const fm = page.sourceFrontmatter || page.frontmatter;
-      if (!fm || fm.type !== 'pc') continue;
+      if (!fm || fm.type !== 'pc' || isCrew(fm)) continue;   // a crew's live record is its own (crew:…)
       const key = pcLiveKey(fm, page.title);
       byKey.set(key, (byKey.get(key) || []).concat(vaultRelPathOf(page)));
     }
@@ -1600,6 +1626,32 @@ function buildSite(options) {
     if (page.headingsUnstable) console.warn(`  WARNING: ${page.outputPath}: ${HEADINGS_UNSTABLE_WARNING}`);
   }
   for (const page of pages) if (isPcPage(page)) publishView(page);
+
+  // `options.pcView` (in memory, for flush): no page is rendered. The result's `pcView.of(sourcePath)` is a published PC
+  // note as its page reads it: its sections (pcSectionsOf, the page's own), the page's frontmatter and title, the rules
+  // the strips ran with, and for a Blades crew `crewNote()`, the note hash its page's live sheet carries. Null for a
+  // note the site has no PC page for.
+  if (dry && options.pcView) {
+    const byPath = new Map(pages.filter(isPcPage).map((p) => [path.resolve(p.sourcePath), p]));
+    return {
+      pcView: {
+        of(sourcePath) {
+          const page = byPath.get(path.resolve(sourcePath));
+          if (!page) return null;
+          const fm = page.sourceFrontmatter || page.frontmatter;
+          const sections = pcSectionsOf(page, new Set());
+          return {
+            title: page.displayTitle || page.title, frontmatter: page.frontmatter, sections,
+            rules: { excludeSections, excludeCallouts, pcKeepSections, storyMoments, frontmatter: fm },
+            crewNote() {
+              const info = require('./templates/fitd/crew').crewInfoOf(page.frontmatter, sections, sheetMeta(page));
+              return info ? info.note : null;
+            },
+          };
+        },
+      },
+    };
+  }
 
   // Whether a Story section will exist. Computed early (pure function of pages) so the
   // top nav — threaded into every page, including story pages built later — can point
@@ -1994,6 +2046,8 @@ function buildSite(options) {
   // would show them unstyled, so they wait for the next full build.
   configureCredit(!gm && publishConfig.credit === true && (writes !== 'sheets' || siteCssHasCredit()));
   copyCSS();
+  copyFitdSheetCSS();
+  writeFitdScripts();
   writeGmFiles();
   copyJS();
   copyGenreCSS();
@@ -2199,6 +2253,51 @@ function buildSite(options) {
   const homeMaps = () => ({ entries: homeMapRels.flatMap((rel) => mapsByPlace.get(rel) || []), useImage: (name) => usedImages.add(name) });
   const mapsFor = (page) => mapsByPlace.get(canonicalNfc(vaultRelPathOf(page))) || [];
 
+  // A PC note's sections as its page reads them: the note made player-safe (or marked, on the GM site), its pictures
+  // and links resolved. `usedImages` collects the pictures it shows.
+  function pcSectionsOf(page, usedImages) {
+    let filtered = page.headingsUnstable ? unstableBody(page) : playerSafeMarkdown(page.markdown, { excludeCallouts, excludeSections, pcKeepSections, storyMoments, frontmatter: page.sourceFrontmatter || page.frontmatter, ...markOpt }).text;
+    // Images before wikilinks: resolveWikiLinks' `[[…]]` pattern also matches the inner
+    // brackets of an `![[image.png]]` embed and would flatten it to literal text.
+    filtered = resolveImageEmbeds(filtered, imageMap, page.outputPath, usedImages, {
+      portraitBasename: portraitBasename(page.frontmatter),
+    });
+    filtered = resolveWikiLinks(filtered, linkMap, page.outputPath);
+    let sections = extractSections(filtered, gm ? { preamble: true } : undefined);
+    if (gm && page.headingsUnstable) sections = unstableSectionsMarked(sections, mark);
+    return sections;
+  }
+  // What the build tells a PC's sheet renderer about the page.
+  function sheetMeta(page) {
+    return {
+      system: publishConfig.system,
+      // The page's title (a Blades crew sheet shows it as the crew's name).
+      title: page.displayTitle || page.title,
+      campaignId: require('./scanner').slugify(config.siteTitle || 'campaign'),
+      pcSlug: pcLiveKey(page.sourceFrontmatter || page.frontmatter, page.title),
+      live: publishConfig.live.stats === true,
+      // This build's time: a Blades crew page's seed carries it, so a page from an older build never reseeds.
+      gen: buildGen,
+    };
+  }
+  // A Blades campaign's crews, as its scoundrels' pages know them (fitd/crew.js crewInfoOf): each crew page's record
+  // key and note hash, read the way the crew page reads its note, so the two agree. Read once, on first need.
+  // The party board's crews (fitd/crew.js crewBoardOf, with each crew page's outputPath), read with the same pass.
+  let fitdCrewList = null, fitdBoardCrewList = null;
+  function fitdCrewLists() {
+    if (fitdCrewList) return;
+    const { crewInfoOf, crewBoardOf } = require('./templates/fitd/crew');
+    fitdCrewList = []; fitdBoardCrewList = [];
+    for (const p of pages.filter((q) => q.frontmatter.type === 'pc' && !isFolded(q) && isCrew(q.sourceFrontmatter || q.frontmatter))) {
+      const sections = pcSectionsOf(p, new Set()), meta = sheetMeta(p);
+      const info = crewInfoOf(p.frontmatter, sections, meta), board = crewBoardOf(p.frontmatter, sections, meta);
+      if (info) fitdCrewList.push(info);
+      if (board) fitdBoardCrewList.push({ ...board, outputPath: p.outputPath });
+    }
+  }
+  function fitdCrews() { fitdCrewLists(); return fitdCrewList; }
+  function fitdBoardCrews() { fitdCrewLists(); return fitdBoardCrewList; }
+
   function renderPage(page, fx) {
     const usedImages = fx.usedImages;
     const bannerHtml = pageBannerHtml(page, fx);
@@ -2216,15 +2315,7 @@ function buildSite(options) {
       case 'pc': {
         // Warnings are dropped here, not ignored: processContent above ran this same
         // strip chain over the same markdown and already reported them.
-        let filtered = page.headingsUnstable ? unstableBody(page) : playerSafeMarkdown(page.markdown, { excludeCallouts, excludeSections, pcKeepSections, storyMoments, frontmatter: page.sourceFrontmatter || page.frontmatter, ...markOpt }).text;
-        // Images before wikilinks: resolveWikiLinks' `[[…]]` pattern also matches the inner
-        // brackets of an `![[image.png]]` embed and would flatten it to literal text.
-        filtered = resolveImageEmbeds(filtered, imageMap, page.outputPath, usedImages, {
-          portraitBasename: portraitBasename(page.frontmatter),
-        });
-        filtered = resolveWikiLinks(filtered, linkMap, page.outputPath);
-        let sections = extractSections(filtered, gm ? { preamble: true } : undefined);
-        if (gm && page.headingsUnstable) sections = unstableSectionsMarked(sections, mark);
+        const sections = pcSectionsOf(page, usedImages);
 
         let storyHtml;
         let storyLines;
@@ -2251,12 +2342,11 @@ function buildSite(options) {
         // With sheets off the renderer is never called: no sheet, tab, panel, island or party entry exists to leak.
         const systemRenderer = sheetsOff ? null : getRenderer(system);
         const meta = {
-          system,
-          campaignId: require('./scanner').slugify(config.siteTitle || 'campaign'),
-          pcSlug: pcLiveKey(page.sourceFrontmatter || page.frontmatter, page.title),
+          ...sheetMeta(page),
           buildVersion: require('crypto').createHash('sha1')
             .update(JSON.stringify({ f: page.frontmatter, s: sections })).digest('hex').slice(0, 12),
-          live: publishConfig.live.stats === true,
+          // A Blades scoundrel's sheet reads its crew's record for what the crew changes on it.
+          ...(systemRenderer && systemId(system) === 'fitd' ? { fitdCrews: fitdCrews(), fitdBoardCrews: fitdBoardCrews() } : {}),
           tohit: publishConfig.tohit_calculator === 'on',
           // The tool's own rules lists on the sheet: each on unless the vault turned it off.
           gurpsReference: !publishConfig.rules_lists || publishConfig.rules_lists.gurpsReference !== false,
@@ -2268,6 +2358,9 @@ function buildSite(options) {
         const systemOut = (rendered && typeof rendered === 'object')
           ? rendered
           : { sheetHtml: rendered || null, sheetless: !!rendered && !hasSheetStructure(rendered) };
+        // A renderer that returns the sheet as a string (Blades) cannot carry the party board's data: the registry has it.
+        const boardData = !systemOut.liveData && !systemOut.boardOnly && systemOut.sheetHtml ? getBoardData(system) : null;
+        if (boardData) systemOut.boardOnly = boardData(page.frontmatter, sections, meta) || undefined;
         // A PC page with no sheet says nothing on its Character Sheet tab, and
         // nothing else would tell the GM. A renderer reports it by returning no
         // sheetHtml, or `sheetless` when (CoC) its frame renders regardless.
@@ -2307,7 +2400,8 @@ function buildSite(options) {
         }
         // Out-of-play PCs (retired, dead, missing…) keep their sheet page but stay
         // off the party page's Party Status board (#265).
-        if ((systemOut.liveData || systemOut.boardOnly) && !outOfPlay(page)) {
+        // A Blades crew is no one at the table: its sheet page stays, but it is not on the board.
+        if ((systemOut.liveData || systemOut.boardOnly) && !outOfPlay(page) && !isCrew(sourceFm)) {
           // Root-relative output path of the PC portrait, for the party-board
           // thumbnail. Resolved the same way portraitImg does (imageMap keyed
           // by bare basename → the scanner's relPath under images/).
@@ -2316,6 +2410,9 @@ function buildSite(options) {
           const portrait = pEntry ? 'images/' + pEntry.relPath : null;
           fx.partyEntries.push({ name: page.displayTitle || page.title, outputPath: page.outputPath, portrait, data: systemOut.liveData || systemOut.boardOnly });
         }
+        // A Blades scoundrel's page drops age and nationality from its header only when it has its sheet: its link
+        // preview follows the page (previews.js).
+        page.hasSystemSheet = !!systemOut.sheetHtml;
         html = pcTemplate(page, processed, sections, navFor, config, imageMap, storyHtml, {
           publishConfig,
           pages,
@@ -2393,7 +2490,7 @@ function buildSite(options) {
   function partyThreads(dirPages) {
     const inPlay = dirPages
       .filter((p) => String((p.frontmatter || {}).type).trim().toLowerCase() === 'pc'
-        && !outOfPlay(p))
+        && !isCrew(p.sourceFrontmatter || p.frontmatter) && !outOfPlay(p))
       .sort((a, b) => String(a.displayTitle).localeCompare(String(b.displayTitle)));
     const names = (target, page) => {
       const found = resolveSiteLink(`[[${target}]]`, { linkMap, pages });
@@ -2413,8 +2510,8 @@ function buildSite(options) {
     if (!party.board || !party.partyManifest) return {};
     const boardHtml = party.board.renderBoard(party.partyManifest, outputPath, { live: party.live });
     const onBoard = party.partyManifest.pcs.map((pc) => pc.outputPath);
-    if (!party.live) return { boardHtml, onBoard };
-    return { boardHtml, onBoard, dataScript: partyDataScript(party.partyManifest, party.board.scriptId), clientScripts: party.board.clientScripts };
+    if (!party.live) return { boardHtml, onBoard, css: party.board.css };
+    return { boardHtml, onBoard, dataScript: partyDataScript(party.partyManifest, party.board.scriptId), clientScripts: party.board.clientScripts, css: party.board.css };
   }
 
   const liveFx = {
@@ -2482,7 +2579,7 @@ function buildSite(options) {
     if (publishConfig.link_previews !== 'off') {
       const { cardFor } = require('./previews');
       const { usesCocFolio } = require('./templates/pc');
-      card = cardFor(shownPage, { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
+      card = cardFor(shownPage, { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), bladesSheet: !sheetsOff && systemId(publishConfig.system) === 'fitd', limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
     }
     const { subtitleOf } = require('./search-index');
     // The Connections the page prints, as its own island holds them: the same data, so a tie to a name with no
@@ -2690,7 +2787,7 @@ function buildSite(options) {
     const { buildPreviews, onlyBuiltPages } = require('./previews');
     const { usesCocFolio } = require('./templates/pc');
     // A chapter note folded into its chapter page has no card: players never read the note.
-    const cards = buildPreviews(pages.filter((p) => !isFoldedChapterNote(p)), { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
+    const cards = buildPreviews(pages.filter((p) => !isFoldedChapterNote(p)), { imageMap, excludeSections, hubWrapUps, cocFolio: usesCocFolio(publishConfig, sheetsOff), bladesSheet: !sheetsOff && systemId(publishConfig.system) === 'fitd', limits: publishConfig.limits, headerFacts: publishConfig.header_facts, linkMap });
     // A chapter wrap-up folded into its chapter page is that chapter's card: it says Chapter, not Session.
     for (const p of pages) if (isFolded(p) && p.foldedInto.kind === 'chapter' && cards[p.outputPath]) cards[p.outputPath].k = 'Chapter';
     // The cards are read for withheld names in their own right, whatever the pages print (and
@@ -2765,7 +2862,7 @@ function buildSite(options) {
   if (!onlySheets) {
     const away = new Map();
     for (const p of pages) {
-      if (!isPcPage(p) || outOfPlay(p)) continue;
+      if (!isPcPage(p) || outOfPlay(p) || isCrew(p.sourceFrontmatter || p.frontmatter)) continue;
       if (p.outputPath.startsWith(`${PARTY_DIR}/`)) continue;
       const folder = path.posix.dirname(vaultRelPathOf(p));
       if (!away.has(folder)) away.set(folder, []);

@@ -12,6 +12,7 @@
 //
 // Every side effect is behind an injectable dep (as in flush-cli) so the runner
 // is unit-testable with no config file and no vault on disk.
+const { isCrew } = require('./crew');
 const fs = require('fs');
 const path = require('path');
 const matter = require('gray-matter');
@@ -114,7 +115,7 @@ async function runSheetShow(deps) {
 
   const scan = deps.scan || function () { return scanVault(Object.assign({}, config, { vaultPath: vaultPath })); };
   const scanned = scan();
-  const pcs = scanned.filter((p) => p.frontmatter && p.frontmatter.type === 'pc');
+  const pcs = scanned.filter((p) => p.frontmatter && p.frontmatter.type === 'pc' && !isCrew(p.frontmatter));
   const found = findPc(pcs, wanted);
   // The player-safe view is what the site shows, so GM aliases (#212) are
   // rewritten to their owners' names exactly as build.js does. The raw view

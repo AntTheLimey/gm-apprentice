@@ -1,0 +1,818 @@
+{
+ "cutter": {
+  "name": "Cutter",
+  "tagline": "a dangerous & intimidating fighter",
+  "friendsTitle": "Dangerous Friends",
+  "friends": [
+   "Marlane, a pugilist",
+   "Chael, a vicious thug",
+   "Mercy, a cold killer",
+   "Grace, an extortionist",
+   "Sawtooth, a physicker"
+  ],
+  "abilities": [
+   {
+    "name": "Battleborn",
+    "text": "You may expend your special armor to reduce harm from an attack in combat or to push yourself during a fight.",
+    "circles": 1
+   },
+   {
+    "name": "Bodyguard",
+    "text": "When you protect a teammate, take +1d to your resistance roll. When you gather info to anticipate possible threats in the current situation, you get +1 effect.",
+    "circles": 1
+   },
+   {
+    "name": "Ghost Fighter",
+    "text": "You may imbue your hands, melee weapons, or tools with spirit energy. You gain potency in combat vs. the supernatural. You may grapple with spirits to restrain and capture them.",
+    "circles": 1
+   },
+   {
+    "name": "Leader",
+    "text": "When you Command a cohort in combat, they continue to fight when they would otherwise break (they're not taken out when they suffer level 3 harm). They gain +1 effect and 1 armor.",
+    "circles": 1
+   },
+   {
+    "name": "Mule",
+    "text": "Your load limits are higher. Light: 5. Normal: 7. Heavy: 8.",
+    "circles": 1,
+    "effects": {
+     "loadLimits": {
+      "light": 5,
+      "normal": 7,
+      "heavy": 8
+     }
+    }
+   },
+   {
+    "name": "Not to be Trifled With",
+    "text": "You can push yourself to do one of the following: perform a feat of physical force that verges on the superhuman—engage a small gang on equal footing in close combat.",
+    "circles": 1
+   },
+   {
+    "name": "Savage",
+    "text": "When you unleash physical violence, it's especially frightening. When you Command a frightened target, take +1d.",
+    "circles": 1
+   },
+   {
+    "name": "Vigorous",
+    "text": "You recover from harm faster. Permanently fill in one of your healing clock segments. Take +1d to healing treatment rolls.",
+    "circles": 1,
+    "effects": {
+     "healingFilled": 1
+    }
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another source.",
+    "circles": 3
+   }
+  ],
+  "items": [
+   {
+    "name": "Fine hand weapon",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Fine heavy weapon",
+    "load": 2,
+    "boxes": 2,
+    "linked": true
+   },
+   {
+    "name": "Scary weapon or tool",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Manacles & chain",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Rage essence vial",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Spiritbane charm",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   }
+  ],
+  "xpTrigger": "You addressed a challenge with violence or coercion.",
+  "gather": [
+   "How can I hurt them?",
+   "Who's most afraid of me?",
+   "Who's most dangerous here?",
+   "What do they intend to do?",
+   "How can I get them to [X]?",
+   "Are they telling the truth?",
+   "What's really going on here?"
+  ],
+  "startingDots": {
+   "skirmish": 2,
+   "command": 1
+  },
+  "extra": [],
+  "alchemicals": []
+ },
+ "hound": {
+  "name": "Hound",
+  "tagline": "a deadly sharpshooter and tracker",
+  "friendsTitle": "Deadly Friends",
+  "friends": [
+   "Steiner, an assassin",
+   "Celene, a sentinel",
+   "Melvir, a physicker",
+   "Veleris, a spy",
+   "Casta, a bounty hunter"
+  ],
+  "abilities": [
+   {
+    "name": "Sharpshooter",
+    "text": "You can push yourself to do one of the following: make a ranged attack at extreme distance beyond what’s normal for the weapon—unleash a barrage of rapid fire to suppress the enemy.",
+    "circles": 1
+   },
+   {
+    "name": "Focused",
+    "text": "You may expend your special armor to resist a consequence of surprise or mental harm (fear, confusion, losing track of someone) or to push yourself for ranged combat or tracking.",
+    "circles": 1
+   },
+   {
+    "name": "Ghost Hunter",
+    "text": "Your hunting pet is imbued with spirit energy. It gains potency when tracking or fighting the supernatural, and gains an arcane ability: ghost-form, mind-link, or arrow-swift. Take this ability again to choose an additional arcane ability for your pet.",
+    "circles": 2
+   },
+   {
+    "name": "Scout",
+    "text": "When you gather info to locate a target, you get +1 effect. When you hide in a prepared position or use camouflage, you get +1d to rolls to avoid detection.",
+    "circles": 1
+   },
+   {
+    "name": "Survivor",
+    "text": "From hard won experience or occult ritual, you are immune to the poisonous miasma of the deathlands and are able to subsist on the strange flora and fauna there. You get +1 stress box.",
+    "circles": 1,
+    "effects": {
+     "stressBoxes": 1
+    }
+   },
+   {
+    "name": "Tough as Nails",
+    "text": "Penalties from harm are one level less severe (though level 4 harm is still fatal).",
+    "circles": 1
+   },
+   {
+    "name": "Vengeful",
+    "text": "You gain an additional xp trigger: You got payback against someone who harmed you or someone you care about. If your crew helped you get payback, also mark crew xp.",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another source.",
+    "circles": 3
+   }
+  ],
+  "items": [
+   {
+    "name": "Fine pair of pistols",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Fine long rifle",
+    "load": 2,
+    "boxes": 2,
+    "linked": true
+   },
+   {
+    "name": "Electroplasmic ammunition",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "A trained hunting pet",
+    "load": 0,
+    "boxes": 1,
+    "linked": false,
+    "note": "A cohort (Expert: Hunter), not carried"
+   },
+   {
+    "name": "Spyglass",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Spiritbane charm",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   }
+  ],
+  "xpTrigger": "You addressed a challenge with tracking or violence.",
+  "gather": [
+   "What do they intend to do?",
+   "How can I get them to [X]?",
+   "What are they really feeling?",
+   "Where are they vulnerable?",
+   "Where did [X] go?",
+   "How can I find [X]?",
+   "What's really going on here?"
+  ],
+  "startingDots": {
+   "hunt": 2,
+   "survey": 1
+  },
+  "extra": [],
+  "alchemicals": []
+ },
+ "leech": {
+  "name": "Leech",
+  "tagline": "a saboteur and technician",
+  "friendsTitle": "Clever Friends",
+  "friends": [
+   "Stazia, an apothecary",
+   "Veldren, a psychonaut",
+   "Eckerd, a corpse thief",
+   "Jul, a blood dealer",
+   "Malista, a priestess"
+  ],
+  "abilities": [
+   {
+    "name": "Alchemist",
+    "text": "When you invent or craft a creation with alchemical features, take +1 result level to your roll. You begin with one special formula already known.",
+    "circles": 1
+   },
+   {
+    "name": "Analyst",
+    "text": "During downtime, you get two ticks to distribute among any long term project clocks that involve investigation or learning a new formula or design plan.",
+    "circles": 1
+   },
+   {
+    "name": "Artificer",
+    "text": "When you invent or craft a creation with spark-craft features, take +1 result level to your roll. You begin with one special design already known.",
+    "circles": 1
+   },
+   {
+    "name": "Fortitude",
+    "text": "You may expend your special armor to resist a consequence of fatigue, weakness, or chemical effects, or to push yourself when working with technical skill or handling alchemicals.",
+    "circles": 1
+   },
+   {
+    "name": "Ghost Ward",
+    "text": "You know how to Wreck an area with arcane substances and methods so it is either anathema or enticing to spirits (your choice).",
+    "circles": 1
+   },
+   {
+    "name": "Physicker",
+    "text": "You can Tinker with bones, blood, and bodily humours to treat wounds or stabilize the dying. You may study a malady or corpse. Everyone in your crew gets +1d to their healing treatment rolls.",
+    "circles": 1
+   },
+   {
+    "name": "Saboteur",
+    "text": "When you Wreck, the work is much quieter than it should be and the damage is hidden from casual inspection.",
+    "circles": 1
+   },
+   {
+    "name": "Venomous",
+    "text": "Choose a drug or poison (from your bandolier stock) to which you have become immune. You can push yourself to secrete it through your skin or saliva or exhale it as a vapor.",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another source.",
+    "circles": 3
+   }
+  ],
+  "items": [
+   {
+    "name": "Fine tinkering tools",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Fine wrecking tools",
+    "load": 2,
+    "boxes": 2,
+    "linked": true
+   },
+   {
+    "name": "Blowgun & darts, syringes",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Bandolier (3 uses)",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Bandolier (3 uses)",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Gadgets",
+    "load": 1,
+    "boxes": 3,
+    "linked": false,
+    "note": "1+ load each; three boxes on the sheet"
+   }
+  ],
+  "xpTrigger": "You addressed a challenge with technical skill or mayhem.",
+  "gather": [
+   "What do they intend to do?",
+   "How can I get them to [X]?",
+   "Are they telling the truth?",
+   "What can I tinker with here?",
+   "What might happen if I [X]?",
+   "How can I find [X]?",
+   "What's really going on here?"
+  ],
+  "startingDots": {
+   "tinker": 2,
+   "wreck": 1
+  },
+  "alchemicals": [
+   "Alcahest",
+   "Binding Oil",
+   "Drift Oil",
+   "Drown Powder",
+   "Eyeblind Poison",
+   "Fire Oil",
+   "Grenade",
+   "Quicksilver",
+   "Skullfire Poison",
+   "Smoke Bomb",
+   "Spark (drug)",
+   "Standstill Poison",
+   "Trance Powder"
+  ]
+ },
+ "lurk": {
+  "name": "Lurk",
+  "tagline": "a stealthy infiltrator and burglar",
+  "friendsTitle": "Shady Friends",
+  "friends": [
+   "Telda, a beggar",
+   "Darmot, a bluecoat",
+   "Frake, a locksmith",
+   "Roslyn Kellis, a noble",
+   "Petra, a city clerk"
+  ],
+  "abilities": [
+   {
+    "name": "Infiltrator",
+    "text": "You are not affected by quality or Tier when you bypass security measures.",
+    "circles": 1
+   },
+   {
+    "name": "Ambush",
+    "text": "When you attack from hiding or spring a trap, you get +1d.",
+    "circles": 1
+   },
+   {
+    "name": "Daredevil",
+    "text": "When you roll a desperate action, you get +1d to your roll if you also take -1d to any resistance rolls against consequences from your action.",
+    "circles": 1
+   },
+   {
+    "name": "The Devil's Footsteps",
+    "text": "When you push yourself, choose one of the following additional benefits: perform a feat of athletics that verges on the superhuman—maneuver to confuse your enemies so they mistakenly attack each other.",
+    "circles": 1
+   },
+   {
+    "name": "Expertise",
+    "text": "Choose one of your action ratings. When you lead a group action using that action, you can suffer only 1 stress at most regardless of the number of failed rolls.",
+    "circles": 1
+   },
+   {
+    "name": "Ghost Veil",
+    "text": "You may shift partially into the ghost field, becoming shadowy and insubstantial for a few moments. Take 2 stress when you shift, plus 1 stress for each extra feature: It lasts for a few minutes rather than moments—you are invisible rather than shadowy—you may float through the air like a ghost",
+    "circles": 1
+   },
+   {
+    "name": "Reflexes",
+    "text": "When there's a question about who acts first, the answer is you (two characters with Reflexes act simultaneously).",
+    "circles": 1
+   },
+   {
+    "name": "Shadow",
+    "text": "You may expend your special armor to resist a consequence from detection or security measures, or to push yourself for a feat of athletics or stealth.",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another source.",
+    "circles": 3
+   }
+  ],
+  "items": [
+   {
+    "name": "Fine lockpicks",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Fine shadow cloak",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Light climbing gear",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Silence potion vial",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Dark-sight goggles",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Spiritbane charm",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   }
+  ],
+  "xpTrigger": "You addressed a challenge with stealth or evasion.",
+  "gather": [
+   "What do they intend to do?",
+   "How can I get them to [X]?",
+   "What should I look out for?",
+   "What's the best way in?",
+   "Where can I hide here?",
+   "How can I find [X]?",
+   "What's really going on here?"
+  ],
+  "startingDots": {
+   "finesse": 1,
+   "prowl": 2
+  },
+  "extra": [],
+  "alchemicals": []
+ },
+ "slide": {
+  "name": "Slide",
+  "tagline": "a subtle manipulator and spy",
+  "friendsTitle": "Sly Friends",
+  "friends": [
+   "Bryl, a drug dealer",
+   "Bazso Baz, a gang leader",
+   "Klyra, a tavern owner",
+   "Nyryx, a prostitute",
+   "Harker, a jail-bird"
+  ],
+  "abilities": [
+   {
+    "name": "Rook's Gambit",
+    "text": "Take 2 stress to roll your best action rating while performing a different action. Say how you adapt your skill to this use.",
+    "circles": 1
+   },
+   {
+    "name": "Cloak & Dagger",
+    "text": "When you use a disguise or other form of covert misdirection, you get +1d to rolls to confuse or deflect suspicion. When you throw off your disguise, the resulting surprise gives you the initiative in the situation.",
+    "circles": 1
+   },
+   {
+    "name": "Ghost Voice",
+    "text": "You know the secret method to interact with a ghost or demon as if it was a normal human, regardless of how wild or feral it appears. You gain potency when communicating with the supernatural.",
+    "circles": 1
+   },
+   {
+    "name": "Like Looking into a Mirror",
+    "text": "You can always tell when someone is lying to you.",
+    "circles": 1
+   },
+   {
+    "name": "A Little Something on the Side",
+    "text": "At the end of each downtime phase, you earn +2 stash.",
+    "circles": 1
+   },
+   {
+    "name": "Mesmerism",
+    "text": "When you Sway someone, you may cause them to forget that it's happened until they next interact with you.",
+    "circles": 1
+   },
+   {
+    "name": "Subterfuge",
+    "text": "You may expend your special armor to resist a consequence from suspicion or persuasion, or to push yourself for subterfuge.",
+    "circles": 1
+   },
+   {
+    "name": "Trust in Me",
+    "text": "You get +1d vs. a target with whom you have an intimate relationship.",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another source.",
+    "circles": 3
+   }
+  ],
+  "items": [
+   {
+    "name": "Fine clothes & jewelry",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Fine disguise kit",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Fine loaded dice, trick cards",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Trance powder",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "A cane-sword",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Spiritbane charm",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   }
+  ],
+  "xpTrigger": "You addressed a challenge with deception or influence.",
+  "gather": [
+   "What do they intend to do?",
+   "How can I get them to [X]?",
+   "Are they telling the truth?",
+   "What are they really feeling?",
+   "What do they really care about?",
+   "How can I blend in here?",
+   "What's really going on here?"
+  ],
+  "startingDots": {
+   "consort": 1,
+   "sway": 2
+  },
+  "extra": [],
+  "alchemicals": []
+ },
+ "spider": {
+  "name": "Spider",
+  "tagline": "a devious mastermind",
+  "friendsTitle": "Shrewd Friends",
+  "friends": [
+   "Salia, an information broker",
+   "Augus, a master architect",
+   "Jennah, a servant",
+   "Riven, a chemist",
+   "Jeren, a bluecoat archivist"
+  ],
+  "abilities": [
+   {
+    "name": "Foresight",
+    "text": "Two times per score you can assist a teammate without paying stress. Tell us how you prepared for this.",
+    "circles": 1
+   },
+   {
+    "name": "Calculating",
+    "text": "Due to your careful planning, during downtime, you may give yourself or another crew member +1 downtime action.",
+    "circles": 1
+   },
+   {
+    "name": "Connected",
+    "text": "During downtime, you get +1 result level when you acquire an asset or reduce heat.",
+    "circles": 1
+   },
+   {
+    "name": "Functioning Vice",
+    "text": "When you indulge your vice, you may adjust the dice outcome by 1 or 2 (up or down). An ally who joins in your vice may do the same.",
+    "circles": 1
+   },
+   {
+    "name": "Ghost Contract",
+    "text": "When you shake on a deal, you and your partner­—human or otherwise—both bear a mark of your oath. If either breaks the contract, they take level 3 harm, \"Cursed\".",
+    "circles": 1
+   },
+   {
+    "name": "Jail Bird",
+    "text": "When incarcerated, your wanted level counts as 1 less, your Tier as 1 more, and you gain +1 faction status with a faction you help on the inside (in addition to your incarceration roll).",
+    "circles": 1
+   },
+   {
+    "name": "Mastermind",
+    "text": "You may expend your special armor to protect a teammate, or to push yourself when you gather information or work on a long-term project.",
+    "circles": 1
+   },
+   {
+    "name": "Weaving the Web",
+    "text": "You gain +1d to Consort when you gather information on a target for a score. You get +1d to the engagement roll for that operation.",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another source.",
+    "circles": 3
+   }
+  ],
+  "items": [
+   {
+    "name": "Fine cover identity",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Fine bottle of whiskey",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Blueprints",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Vial of slumber essence",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Concealed palm pistol",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Spiritbane charm",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   }
+  ],
+  "xpTrigger": "You addressed a challenge with calculation or conspiracy.",
+  "gather": [
+   "What do they want most?",
+   "What should I look out for?",
+   "Where's the leverage here?",
+   "How can I discover [X]?",
+   "What do they intend to do?",
+   "How can I get them to [X]?",
+   "What's really going on here?"
+  ],
+  "startingDots": {
+   "study": 1,
+   "consort": 2
+  },
+  "extra": [],
+  "alchemicals": []
+ },
+ "whisper": {
+  "name": "Whisper",
+  "tagline": "an arcane adept and channeler",
+  "friendsTitle": "Strange Friends",
+  "friends": [
+   "Nyryx, a possessor ghost",
+   "Scurlock, a vampire",
+   "Setarra, a demon",
+   "Quellyn, a witch",
+   "Flint, a spirit trafficker"
+  ],
+  "abilities": [
+   {
+    "name": "Compel",
+    "text": "You can Attune to the ghost field to force a nearby ghost to appear and obey a command you give it. You are not supernaturally terrified by a ghost you summon or compel (though your allies may be).",
+    "circles": 1
+   },
+   {
+    "name": "Ghost Mind",
+    "text": "You’re always aware of supernatural entities in your presence. Take +1d when you gather info about the supernatural.",
+    "circles": 1
+   },
+   {
+    "name": "Iron Will",
+    "text": "You're immune to the terror that some supernatural entities inflict on sight. Take +1d to resistance rolls with Resolve.",
+    "circles": 1
+   },
+   {
+    "name": "Occultist",
+    "text": "You know the secret ways to Consort with ancient powers, forgotten gods or demons. Once you've consorted with one, you get +1d to command cultists who worship it.",
+    "circles": 1
+   },
+   {
+    "name": "Ritual",
+    "text": "You can Study an occult ritual (or create a new one) to summon a supernatural effect or being. You know the arcane methods to perform ritual sorcery. You begin with one ritual already learned.",
+    "circles": 1
+   },
+   {
+    "name": "Strange Methods",
+    "text": "When you invent or craft a creation with arcane features, take +1 result level to your roll. You begin with one arcane design already known.",
+    "circles": 1
+   },
+   {
+    "name": "Tempest",
+    "text": "You can push yourself to do one of the following: unleash a stroke of lightning as a weapon—summon a storm in your immediate vicinity (torrential rain, roaring winds, heavy fog, chilling frost/snow, etc.).",
+    "circles": 1
+   },
+   {
+    "name": "Warded",
+    "text": "You may expend your special armor to resist a supernatural consequence, or to push yourself when you deal with arcane forces.",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another source.",
+    "circles": 3
+   }
+  ],
+  "items": [
+   {
+    "name": "Fine lightning hook",
+    "load": 1,
+    "boxes": 2,
+    "linked": true,
+    "note": "Book: collapses to 1 load; the sheet prints two linked boxes"
+   },
+   {
+    "name": "Fine spirit mask",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Electroplasm vials",
+    "load": 0,
+    "boxes": 1,
+    "linked": false,
+    "note": "In italics on the sheet; not in the book list"
+   },
+   {
+    "name": "Spirit bottles (2)",
+    "load": 1,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Ghost key",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   },
+   {
+    "name": "Demonbane charm",
+    "load": 0,
+    "boxes": 1,
+    "linked": false
+   }
+  ],
+  "xpTrigger": "You addressed a challenge with knowledge or arcane power.",
+  "gather": [
+   "What is arcane or weird here?",
+   "What echoes in the ghost field?",
+   "What is hidden or lost here?",
+   "What do they intend to do?",
+   "What drives them to do this?",
+   "How can I reveal [X]?",
+   "What's really going on here?"
+  ],
+  "startingDots": {
+   "study": 1,
+   "attune": 2
+  },
+  "extra": [],
+  "alchemicals": []
+ }
+}

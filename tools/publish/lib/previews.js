@@ -8,7 +8,8 @@ const { entry } = require('./settings/registry');
 const { createMarks, sanitize, unmark } = require('./gm-marks');
 const { excerptFromMarkdown } = require('./excerpt');
 const { getCanonStatus, headerValueText } = require('./templates/base');
-const { headerMeta, pcEpithetText } = require('./pc-header-meta');
+const { BLADES_DROPPED, headerMeta, pcEpithetText } = require('./pc-header-meta');
+const { isCrew } = require('./crew');
 const { shownInGameDate } = require('./templates/session');
 const { kindLabel } = require('./kind-label');
 const { canonicalNfc } = require('./unicode');
@@ -52,7 +53,10 @@ function rowsFor(page, ctx) {
   const fm = page.frontmatter || {};
   if (fm.type === 'pc') {
     // The CoC folio prints the player (its identity plate) but none of the header badges.
-    return [['Player', labelsForLinks(valueText(fm.player_name))], ...(ctx && ctx.cocFolio ? [] : headerMeta(fm, ctx.headerFacts))];
+    // A Blades scoundrel's page with its sheet leaves age and nationality out of its header (templates/pc.js); a PC
+    // whose page has no sheet keeps them, as its page does.
+    const drop = ctx && ctx.bladesSheet && page.hasSystemSheet && !isCrew(fm) ? BLADES_DROPPED : null;
+    return [['Player', labelsForLinks(valueText(fm.player_name))], ...(ctx && ctx.cocFolio ? [] : headerMeta(fm, ctx.headerFacts, drop))];
   }
   if (!own(FACT_FIELDS, fm.type)) return [];
   return FACT_FIELDS[fm.type].map(([label, fields, how]) => {

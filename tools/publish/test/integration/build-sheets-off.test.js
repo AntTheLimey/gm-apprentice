@@ -146,7 +146,9 @@ describe('character sheets off: nothing from the sheet is published', () => {
         assert.ok(!on.pc().includes('sheet-withheld'));
         assert.ok(!on.pc().includes('pc-identity'));
         // The sheets-on page keeps its own tabs (it is byte-identical to the build before this change).
-        assert.ok(on.pc().includes(system === 'coc-7e' ? 'data-target="p-equipment"' : 'data-tab="equipment"'), 'the system\'s own equipment tab');
+        // A Blades scoundrel's items are on the sheet: its page has no Equipment tab (#1064).
+        if (system === 'fitd') assert.ok(!on.pc().includes('data-tab="equipment"'), 'no Equipment tab beside the Blades sheet');
+        else assert.ok(on.pc().includes(system === 'coc-7e' ? 'data-target="p-equipment"' : 'data-tab="equipment"'), 'the system\'s own equipment tab');
         assert.ok(!on.pc().includes('data-sheets'));
       });
 

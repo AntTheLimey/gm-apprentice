@@ -44,6 +44,17 @@ describe('the session party', () => {
     assert.deepStrictEqual(sessionParty({ index: older, sessionPath: SESSION, planBody: PLAN, given: [BEN] }), { party: [CY], from: 'index', warnings: [] });
   });
 
+  it('crew is not a PC: a Blades crew the index lists is left out of tonight\'s party', () => {
+    const CREW = 'Characters/Crew/The Silk Lanterns.md';
+    const index = vault({ indexFm: 'party:\n  - "[[The Silk Lanterns]]"\n  - "[[Ada Moss]]"\n', extra: [[CREW, 'pc\nsheet_kind: crew']] });
+    const r = sessionParty({ index, sessionPath: SESSION, planBody: '', given: [] });
+    assert.deepStrictEqual(r.party, [ADA]);
+    assert.deepStrictEqual(r.warnings.map((w) => w.kind), ['missing-pc']);
+    // nor is its name a PC's: a plain "The" never finds it
+    const plain = vault({ indexFm: 'party:\n  - The Silk Lanterns\n  - Ada Moss\n', extra: [[CREW, 'pc\nsheet_kind: crew']] });
+    assert.deepStrictEqual(sessionParty({ index: plain, sessionPath: SESSION, planBody: '', given: [] }).party, [ADA]);
+  });
+
   it('wrap-up carry-forward, Canticle heading shape', () => {
     const index = vault({ wrap: '### PC Carry-Forward\n\n#### [[Ada Moss]] (Jay) — Spotlight\n\n- **Did a thing** with [[Cy Doe]]\n\n#### [[Ben Hart]] (Bo) — Quiet\n\n- **Carries forward:** on\n' });
     assert.deepStrictEqual(sessionParty({ index, sessionPath: SESSION, planBody: PLAN, given: [CY] }), { party: [ADA, BEN], from: 'wrapup', warnings: [] });

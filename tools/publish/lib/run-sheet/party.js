@@ -3,6 +3,7 @@
 // what to do with them); the Plan's Spotlight, Touchpoint and Roster lines are matched onto them.
 // Never throws: a PC missing rows reads with null numbers and '' text, and a warning where it helps.
 
+const { isCrew } = require('../crew');
 const { canonicalNfc } = require('../unicode');
 const { replaceWikilinks, parseWikilink } = require('../wikilink');
 const { sections, tableRowsWithHead, tableRanges, bullets, unclaimed, labels, cleanText, links, LABEL } = require('./plan-text');
@@ -93,7 +94,7 @@ function readPcs(planBody, index, party, system = systemFor(null)) {
     const p = all.find((n) => canonicalNfc(n) === want) || null;
     const note = index.read && p ? p : null;
     const fm = note ? index.read(note).fm : null;
-    if (!note || String(fm.type || '').toLowerCase() !== 'pc') {
+    if (!note || String(fm.type || '').toLowerCase() !== 'pc' || isCrew(fm)) {
       if (!note) warn('missing-pc', null, `${given} is in the party but not in the vault`);
       else if (index.read(note).unreadable) warn('unreadable-pc', note, `${given}: frontmatter does not parse, so it cannot be read as a PC: left out of the party`);
       else warn('not-a-pc', note, `${given} is not a PC note in the vault: left out of the party`);

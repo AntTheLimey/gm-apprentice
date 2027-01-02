@@ -1578,7 +1578,7 @@ def find_pc(batch: Batch, name: str) -> str:
         if rel.endswith("_Story.md"):
             continue
         fm = vl.extract_frontmatter(text) or {}
-        if vl.entity_type(fm) != "pc":
+        if vl.entity_type(fm) != "pc" or vl.is_crew(fm):    # a Blades crew is no PC
             continue
         names = [Path(rel).stem, *vl.frontmatter_aliases(text)]
         if want in {vl.normalize(n) for n in names}:
@@ -2367,8 +2367,9 @@ def status_target(batch: Batch, raw: str) -> tuple[str, str]:
     rel = batch.resolve(raw) if raw.lower().endswith(".md") else find_pc(
         batch, raw)
     text = batch.read(rel)
-    if vl.entity_type(vl.extract_frontmatter(text) or {}) != "pc":
-        raise WriteError(f"{rel}: not a PC note")
+    fm = vl.extract_frontmatter(text) or {}
+    if vl.entity_type(fm) != "pc" or vl.is_crew(fm):
+        raise WriteError(f"{rel}: not a PC note" + (" (a Blades crew sheet)" if vl.is_crew(fm) else ""))
     return rel, text
 
 

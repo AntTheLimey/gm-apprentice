@@ -21,6 +21,7 @@ gca-converter-*
 
 # Converter output (user-specific data)
 data/
+!tools/publish/lib/templates/fitd/data/
 
 # Backup copies of refactored files
 _backup/

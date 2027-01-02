@@ -26,6 +26,15 @@ published as the backstory.
 Templates may omit inapplicable sections (e.g., FitD crews
 have no `## Equipment` — gear is handled through Quality).
 
+A FitD crew (`sheet_kind: crew`, `templates/crew-fitd.md`) is a sheet,
+not a character: it has no `## Current Status`, and no PC list or
+roster counts it. Its body is `## Stat Sheet` (`**Crew Type:**`, the
+Tier/Hold/Rep/Heat/Wanted/Coin table, `**Crew XP:** n / 8`),
+`## Background`, `## Special Abilities`, `## Claims`, `## Cohorts`,
+`## Crew Upgrades`, `## Faction Status`, `## Contacts`, optional
+`## Prison Claims`, `## Notes`, `## GM Notes`. The shapes the sheets
+read are in `docs/file-format-standards.md` §11.
+
 `## Notes` and `## GM Notes` are both **protected sections** —
 only the GM edits them directly; automated skills preserve their
 content unchanged. Protected (edit-safety) and excluded-from-publish

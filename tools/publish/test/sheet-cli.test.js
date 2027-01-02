@@ -238,6 +238,18 @@ test('--player-safe reduces a stub exactly as build.js does', async () => {
   assert.ok(text.includes('## Current Status'), text);
 });
 
+test('crew is not a PC: sheet show neither finds nor lists a Blades crew', async () => {
+  const { parseNote } = require('../lib/frontmatter');
+  const crewText = require('node:fs').readFileSync(require('node:path').join(__dirname, 'fixtures', 'fitd-vault', 'Characters', 'Crew', 'The Silk Lanterns.md'), 'utf8');
+  const withCrew = () => pages().concat([{ sourcePath: '/vault/Characters/Crew/The Silk Lanterns.md', title: 'The Silk Lanterns',
+    displayTitle: 'The Silk Lanterns', frontmatter: parseNote(crewText).data, markdown: crewText }]);
+  const r = run({ pc: 'The Silk Lanterns', scan: withCrew });
+  assert.equal(await r.promise, 1);
+  const text = r.err.join('\n');
+  assert.ok(text.includes('No PC named "The Silk Lanterns"'), text);
+  assert.ok(!/PCs:.*Silk Lanterns/.test(text), text);
+});
+
 test('an unknown PC exits 1 and lists the PCs that exist', async () => {
   const r = run({ pc: 'Nobody' });
   const code = await r.promise;

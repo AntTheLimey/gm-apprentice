@@ -1,5 +1,6 @@
 ---
 type: pc
+sheet_kind: crew      # crew: a Blades crew sheet, not a character (a PC note has none); no list of PCs counts it
 canon_status: DRAFT
 aliases: []
 tags: []
@@ -39,7 +40,8 @@ createdSession: ""
 | Heat | 0 |
 | Wanted Level | 0 |
 | Coin | 0 |
-| Vaults | 0 |
+
+**Crew XP:** 0 / 8
 
 ## Background
 
@@ -49,9 +51,19 @@ createdSession: ""
 
 **Hunting Grounds:** {Territory type and location}
 
+**Deity:** {Cult crews only: the forgotten god the cult serves}
+
+**Features:** {Cult crews only: two of the deity features, comma-separated}
+
 ## Special Abilities
 
 {Selected special abilities from crew type list.}
+
+## Claims
+
+| Claim | Where |
+|-------|-------|
+| | |
 
 ## Cohorts
 
@@ -59,49 +71,20 @@ createdSession: ""
 |--------|------|---------|--------|-------------|-------|
 | | | 0 | Healthy | Gang / Expert | No |
 
-## Turf Claims
-
-| Claim | Benefit |
-|-------|---------|
-| | |
-
 ## Crew Upgrades
 
-**Type-specific:**
-{Upgrades specific to crew type.}
+{One line per upgrade: - Name, or - Name (n of m) for one with several boxes. Lair, quality and training upgrades as - Lair: Secure (1 of 2), - Quality: Tools, - Training: Insight; Mastery as - Mastery (n of 4).}
 
-**Standard:**
-{Standard upgrades available to all crew types.}
+## Faction Status
 
-## Lair & Quality
-
-**Lair Upgrades:**
-{Lair-specific upgrades.}
-
-**Quality by Category:**
-
-| Category | Quality |
-|----------|---------|
-| Documents | 0 |
-| Gear | 0 |
-| Implements | 0 |
-| Supplies | 0 |
-| Tools | 0 |
-| Weapons | 0 |
-
-## Training
-
-| Category | Trained |
-|----------|---------|
-| Insight | No |
-| Prowess | No |
-| Resolve | No |
-| Personal | No |
+| Faction | Status |
+|---------|--------|
+| | |
 
 ## Contacts
 
-| NPC | Relationship |
-|-----|-------------|
+| Contact | Relationship |
+|---------|--------------|
 | | |
 | | |
 | | |

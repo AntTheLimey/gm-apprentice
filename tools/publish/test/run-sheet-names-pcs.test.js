@@ -105,3 +105,31 @@ describe('a PC listed among a scene\'s people is a PC tile once, never an NPC ti
     assert.ok(panel.people.some((p) => p.name === 'Brother Ash'), 'the scene\'s other people still go up');
   });
 });
+
+// A Blades crew note is `type: pc` with `sheet_kind: crew`: no one at the table. The model calls it a crew, as the
+// beats do, so the players' screen never takes it for a PC: not a PC tile, and a fight row naming it is no PC's row.
+describe('a Blades crew note is never a PC', () => {
+  it('the model types it crew; the players\' screen draws it as no PC, in a scene or a fight row', () => {
+    const CREW = 'Characters/Crew/The Silk Lanterns.md';
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rs-crew-'));
+    made.push(dir);
+    fs.cpSync(FIXTURE, dir, { recursive: true });
+    fs.mkdirSync(path.join(dir, 'Characters/Crew'), { recursive: true });
+    fs.writeFileSync(path.join(dir, CREW), '---\ntype: pc\nsheet_kind: crew\nname: The Silk Lanterns\n---\n\n## Stat Sheet\n');
+    const plan = fs.readFileSync(path.join(dir, PLAN), 'utf8');
+    fs.writeFileSync(path.join(dir, PLAN), plan.replace('- **[[Lucan Grey]] (Lucan):** helps', '- **[[Lucan Grey]] (Lucan):** helps\n- **[[The Silk Lanterns]]:** watching'));
+    const m = readRunSheet(dir, PLAN, { party: [ADA, BEN] });
+    assert.strictEqual(m.notes[CREW] && m.notes[CREW].type, 'crew', JSON.stringify(m.notes[CREW]));
+    const panel = upView(m);
+    assert.ok(![...panel.pcs, ...panel.people].some((p) => /Silk|Lanterns/.test(p.name)), JSON.stringify(panel));
+    // a fight row naming the crew (as a PC's row would) is drawn as no PC: never by the crew's first word
+    const key = m.beats[0].key;
+    const st = { positions: { [ADA]: { beat: key, spot: null } }, panels: {}, fight: { id: 'f', groups: [key], started: true, round: 1, turn: 'a', rows: [
+      { id: 'a', kind: 'pc', note: ADA, name: 'Ada', in: true, ini: 7, hp: 10, max: 10, conds: [] },
+      { id: 'c', kind: 'pc', note: CREW, name: 'The Silk Lanterns', in: true, seen: true, ini: 5, hp: 10, max: 10, conds: [] }] } };
+    const v = forPlayers(m, st, { withheldWords: m.withheldWords, campaign: m.campaign, picId: () => 'x' });
+    const order = v.panels.find((p) => p.order).order.rows.map((r) => r.name);
+    assert.strictEqual(order.length, 2, JSON.stringify(order));
+    assert.ok(!order.some((n) => /Silk|Lanterns/.test(n)), JSON.stringify(order));
+  });
+});

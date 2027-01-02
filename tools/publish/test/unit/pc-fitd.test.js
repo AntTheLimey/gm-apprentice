@@ -1,88 +1,96 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert');
 const { templateBody, setRow, replace, sectionsOf, cutterBody } = require('../helpers/pc-template');
-const { renderFitDSheet, isFitDConsumedTitle } = require('../../lib/templates/pc-fitd');
+const { renderFitDSheet, isFitDConsumedTitle } = require('../../lib/templates/fitd/pc');
 const { pcTemplateWithSettings: pcTemplate } = require('../helpers/settings-files');
 
 const blank = () => templateBody('pc-fitd.md');
 
 
 const render = (body, fm = { type: 'pc' }) => renderFitDSheet(fm, sectionsOf(body));
+// The sheet is the prototype's (js/fitd-sheet.js): an action row's marked dots, a Who field's text.
 const dotsFor = (html, action) => {
-  const row = html.match(new RegExp(`<div class="fitd-action-row">((?:(?!</div>)[\\s\\S])*)<span>${action}</span></div>`));
-  return row ? (row[1].match(/fitd-dot filled/g) || []).length : null;
+  const row = html.match(new RegExp(`<div class="act">((?:(?!</div>)[\\s\\S])*)<span class="n">${action}</span></div>`));
+  return row ? (row[1].match(/class="dot on/g) || []).length : null;
 };
+const textOf = (html, field) => (html.match(new RegExp(`data-f="${field}"[^>]*>([^<]*)</textarea>`)) || [])[1];
+const chosen = (html, kind) => (html.match(new RegExp(`class="on" data-k="${kind}" data-v="([^"]*)"`)) || [])[1] || null;
+const vitals = html => html.match(/<div class="vitals"[\s\S]*?<nav class="ptabs"/)[0];
 
 describe('renderFitDSheet from the real template body', () => {
   it('renders a sheet for the untouched template', () => {
     const html = render(blank());
-    assert.ok(html.includes('fitd-action-ratings'));
+    assert.ok(html.includes('<div class="bs v3">'));
     assert.ok(!html.includes('{'), 'no template placeholder reaches the sheet');
   });
 
   it('labels each identity field: playbook, heritage, background, look, vice', () => {
     const body = replace(cutterBody(), '**Look:** {Physical description}', '**Look:** Scarred, heavy coat');
-    const identity = render(body).match(/<dl class="fitd-identity">[\s\S]*?<\/dl>/)[0];
-    const fields = [...identity.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g)].map(m => [m[1], m[2]]);
-    assert.deepStrictEqual(fields, [
-      ['Playbook', 'Cutter'],
-      ['Heritage', 'Marrow Coast'],
-      ['Background', 'Labor'],
-      ['Look', 'Scarred, heavy coat'],
-      ['Vice/Purveyor', 'Obligation — the old crew'],
-    ]);
+    const html = render(body);
+    assert.ok(html.includes('<h2>Cutter</h2>'));
+    // Marrow Coast is no Blades heritage: no choice, the words kept whole as the detail
+    assert.deepStrictEqual([chosen(html, 'heritage'), textOf(html, 'heritageDetail')], [null, 'Marrow Coast']);
+    assert.deepStrictEqual([chosen(html, 'background'), textOf(html, 'backgroundDetail')], ['Labor', '']);
+    assert.strictEqual(textOf(html, 'look'), 'Scarred, heavy coat');
+    assert.deepStrictEqual([chosen(html, 'vice'), textOf(html, 'viceDetail')], ['Obligation', 'the old crew']);
   });
 
   it('reads an identity label with an ampersand in it', () => {
     const body = replace(cutterBody(), '**Vice/Purveyor:**', '**Vice & Purveyor:**');
-    assert.ok(render(body).includes('<dt>Vice &amp; Purveyor</dt><dd>Obligation — the old crew</dd>'));
+    const html = render(body);
+    assert.deepStrictEqual([chosen(html, 'vice'), textOf(html, 'viceDetail')], ['Obligation', 'the old crew']);
   });
 
   it('keeps a bracketed aside inside one trauma', () => {
     const html = render(setRow(cutterBody(), 'Trauma', ['Cold (since the fire, mostly); Haunted']));
-    assert.ok(html.includes('>Cold (since the fire, mostly)<') && html.includes('>Haunted<'));
+    assert.ok(html.includes('<span class="tchip">Cold (since the fire, mostly)</span><span class="tchip">Haunted</span>'));
   });
 
   it('reads an identity label with its colon outside the bold', () => {
     const body = replace(cutterBody(), '**Heritage:** Marrow Coast', '**Heritage**: Marrow Coast');
-    assert.ok(render(body).includes('<dt>Heritage</dt><dd>Marrow Coast</dd>'));
+    assert.strictEqual(textOf(render(body), 'heritageDetail'), 'Marrow Coast');
   });
 
   it('reads identity fields written on consecutive lines', () => {
     const body = replace(cutterBody(), '**Heritage:** Marrow Coast\n\n**Background:** Labor', '**Heritage:** Marrow Coast\n**Background:** Labor');
     const html = render(body);
-    assert.ok(html.includes('<dt>Heritage</dt><dd>Marrow Coast</dd>') && html.includes('<dt>Background</dt><dd>Labor</dd>'));
+    assert.strictEqual(textOf(html, 'heritageDetail'), 'Marrow Coast');
+    assert.strictEqual(chosen(html, 'background'), 'Labor');
   });
 
-  it('leaves a wrapped or long value to the Background accordion', () => {
+  it('reads a wrapped or long value whole, never cut short', () => {
     const wrapped = render(replace(cutterBody(), '**Look:** {Physical description}', '**Look:** Tall, scarred\nand a limp.'));
-    assert.ok(!wrapped.includes('<dt>Look</dt>'));
+    assert.strictEqual(textOf(wrapped, 'look'), 'Tall, scarred and a limp.');
     const markup = render(replace(cutterBody(), '**Look:** {Physical description}', '**Look:** tall and\n*very* thin'));
-    assert.ok(!markup.includes('<dt>Look</dt>'));
+    assert.strictEqual(textOf(markup, 'look'), 'tall and very thin');
     const long = render(replace(cutterBody(), '**Look:** {Physical description}', `**Look:** ${'very '.repeat(30)}tall`));
-    assert.ok(!long.includes('<dt>Look</dt>'));
+    assert.strictEqual(textOf(long, 'look'), `${'very '.repeat(30)}tall`);
   });
 
   it('shows no empty trauma tracker over a trauma list', () => {
     const body = replace(setRow(cutterBody(), 'Trauma', ['']), '### Harm', '- Cold\n- Haunted\n\n### Harm');
     const html = render(body);
-    assert.ok(!html.includes('<strong>Trauma</strong>'));
-    assert.ok(html.includes('<li>Cold</li>'));
-    assert.ok(render(setRow(cutterBody(), 'Trauma', [''])).includes('<strong>Trauma</strong> <span>—</span>'));
+    assert.ok(vitals(html).includes('Trauma <b>0/4</b></span><span class="tchips"></span>'));
+    assert.ok(html.split('<div class="fitd-left">')[1].includes('<li>Cold</li>'), 'the list is on the page under the sheet');
+    assert.ok(vitals(render(setRow(cutterBody(), 'Trauma', ['']))).includes('Trauma <b>0/4</b></span><span class="tchips"></span>'));
   });
 
   it('takes the filled Trauma row when a blank one sits above it', () => {
     const html = render(replace(cutterBody(), '| Trauma | Cold, Haunted |', '| Trauma | |\n| Trauma | Cold |'));
-    assert.strictEqual((html.match(/<strong>Trauma<\/strong>/g) || []).length, 1);
-    assert.ok(html.includes('>Cold<') && !html.includes('<strong>Trauma</strong> <span>—</span>'));
+    assert.ok(vitals(html).includes('Trauma <b>1/4</b></span><span class="tchips"><span class="tchip">Cold</span></span>'));
+    assert.ok(!html.includes('fitd-left'));
   });
 
   it('leaves an unfilled identity field out', () => {
-    assert.ok(!render(cutterBody()).includes('<dt>Look</dt>'));
+    assert.strictEqual(textOf(render(cutterBody()), 'look'), '');
   });
 
   it('does not repeat the Playbook line under the header', () => {
-    assert.strictEqual(render(cutterBody()).split('Cutter').length - 1, 1);
+    const html = render(cutterBody());
+    assert.ok(!html.includes('Playbook:') && !html.includes('fitd-left'));
+    // The name, pinned: the prototype's sheet says it in four places (heading, items, abilities, start note), and the
+    // Stat Sheet's Playbook line adds none (the old sheet said it once, in its identity block).
+    assert.strictEqual(html.split('Cutter').length - 1, 4);
   });
 
   it('renders action ratings as dots, grouped by attribute', () => {
@@ -91,37 +99,37 @@ describe('renderFitDSheet from the real template body', () => {
     assert.strictEqual(dotsFor(html, 'Wreck'), 1);
     assert.strictEqual(dotsFor(html, 'Command'), 2);
     assert.strictEqual(dotsFor(html, 'Hunt'), 0);
-    assert.strictEqual((html.match(/class="fitd-action-row"/g) || []).length, 12);
-    const groups = [...html.matchAll(/<div class="fitd-attribute"><h4>([^<]*)<\/h4>/g)].map(m => m[1]);
+    assert.strictEqual((html.match(/<div class="act">/g) || []).length, 12);
+    const groups = [...html.matchAll(/<div class="attr"><div class="bar"><span>([A-Za-z]+) /g)].map(m => m[1]);
     assert.deepStrictEqual(groups, ['Insight', 'Prowess', 'Resolve']);
-    const prowess = html.split('<h4>Prowess</h4>')[1].split('<h4>Resolve</h4>')[0];
+    const prowess = html.split('<span>Prowess ')[1].split('<span>Resolve ')[0];
     assert.ok(prowess.includes('Skirmish') && !prowess.includes('Command'));
   });
 
   it('renders stress as a track and trauma as pills', () => {
     const html = render(cutterBody());
-    const stress = html.match(/<div class="fitd-tracker"><strong>Stress<\/strong>[\s\S]*?<\/div>/)[0];
-    assert.strictEqual((stress.match(/fitd-dot filled/g) || []).length, 4);
-    assert.strictEqual((stress.match(/fitd-dot/g) || []).length - 1, 9);   // the wrapper class also matches
-    assert.ok(stress.includes('4 / 9'));
-    const trauma = html.match(/<div class="fitd-tracker"><strong>Trauma<\/strong>[\s\S]*?<\/div>/)[0];
+    const stress = vitals(html).match(/<div class="v-stress">[\s\S]*?<\/div>/)[0];
+    assert.strictEqual((stress.match(/class="bx vs on"/g) || []).length, 4);
+    assert.strictEqual((stress.match(/data-k="stress"/g) || []).length, 9);
+    assert.ok(stress.includes('Stress <b>4/9</b>'));
+    const trauma = vitals(html).match(/<div class="v-trauma">[\s\S]*?<\/div>/)[0];
     assert.ok(trauma.includes('>Cold<') && trauma.includes('>Haunted<'));
   });
 
   it('shows harm, armor uses and XP', () => {
     const html = render(cutterBody());
-    assert.ok(html.includes('Cracked ribs'));
-    const armor = html.match(/<div class="fitd-tracker"><strong>Armor<\/strong>[\s\S]*?<\/div>/)[0];
-    assert.match(armor, /fitd-box filled"[^>]*><\/span> Heavy/);
-    assert.match(armor, /fitd-box"[^>]*><\/span> Armor/);
-    assert.ok(html.includes('5 / 8'));
+    assert.ok(html.includes('<input data-h="2-0" value="Cracked ribs" maxlength="200" aria-label="Harm level 2, first">'));
+    // Used in the note; locked until carried tonight, as on the prototype
+    assert.match(vitals(html), /class="abox on lock" data-k="armor-heavy"/);
+    assert.match(vitals(html), /class="abox lock" data-k="armor-armor"/);
+    assert.strictEqual((html.match(/class="tick on" data-k="xp-playbook"/g) || []).length, 5);
   });
 
   it('shows special abilities and stash', () => {
     const html = render(cutterBody());
-    assert.ok(html.includes('Battleborn.'));
-    assert.match(html, /<span class="stat-label">Coin<\/span><span class="stat-value">2</);
-    assert.match(html, /<span class="stat-label">Stash<\/span><span class="stat-value">12 \/ 40</);
+    assert.ok(html.includes('<div class="ab own"><span class="cs"><span class="circ on" aria-hidden="true"></span></span><span><b>Battleborn:</b>'));
+    assert.strictEqual((html.match(/class="bx on" data-k="coin"/g) || []).length, 2);
+    assert.ok(html.includes('<span class="right">12 / 40</span>'));
   });
 });
 
@@ -139,7 +147,7 @@ describe('renderFitDSheet drops nothing from a consumed section', () => {
     'a repeated ### Harm': b => replace(b, '## Background', '### Harm\n\nMARKER old wound.\n\n## Background'),
     'a repeated ## Special Abilities': b => b + '\n## Special Abilities\n\nMARKER veteran.\n',
     'an extra column in Stash & Coin': b => replace(b, '| Attribute | Value |\n|-----------|-------|\n| Coin | 2 |', '| Attribute | Value | Notes |\n|---|---|---|\n| Coin | 2 | MARKER |'),
-    'braces an author wrote': b => replace(b, '**Battleborn.**', '{MARKER} **Battleborn.**'),
+    'braces an author wrote': b => replace(b, '**Battleborn:**', '{MARKER} **Battleborn:**'),
     'a line wrapped under Playbook': b => replace(b, '**Playbook:** Cutter', '**Playbook:** Cutter\nMARKER upgrade pending.'),
     'bold prose that starts with Playbook': b => replace(b, '**Playbook:** Cutter', '**Playbook:** Cutter\n\n**Playbook** MARKER moves are overleaf.'),
     'an attribute name over an empty table': b => replace(b, '### Stress & Trauma', '**MARKER Luck**\n\n| Action | Rating |\n|---|---|\n\n### Stress & Trauma'),
@@ -163,8 +171,8 @@ describe('pcTemplate with a FitD sheet', () => {
   it('drops the consumed sections and keeps the rest, for every alias', () => {
     for (const system of ['fitd', 'blades']) {
       const titles = accordionTitles(build(system, renderFitDSheet(page.frontmatter, sections)));
-      for (const t of ['Stat Sheet', 'Special Abilities', 'Stash &amp; Coin']) assert.ok(!titles.includes(t), `${system}: ${t}`);
-      for (const t of ['Background', 'Friends &amp; Rivals', 'Long-Term Projects', 'Notes']) assert.ok(titles.includes(t), `${system}: ${t}`);
+      for (const t of ['Stat Sheet', 'Special Abilities', 'Stash &amp; Coin', 'Friends &amp; Rivals', 'Long-Term Projects', 'Equipment', 'Notes']) assert.ok(!titles.includes(t), `${system}: ${t}`);
+      for (const t of ['Background', 'Current Status']) assert.ok(titles.includes(t), `${system}: ${t}`);
     }
   });
 
@@ -181,8 +189,8 @@ describe('pcTemplate with a FitD sheet', () => {
 describe('renderFitDSheet body sections', () => {
   it('renders the Special Abilities section', () => {
     const html = render('## Special Abilities\n\n- Ghost Mind\n- Shadow\n');
-    assert.ok(html.includes('fitd-abilities'));
-    assert.ok(html.includes('Ghost Mind') && html.includes('Shadow'));
+    const left = html.split('<div class="fitd-left">')[1];
+    assert.ok(left.includes('Ghost Mind') && left.includes('Shadow'), 'abilities no playbook names stay, as written');
   });
 });
 

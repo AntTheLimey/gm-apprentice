@@ -226,3 +226,27 @@ test('the preview script never reads wrangler.toml or runs a command', () => {
   assert.doesNotMatch(src, /readFileSync\([^)]*wrangler/);
   assert.doesNotMatch(src, /child_process|spawn|exec|npx/);
 });
+
+test('the Blades crew record: with a code given the crew sheet can be seeded and patched; without one it is refused', async () => {
+  const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gm-publish-preview-fitd-')), 'config.json');
+  fs.cpSync(path.join(FIXTURES, 'fitd-vault'), path.join(path.dirname(p), 'vault'), { recursive: true });
+  fs.writeFileSync(p, JSON.stringify({ vaultPath: path.join(path.dirname(p), 'vault') }));
+  for (const code of ['abcd', null]) {
+    const pv = await quietly(() => createPreview({ configPath: p, code }));
+    await new Promise(r => pv.server.listen(0, '127.0.0.1', r));
+    const at = 'http://127.0.0.1:' + pv.server.address().port;
+    try {
+      const html = await (await fetch(at + '/characters/crew/the-silk-lanterns.html')).text();
+      const island = JSON.parse(html.match(/id="fitd-crew-data">([^<]*)</)[1]);
+      const put = (body) => fetch(at + '/api/crew', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: island.key, code: 'ABCD', ...body }) });
+      const seeded = await put({ seed: island.seed, note: island.note });
+      if (!code) { assert.equal(seeded.status, 403); continue; }
+      assert.equal(seeded.status, 200);
+      assert.equal((await put({ patch: { heat: 7 } })).status, 200);
+      const got = await (await fetch(at + '/api/crew?key=' + encodeURIComponent(island.key) + '&note=' + island.note)).json();
+      assert.equal(got.state.heat, 7);
+      assert.equal(got.stale, false);
+    } finally { await new Promise(r => pv.server.close(r)); }
+  }
+  fs.rmSync(path.dirname(p), { recursive: true, force: true });
+});

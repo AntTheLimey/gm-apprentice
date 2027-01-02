@@ -23,6 +23,7 @@ REGISTERED = [
     (mv.VAULT_CHECKS, "map-player-version", {"release": "1.14.0", "band": 3}),
     (mv.VAULT_CHECKS, "map-of", {"release": "1.14.0", "band": 3}),
     (mv.VAULT_CHECKS, "location-root", {"release": "1.14.0", "band": 3}),
+    (mv.VAULT_CHECKS, "fitd-sheets", {"release": "1.14.4", "band": 3}),
 ]
 
 

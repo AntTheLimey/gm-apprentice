@@ -1209,6 +1209,8 @@ ${bodyContent}`;
     breadcrumbsHtml,
     scripts: [...clientScripts(outputPath), rootPath(outputPath) + 'js/filters.js',
       ...(party.boardHtml ? (party.clientScripts || []).map((s) => rootPath(outputPath) + 'js/' + s) : [])],
+    // A board with its own styles (Blades: the sheets') links them.
+    extraCss: party.boardHtml ? (party.css || []).map((f) => rootPath(outputPath) + 'css/' + f) : undefined,
   });
 }
 

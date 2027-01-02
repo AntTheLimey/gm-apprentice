@@ -314,6 +314,21 @@ class StatusWriteTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("**Location:** Bath.", read(vault, PC))
 
+    def test_crew_is_not_a_pc(self):
+        """A Blades crew (`type: pc`, `sheet_kind: crew`) is no PC: neither
+        its name nor its path finds it, and nothing is written."""
+        root = Path(__file__).resolve().parent.parent
+        crew_rel = "Characters/Crew/The Silk Lanterns.md"
+        crew = (root / "tools/publish/test/fixtures/fitd-vault" / crew_rel).read_text(encoding="utf-8")
+        vault = make_vault(self, {PC: SPEC, crew_rel: crew})
+        for target, why in (("The Silk Lanterns", "not found"), (crew_rel, "not a PC")):
+            with self.subTest(target=target):
+                code, out = run(vault, "status", target, "--write",
+                                stdin="**Location:** The loft.\n")
+                self.assertEqual(code, 1, out)
+                self.assertIn(why, out)
+        self.assertEqual(read(vault, crew_rel), crew)
+
     def test_a_missing_section_is_created_before_notes(self):
         vault = make_vault(self, {PC: SPEC.replace(
             SPEC[SPEC.index("## Current Status"):SPEC.index("## Notes")], "")})

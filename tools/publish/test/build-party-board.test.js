@@ -164,6 +164,17 @@ test('build() leaves out-of-play PCs off the party board and lists them as out o
   }
 });
 
+test('crew is not a PC: a sheet marked sheet_kind: crew stays off the party board and its data island', () => {
+  // Blades has no board yet, so a GURPS sheet stands in: marked as a crew, it is no one at the table.
+  const { party: html } = buildParty(true, (vault) => {
+    const karl = path.join(vault, 'Characters', 'PCs', 'Karl Brenner.md');
+    fs.writeFileSync(karl, fs.readFileSync(karl, 'utf8').replace('type: pc', 'type: pc\nsheet_kind: crew'));
+  });
+  const island = html.match(/<script type="application\/json" id="gurps-party-data">([\s\S]*?)<\/script>/);
+  assert.ok(!island || !/karl-brenner/.test(island[1]), 'the crew is not in the data island');
+  assert.doesNotMatch(html, /<section class="gl-party"[\s\S]*?karl-brenner[\s\S]*?<\/section>/, 'the crew is not on the board');
+});
+
 test('the roster note\'s old address sends the reader to the party page', () => {
   const { old } = buildParty(false);
   assert.match(old, /http-equiv="refresh" content="0;url=\.\.\/characters\/pcs\/index\.html"/);

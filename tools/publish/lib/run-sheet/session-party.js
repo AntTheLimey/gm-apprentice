@@ -14,6 +14,7 @@
 // there), that is no PC: the GM sees who was left out, as 5b's party said. A link to a note that is no PC (an NPC
 // Ben) is that note's, never a PC's first name.
 
+const { isCrew } = require('../crew');
 const path = require('node:path');
 const pt = require('./plan-text');
 const { stemOf } = require('./notes');
@@ -30,8 +31,9 @@ function sessionParty({ index, sessionPath, planBody, given, planPath = null }) 
   const warnings = [];
   const fmOf = (p) => (p && index.has(p) ? index.read(p).fm || {} : {});
   // A note whose frontmatter does not parse is let through a link: `readPcs` warns about it by name.
-  const isPc = (p) => !!p && index.has(p) && (String(fmOf(p).type || '').trim().toLowerCase() === 'pc' || !!index.read(p).unreadable);
-  const pcNotes = index.notes().filter((n) => String(fmOf(n).type || '').trim().toLowerCase() === 'pc');
+  const pcNote = (fm) => String(fm.type || '').trim().toLowerCase() === 'pc' && !isCrew(fm);   // a Blades crew is no one at the table
+  const isPc = (p) => !!p && index.has(p) && (pcNote(fmOf(p)) || !!index.read(p).unreadable);
+  const pcNotes = index.notes().filter((n) => pcNote(fmOf(n)));
   const byName = new Map();
   const firsts = new Map();
   for (const n of pcNotes) {

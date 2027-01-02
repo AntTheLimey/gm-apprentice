@@ -8,6 +8,7 @@
 // all of it; a line it can hold only part of (a Handouts line with words after the link, a link the
 // vault lacks) stays whole in `extra` as well.
 
+const { isCrew } = require('../crew');
 const pt = require('./plan-text');
 const fate = require('../fate');
 const { stemOf, ownName } = require('./notes');
@@ -204,7 +205,8 @@ function readBeats(planBody, index) {
     const note = index.read(p);
     return fate.isDeadBody(note.body, note.fm);
   };
-  const typeOf = (p) => (p ? nameKey(index.read(p).fm.type) : '');
+  // a Blades crew sheet is `type: pc` but no one at the table: its own word, so a Who line keeps its link
+  const typeOf = (p) => (!p ? '' : isCrew(index.read(p).fm) ? 'crew' : nameKey(index.read(p).fm.type));
 
   const claimed = {};
   const preamble = {};
@@ -573,7 +575,7 @@ function readBeats(planBody, index) {
     const isHub = /\(hub\)/i.test(heading) || hasWhere;
     if (isHub) {
       const found = [];
-      const taken = (note, name) => (note && typeOf(note) === 'pc') || inWho(note, name);
+      const taken = (note, name) => (note && ['pc', 'crew'].includes(typeOf(note))) || inWho(note, name);
       // Spot groups: a bare bold head with no field slot, one spot per top-level bullet under it.
       lines.forEach((line, i) => {
         // a scene with a Where they can go block takes its places from that block alone: other bold

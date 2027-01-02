@@ -25,7 +25,9 @@ main.content .sk-portrait { position: relative; width: 6.5rem; height: 6.5rem; f
    --bg-card (or another surface colour) on the ground joins the tile list (dressed as a tile) or the card list (inks only). */
 main.content[data-skin] { --sk-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .5 0'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)' opacity='.22'/%3E%3C/svg%3E"); }
 main.content[data-skin]:where(:not([data-skin=plain])) {
-  color-scheme: dark; --sk-cmix: 52%; --bg-header: var(--sk-well); --surface: var(--bg-card); --font-serif: var(--font-body);
+  color-scheme: dark; --sk-cmix: 52%; --bg-header: var(--sk-well); --surface: var(--bg-card);
+  /* the header's inks follow its back: the site's are for its own (often dark) header, unreadable on the well */
+  --text-on-header: var(--text); --text-muted-on-header: var(--text-muted); --accent-on-header: var(--accent); --font-serif: var(--font-body);
   --sk-t-text: var(--text); --sk-t-muted: var(--text-muted); --sk-t-accent: var(--accent); --sk-t-danger: var(--danger);
   --sk-gx-text: var(--sk-g-text, var(--text)); --sk-gx-muted: var(--sk-g-muted, var(--text-muted)); --sk-gx-accent: var(--sk-g-accent, var(--accent)); --sk-gx-danger: var(--sk-g-danger, var(--danger));
   background-color: var(--bg); background-image: var(--sk-ground-img, none); color: var(--sk-gx-text); font-family: var(--font-body);
@@ -69,6 +71,12 @@ main.content[data-skin]:where(:not([data-skin=plain])) :is(.pf2e-sheet, .fitd-sh
 main.content[data-skin]:where(:not([data-skin=plain])) .pf2e-sheet :is(.dnd-ability-card, .skill-rank) { border-radius: var(--sk-r-ctl, 6px); }
 main.content[data-skin]:where(:not([data-skin=plain])) .pf2e-sheet .skill-mark, main.content[data-skin]:where(:not([data-skin=plain])) .fitd-sheet .fitd-dot { border-radius: var(--sk-r-pip, 50%); transform: var(--sk-pip-turn, none); }
 main.content[data-skin]:where(:not([data-skin=plain])) .fitd-sheet .fitd-box { border-radius: var(--sk-r-ctl, 2px); }
+/* the Blades sheet is wider than the page's column (fitd-sheet.css .bs): under a skin it carries its own ground, so the
+   column's back never shows as strips between its boxes, and its holder is no tile of its own */
+main.content[data-skin]:where(:not([data-skin=plain])) .fitd-sheet:has(> .bs) { background: none; outline: 0; box-shadow: none; border: 0; padding: 0; }
+main.content[data-skin]:where(:not([data-skin=plain])) .fitd-sheet > .bs { background-color: var(--sk-ground, var(--bg)); background-image: var(--sk-ground-img, none); border-radius: 12px; padding: 12px; box-sizing: border-box; }
+/* what the sheet could not place keeps the tile its inks are for */
+main.content[data-skin]:where(:not([data-skin=plain])) .fitd-sheet > .fitd-left { margin-top: 12px; padding: 12px; background: var(--sk-card-img, none), var(--bg-card); border-radius: var(--sk-r, 8px); outline: var(--sk-edge, 1px solid var(--border)); outline-offset: -1px; }
 main.content[data-skin]:where(:not([data-skin=plain])) .pf2e-sheet .dnd-skill.is-proficient .skill-mark, main.content[data-skin]:where(:not([data-skin=plain])) .fitd-sheet :is(.fitd-dot, .fitd-box).filled { background: var(--sk-pip-on, var(--accent)); }
 main.content[data-skin]:where(:not([data-skin=plain])) :is(.pf2e-sheet :is(h3, h4, .dnd-header), .fitd-sheet h3, .fitd-attribute h4) { font-family: var(--font-heading); }
 main.content[data-skin]:where(:not([data-skin=plain])) .hero-cinematic h1 { color: var(--text); }

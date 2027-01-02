@@ -1,0 +1,1620 @@
+{
+ "assassins": {
+  "name": "Assassins",
+  "tagline": "murderers for hire",
+  "abilities": [
+   {
+    "name": "Deadly",
+    "text": "Each PC may add +1 action rating to Hunt, Prowl, or Skirmish (up to a max rating of 3).",
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "hunt",
+      "prowl",
+      "skirmish"
+     ]
+    }
+   },
+   {
+    "name": "Crow's Veil",
+    "text": "Due to hard-won experience or occult ritual, your activities are hidden from the notice of the death-seeker crows. You don't take extra heat when killing is involved on a score.",
+    "circles": 1
+   },
+   {
+    "name": "Emberdeath",
+    "text": "Due to hard-won experience or occult ritual, you know the arcane method to destroy a living victim's spirit at the moment you kill them. Take 3 stress to channel electroplasmic energy from the ghost field to disintegrate the spirit and dead body in a shower of sparking embers.",
+    "circles": 1
+   },
+   {
+    "name": "No Traces",
+    "text": "When you keep an operation quiet or make it look like an accident, you get half the rep value of the target (round up) instead of zero. When you end downtime with zero heat, take +1 rep.",
+    "circles": 1
+   },
+   {
+    "name": "Patron",
+    "text": "When you advance your Tier, it costs half the coin it normally would. Who is your patron? Why do they help you?",
+    "circles": 1
+   },
+   {
+    "name": "Predators",
+    "text": "When you use stealth or subterfuge to commit murder, take +1d to the engagement roll.",
+    "circles": 1
+   },
+   {
+    "name": "Vipers",
+    "text": "When you acquire or craft poisons, you get +1 result level to your roll. When you employ a poison, you are specially prepared to be immune to its effects.",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another crew.",
+    "circles": 3
+   }
+  ],
+  "xpTriggers": [
+   "Execute a successful accident, disappearance, murder, or ransom operation.",
+   "Contend with challenges above your current station.",
+   "Bolster your crew's reputation or develop a new one.",
+   "Express the goals, drives, inner conflict, or essential nature of the crew."
+  ],
+  "contacts": [
+   "Trev, a gang boss",
+   "Lydra, a deal broker",
+   "Irimina, a vicious noble",
+   "Karlos, a bounty hunter",
+   "Exeter, a spirit warden",
+   "Sevoy, a merchant lord"
+  ],
+  "upgrades": [
+   {
+    "name": "Assassin rigging",
+    "note": "2 free load of weapons or gear",
+    "boxes": 1
+   },
+   {
+    "name": "Ironhook Contacts",
+    "note": "+1 Tier in prison",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Skulks",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Thugs",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Hardened",
+    "note": "+1 trauma box",
+    "boxes": 3,
+    "effects": {
+     "pcTraumaBoxes": 1
+    }
+   }
+  ],
+  "hunting": "hunting grounds: accident—disappearance—murder—ransom",
+  "claims": [
+   [
+    {
+     "name": "Training Rooms",
+     "benefit": "+1 scale for your Skulks cohorts"
+    },
+    {
+     "name": "Vice Den",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    },
+    {
+     "name": "Fixer",
+     "benefit": "+2 coin for lower-class targets"
+    },
+    {
+     "name": "Informants",
+     "benefit": "+1d gather info for scores"
+    },
+    {
+     "name": "Hagfish Farm",
+     "benefit": "Body disposal, +1d to reduce heat after killing"
+    }
+   ],
+   [
+    {
+     "name": "Victim Trophies",
+     "benefit": "+1 rep per score"
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Lair",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Cover Operation",
+     "benefit": "-2 heat per score"
+    }
+   ],
+   [
+    {
+     "name": "Protection Racket",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    },
+    {
+     "name": "Infirmary",
+     "benefit": "+1d to healing rolls"
+    },
+    {
+     "name": "Envoy",
+     "benefit": "+2 coin for high-class targets"
+    },
+    {
+     "name": "Cover Identities",
+     "benefit": "+1d engagement for deception and social plans"
+    },
+    {
+     "name": "City Records",
+     "benefit": "+1d engagement for stealth plans"
+    }
+   ]
+  ],
+  "connections": {
+   "h": [
+    [
+     true,
+     false,
+     false,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     false,
+     false,
+     true
+    ]
+   ],
+   "v": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     false,
+     true
+    ]
+   ]
+  },
+  "huntingLabel": "hunting grounds",
+  "huntingOptions": [
+   "accident",
+   "disappearance",
+   "murder",
+   "ransom"
+  ],
+  "lair": [
+   {
+    "id": "carriage",
+    "name": "Carriage",
+    "boxes": 2
+   },
+   {
+    "id": "boat",
+    "name": "Boat",
+    "boxes": 2
+   },
+   {
+    "id": "hidden",
+    "name": "Hidden",
+    "boxes": 1
+   },
+   {
+    "id": "quarters",
+    "name": "Quarters",
+    "boxes": 1
+   },
+   {
+    "id": "secure",
+    "name": "Secure",
+    "boxes": 2
+   },
+   {
+    "id": "vault",
+    "name": "Vault",
+    "boxes": 2,
+    "effects": {
+     "coinCap": [
+      8,
+      16
+     ]
+    }
+   },
+   {
+    "id": "workshop",
+    "name": "Workshop",
+    "boxes": 1
+   }
+  ],
+  "preset": {
+   "training": [
+    "Insight",
+    "Prowess"
+   ]
+  }
+ },
+ "bravos": {
+  "name": "Bravos",
+  "tagline": "mercenaries, thugs & killers",
+  "abilities": [
+   {
+    "name": "Dangerous",
+    "text": "Each PC may add +1 action rating to Hunt, Skirmish, or Wreck (up to a max rating of 3).",
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "hunt",
+      "skirmish",
+      "wreck"
+     ]
+    }
+   },
+   {
+    "name": "Blood Brothers",
+    "text": "When you fight alongside your cohorts in combat, they get +1d for teamwork rolls (setup and group actions). All of your cohorts get the Thugs type for free (if they're already Thugs, add another type).",
+    "circles": 1
+   },
+   {
+    "name": "Door Kickers",
+    "text": "When you execute an assault plan, take +1d to the engagement roll.",
+    "circles": 1
+   },
+   {
+    "name": "Fiends",
+    "text": "Fear is as good as respect. You may count each wanted level as if it was turf.",
+    "circles": 1
+   },
+   {
+    "name": "Forged in the Fire",
+    "text": "Each PC has been toughened by cruel experience. You get +1d to resistance rolls.",
+    "circles": 1
+   },
+   {
+    "name": "Patron",
+    "text": "When you advance your Tier, it costs half the coin it normally would. Who is your patron? Why do they help you?",
+    "circles": 1
+   },
+   {
+    "name": "War Dogs",
+    "text": "When you’re at war (-3 faction status), your crew does not suffer -1 hold and PCs still get two downtime activities, instead of just one.",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another crew.",
+    "circles": 2
+   }
+  ],
+  "xpTriggers": [
+   "Execute a successful battle, extortion, sabotage, or smash & grab operation.",
+   "Contend with challenges above your current station.",
+   "Bolster your crew's reputation or develop a new one.",
+   "Express the goals, drives, inner conflict, or essential nature of the crew."
+  ],
+  "contacts": [
+   "Meg, a pit-fighter",
+   "Conway, a bluecoat",
+   "Keller, a blacksmith",
+   "Tomas, a physicker",
+   "Walker, a ward boss",
+   "Lutes, a tavern owner"
+  ],
+  "upgrades": [
+   {
+    "name": "Bravos rigging",
+    "note": "2 free load of weapons or armor",
+    "boxes": 1
+   },
+   {
+    "name": "Ironhook Contacts",
+    "note": "+1 Tier in prison",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Rovers",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Thugs",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Hardened",
+    "note": "+1 trauma box",
+    "boxes": 3,
+    "effects": {
+     "pcTraumaBoxes": 1
+    }
+   }
+  ],
+  "hunting": "hunting grounds: battle—extortion—sabotage—smash & grab",
+  "claims": [
+   [
+    {
+     "name": "Barracks",
+     "benefit": "+1 scale for your Thug cohorts"
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Terrorized Citizens",
+     "benefit": "+2 coin for battle or extortion"
+    },
+    {
+     "name": "Informants",
+     "benefit": "+1d gather info for scores"
+    },
+    {
+     "name": "Protection Racket",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    }
+   ],
+   [
+    {
+     "name": "Fighting Pits",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Lair",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    }
+   ],
+   [
+    {
+     "name": "Infirmary",
+     "benefit": "+1d to healing rolls"
+    },
+    {
+     "name": "Bluecoat Intimidation",
+     "benefit": "-2 heat per score"
+    },
+    {
+     "name": "Street Fence",
+     "benefit": "+2 coin for lower-class targets"
+    },
+    {
+     "name": "Warehouses",
+     "benefit": "Stockpiles give you +1d to acquire assets"
+    },
+    {
+     "name": "Bluecoat Confederates",
+     "benefit": "+1d engagement for assault plans"
+    }
+   ]
+  ],
+  "connections": {
+   "h": [
+    [
+     true,
+     true,
+     false,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     false,
+     true,
+     true
+    ]
+   ],
+   "v": [
+    [
+     true,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ]
+  },
+  "huntingLabel": "hunting grounds",
+  "huntingOptions": [
+   "battle",
+   "extortion",
+   "sabotage",
+   "smash & grab"
+  ],
+  "lair": [
+   {
+    "id": "carriage",
+    "name": "Carriage",
+    "boxes": 2
+   },
+   {
+    "id": "boat",
+    "name": "Boat",
+    "boxes": 2
+   },
+   {
+    "id": "hidden",
+    "name": "Hidden",
+    "boxes": 1
+   },
+   {
+    "id": "quarters",
+    "name": "Quarters",
+    "boxes": 1
+   },
+   {
+    "id": "secure",
+    "name": "Secure",
+    "boxes": 2
+   },
+   {
+    "id": "vault",
+    "name": "Vault",
+    "boxes": 2,
+    "effects": {
+     "coinCap": [
+      8,
+      16
+     ]
+    }
+   },
+   {
+    "id": "workshop",
+    "name": "Workshop",
+    "boxes": 1
+   }
+  ],
+  "preset": {
+   "training": [
+    "Prowess"
+   ],
+   "cohort": {
+    "kind": "gang",
+    "type": "Thugs"
+   }
+  }
+ },
+ "cult": {
+  "name": "Cult",
+  "tagline": "acolytes of a deity",
+  "abilities": [
+   {
+    "name": "Chosen",
+    "text": "Each PC may add +1 action rating to Attune, Study, or Sway (up to a max rating of 3).",
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "attune",
+      "study",
+      "sway"
+     ]
+    }
+   },
+   {
+    "name": "Anointed",
+    "text": "You get +1d to resistance rolls against supernatural threats. You get +1d to healing rolls when you have supernatural harm.",
+    "circles": 1
+   },
+   {
+    "name": "Bound in Darkness",
+    "text": "You may use teamwork with any cult member, regardless of the distance separating you. By taking 1 stress, your whispered message is heard by every cultist.",
+    "circles": 1
+   },
+   {
+    "name": "Conviction",
+    "text": "Each PC gains an additional Vice: Worship. When you indulge this vice and bring a pleasing sacrifice, you don't overindulge if you clear excess stress. In addition, your deity will assist any one action roll you make—from now until you indulge this vice again.",
+    "circles": 1
+   },
+   {
+    "name": "Glory Incarnate",
+    "text": "Your deity sometimes manifests in the physical world. This can be a great boon, but the priorities and values of a god are not those of mortals. You have been warned.",
+    "circles": 1
+   },
+   {
+    "name": "Sealed in Blood",
+    "text": "Each human sacrifice yields -3 stress cost for any ritual you perform.",
+    "circles": 1
+   },
+   {
+    "name": "Zealotry",
+    "text": "Your cohorts have abandoned their reason to devote themselves to the cult. They will undertake any service, no matter how dangerous or strange. They gain +1d to rolls against enemies of the faith.",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another crew.",
+    "circles": 2
+   }
+  ],
+  "xpTriggers": [
+   "Advance the agenda of your deity or embody its precepts in action.",
+   "Contend with challenges above your current station.",
+   "Bolster your crew's reputation or develop a new one.",
+   "Express the goals, drives, inner conflict, or essential nature of the crew."
+  ],
+  "contacts": [
+   "Gagan, an academic",
+   "Adikin, an occultist",
+   "Hutchins, an antiquarian",
+   "Moriya, a spirit trafficker",
+   "Mateas Kline, a noble",
+   "Bennett, an astronomer"
+  ],
+  "upgrades": [
+   {
+    "name": "Cult rigging",
+    "note": "2 free load of documents or implements",
+    "boxes": 1
+   },
+   {
+    "name": "Ritual sanctum in lair",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Adepts",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Thugs",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Ordained",
+    "note": "+1 trauma box",
+    "boxes": 3,
+    "effects": {
+     "pcTraumaBoxes": 1
+    }
+   }
+  ],
+  "hunting": "sacred sites: acquisition—augury—consecration—sacrifice",
+  "claims": [
+   [
+    {
+     "name": "Cloister",
+     "benefit": "+1 scale for your Adept cohorts"
+    },
+    {
+     "name": "Vice Den",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    },
+    {
+     "name": "Offertory",
+     "benefit": "+2 coin for occult operations"
+    },
+    {
+     "name": "Ancient Obelisk",
+     "benefit": "-1 stress cost for all arcane powers and rituals"
+    },
+    {
+     "name": "Ancient Tower",
+     "benefit": "+1d to Consort w/ arcane entities on site"
+    }
+   ],
+   [
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Lair",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    }
+   ],
+   [
+    {
+     "name": "Spirit Well",
+     "benefit": "+1d to Attune on site."
+    },
+    {
+     "name": "Ancient Gate",
+     "benefit": "Safe passage in the Deathlands"
+    },
+    {
+     "name": "Sanctuary",
+     "benefit": "+1d to Command and Sway on site"
+    },
+    {
+     "name": "Sacred Nexus",
+     "benefit": "+1d to healing rolls"
+    },
+    {
+     "name": "Ancient Altar",
+     "benefit": "+1d engagement for occult plans"
+    }
+   ]
+  ],
+  "connections": {
+   "h": [
+    [
+     true,
+     true,
+     false,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     false,
+     false,
+     true
+    ]
+   ],
+   "v": [
+    [
+     true,
+     true,
+     true,
+     false,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true,
+     true
+    ]
+   ]
+  },
+  "huntingLabel": "sacred sites",
+  "huntingOptions": [
+   "acquisition",
+   "augury",
+   "consecration",
+   "sacrifice"
+  ],
+  "lair": [
+   {
+    "id": "carriage",
+    "name": "Carriage",
+    "boxes": 2
+   },
+   {
+    "id": "boat",
+    "name": "Boat",
+    "boxes": 2
+   },
+   {
+    "id": "hidden",
+    "name": "Hidden",
+    "boxes": 1
+   },
+   {
+    "id": "quarters",
+    "name": "Quarters",
+    "boxes": 1
+   },
+   {
+    "id": "secure",
+    "name": "Secure",
+    "boxes": 2
+   },
+   {
+    "id": "vault",
+    "name": "Vault",
+    "boxes": 2,
+    "effects": {
+     "coinCap": [
+      8,
+      16
+     ]
+    }
+   },
+   {
+    "id": "workshop",
+    "name": "Workshop",
+    "boxes": 1
+   }
+  ],
+  "preset": {
+   "training": [
+    "Resolve"
+   ],
+   "cohort": {
+    "kind": "gang",
+    "type": "Adepts"
+   }
+  },
+  "deityFeatures": [
+   "alluring",
+   "cruel",
+   "ferocious",
+   "monstrous",
+   "radiant",
+   "sinister",
+   "serene",
+   "transcendent"
+  ]
+ },
+ "hawkers": {
+  "name": "Hawkers",
+  "tagline": "vice dealers",
+  "abilities": [
+   {
+    "name": "Silver Tongues",
+    "text": "Each PC may add +1 action rating to Command, Consort, or Sway (up to a max rating of 3).",
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "command",
+      "consort",
+      "sway"
+     ]
+    }
+   },
+   {
+    "name": "Accord",
+    "text": "Sometimes friends are as good as territory. You may count up to three +3 faction statuses you hold as if they are turf.",
+    "circles": 1
+   },
+   {
+    "name": "The Good Stuff",
+    "text": "Your merchandise is exquisite. The product quality is equal to your Tier+2. When you deal with a crew or faction, the GM will tell you who among them is hooked on your product (one, a few, many, or all).",
+    "circles": 1
+   },
+   {
+    "name": "Ghost Market",
+    "text": "Through arcane ritual or hard-won experience, you have discovered how to prepare your product for sale to ghosts and/or demons. They do not pay in coin. What do they pay with?",
+    "circles": 1
+   },
+   {
+    "name": "High Society",
+    "text": "It's all about who you know. Take -1 heat during downtime and +1d to gather info about the city's elite.",
+    "circles": 1
+   },
+   {
+    "name": "Hooked",
+    "text": "Your gang members use your product. Add the savage, unreliable, or wild flaw to your gangs to give them +1 quality.",
+    "circles": 1
+   },
+   {
+    "name": "Patron",
+    "text": "When you advance your Tier, it costs half the coin it normally would. Who is your patron? Why do they help you?",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another crew.",
+    "circles": 2
+   }
+  ],
+  "xpTriggers": [
+   "Acquire product supply, execute clandestine/covert sales, or secure new territory.",
+   "Contend with challenges above your current station.",
+   "Bolster your crew's reputation or develop a new one.",
+   "Express the goals, drives, inner conflict, or essential nature of the crew."
+  ],
+  "contacts": [
+   "Rolan Wott, a magistrate",
+   "Laroze, a bluecoat",
+   "Lydra, a deal broker",
+   "Hoxley, a smuggler",
+   "Anya, a dillettante",
+   "Marlo, a gang boss"
+  ],
+  "upgrades": [
+   {
+    "name": "Hawker's rigging",
+    "note": "1 carried item is concealed and has no load",
+    "boxes": 1
+   },
+   {
+    "name": "Ironhook Contacts",
+    "note": "+1 Tier in prison",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Rooks",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Thugs",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Composed",
+    "note": "+1 stress box",
+    "boxes": 3,
+    "effects": {
+     "pcStressBoxes": 1
+    }
+   }
+  ],
+  "hunting": "sales territory: sale—supply—show of force—socialize",
+  "claims": [
+   [
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Personal Clothier",
+     "benefit": "+1d engagement roll for social plans"
+    },
+    {
+     "name": "Local Graft",
+     "benefit": "+2 coin for show of force or socialize"
+    },
+    {
+     "name": "Lookouts",
+     "benefit": "+1d to Survey or Hunt on your turf"
+    },
+    {
+     "name": "Informants",
+     "benefit": "+1d gather info for scores"
+    }
+   ],
+   [
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Lair",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Luxury Venue",
+     "benefit": "+1d to Consort and Sway on site"
+    }
+   ],
+   [
+    {
+     "name": "Foreign Market",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    },
+    {
+     "name": "Vice Den",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    },
+    {
+     "name": "Surplus Caches",
+     "benefit": "+2 coin for product sale or supply"
+    },
+    {
+     "name": "Cover Operation",
+     "benefit": "-2 heat per score"
+    },
+    {
+     "name": "Cover Identities",
+     "benefit": "+1d engagement for deception and transport plans"
+    }
+   ]
+  ],
+  "connections": {
+   "h": [
+    [
+     true,
+     false,
+     false,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     false,
+     false,
+     true
+    ]
+   ],
+   "v": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     false
+    ]
+   ]
+  },
+  "huntingLabel": "sales territory",
+  "huntingOptions": [
+   "sale",
+   "supply",
+   "show of force",
+   "socialize"
+  ],
+  "lair": [
+   {
+    "id": "carriage",
+    "name": "Carriage",
+    "boxes": 2
+   },
+   {
+    "id": "boat",
+    "name": "Boat",
+    "boxes": 2
+   },
+   {
+    "id": "hidden",
+    "name": "Hidden",
+    "boxes": 1
+   },
+   {
+    "id": "quarters",
+    "name": "Quarters",
+    "boxes": 1
+   },
+   {
+    "id": "secure",
+    "name": "Secure",
+    "boxes": 2
+   },
+   {
+    "id": "vault",
+    "name": "Vault",
+    "boxes": 2,
+    "effects": {
+     "coinCap": [
+      8,
+      16
+     ]
+    }
+   },
+   {
+    "id": "workshop",
+    "name": "Workshop",
+    "boxes": 1
+   }
+  ],
+  "preset": {
+   "training": [
+    "Resolve"
+   ],
+   "lair": {
+    "secure": 1
+   }
+  }
+ },
+ "shadows": {
+  "name": "Shadows",
+  "tagline": "thieves, spies, and saboteurs",
+  "abilities": [
+   {
+    "name": "Everyone Steals",
+    "text": "Each PC may add +1 action rating to Prowl, Finesse, or Tinker (up to a max rating of 3).",
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "prowl",
+      "finesse",
+      "tinker"
+     ]
+    }
+   },
+   {
+    "name": "Ghost Echoes",
+    "text": "From weird experience or occult ritual, all crew members gain the ability to see and interact with the ghostly structures, streets, and objects within the echo of Doskvol that exists in the ghost field.",
+    "circles": 1
+   },
+   {
+    "name": "Pack Rats",
+    "text": "Your lair is a jumble of stolen items. When you roll to acquire an asset, take +1d.",
+    "circles": 1
+   },
+   {
+    "name": "Patron",
+    "text": "When you advance your Tier, it costs half the coin it normally would. Who is your patron? Why do they help you?",
+    "circles": 1
+   },
+   {
+    "name": "Second Story",
+    "text": "When you execute a clandestine infiltration, you get +1d to the engagement roll.",
+    "circles": 1
+   },
+   {
+    "name": "Slippery",
+    "text": "When you roll entanglements, roll twice and keep the one you want. When you reduce heat on the crew, take +1d.",
+    "circles": 1
+   },
+   {
+    "name": "Synchronized",
+    "text": "When you perform a group action, you may count multiple 6s from different rolls as a critical success.",
+    "circles": 1
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another crew.",
+    "circles": 2
+   }
+  ],
+  "xpTriggers": [
+   "Execute a successful espionage, sabotage, or theft operation.",
+   "Contend with challenges above your current station.",
+   "Bolster your crew's reputation or develop a new one.",
+   "Express the goals, drives, inner conflict, or essential nature of the crew."
+  ],
+  "contacts": [
+   "Dowler, an explorer",
+   "Laroze, a bluecoat",
+   "Amancio, a deal broker",
+   "Fitz, a collector",
+   "Adelaide Phroaig, a noble",
+   "Rigney, a tavern owner"
+  ],
+  "upgrades": [
+   {
+    "name": "Thief Rigging",
+    "note": "2 free load of tools or gear",
+    "boxes": 1
+   },
+   {
+    "name": "Underground maps & passkeys",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Rooks",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Skulks",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Steady",
+    "note": "+1 stress box",
+    "boxes": 3,
+    "effects": {
+     "pcStressBoxes": 1
+    }
+   }
+  ],
+  "hunting": "hunting grounds: burglary—espionage—robbery—sabotage",
+  "claims": [
+   [
+    {
+     "name": "Interrogation Chamber",
+     "benefit": "+1d to Command and Sway on site"
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Loyal Fence",
+     "benefit": "+2 coin for burglary or robbery"
+    },
+    {
+     "name": "Gambling Den",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    },
+    {
+     "name": "Tavern",
+     "benefit": "+1d to Consort and Sway on site"
+    }
+   ],
+   [
+    {
+     "name": "Drug Den",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    },
+    {
+     "name": "Informants",
+     "benefit": "+1d gather info for scores"
+    },
+    {
+     "name": "Lair",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Lookouts",
+     "benefit": "+1d to Survey or Hunt on your turf"
+    }
+   ],
+   [
+    {
+     "name": "Hagfish Farm",
+     "benefit": "Body disposal, +1d to reduce heat after killing"
+    },
+    {
+     "name": "Infirmary",
+     "benefit": "+1d to healing rolls"
+    },
+    {
+     "name": "Covert Drops",
+     "benefit": "+2 coin for espionage or sabotage"
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Secret Pathways",
+     "benefit": "+1d engagement for stealth plans"
+    }
+   ]
+  ],
+  "connections": {
+   "h": [
+    [
+     true,
+     true,
+     false,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     false,
+     true,
+     true
+    ]
+   ],
+   "v": [
+    [
+     true,
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     false,
+     true
+    ]
+   ]
+  },
+  "huntingLabel": "hunting grounds",
+  "huntingOptions": [
+   "burglary",
+   "espionage",
+   "robbery",
+   "sabotage"
+  ],
+  "lair": [
+   {
+    "id": "carriage",
+    "name": "Carriage",
+    "boxes": 2
+   },
+   {
+    "id": "boat",
+    "name": "Boat",
+    "boxes": 2
+   },
+   {
+    "id": "hidden",
+    "name": "Hidden",
+    "boxes": 1
+   },
+   {
+    "id": "quarters",
+    "name": "Quarters",
+    "boxes": 1
+   },
+   {
+    "id": "secure",
+    "name": "Secure",
+    "boxes": 2
+   },
+   {
+    "id": "vault",
+    "name": "Vault",
+    "boxes": 2,
+    "effects": {
+     "coinCap": [
+      8,
+      16
+     ]
+    }
+   },
+   {
+    "id": "workshop",
+    "name": "Workshop",
+    "boxes": 1
+   }
+  ],
+  "preset": {
+   "training": [
+    "Prowess"
+   ],
+   "lair": {
+    "hidden": 1
+   }
+  }
+ },
+ "smugglers": {
+  "name": "Smugglers",
+  "tagline": "suppliers of illicit goods",
+  "abilities": [
+   {
+    "name": "Like Part of the Family",
+    "text": "Create one of your vehicles as a cohort (use the vehicle edges and flaws, below). Its quality is equal to your Tier +1.",
+    "circles": 1
+   },
+   {
+    "name": "All Hands",
+    "text": "During downtime, one of your cohorts may perform a downtime activity for the crew to acquire an asset, reduce heat, or work on a long-term project.",
+    "circles": 1
+   },
+   {
+    "name": "Ghost Passage",
+    "text": "From harsh experience or occult ritual, all crew members become immune to possession by spirits, but may choose to \"carry\" a second ghost as a passenger within their body.",
+    "circles": 1
+   },
+   {
+    "name": "Just Passing Through",
+    "text": "During downtime, take -1 heat. When your heat is 4 or less, you get +1d to deceive people when you pass yourselves off as ordinary citizens.",
+    "circles": 1
+   },
+   {
+    "name": "Leverage",
+    "text": "Your crew supplies contraband for other factions. Your success is good for them. Whenever you gain rep, gain +1 rep.",
+    "circles": 1
+   },
+   {
+    "name": "Reavers",
+    "text": "When you go into conflict aboard a vehicle, you gain +1 effect for vehicle damage and speed. Your vehicle gains armor.",
+    "circles": 1
+   },
+   {
+    "name": "Renegades",
+    "text": "Each PC may add +1 action rating to Finesse, Prowl, or Skirmish (up to a max rating of 3).",
+    "circles": 1,
+    "effects": {
+     "creationDotCap": 3,
+     "dotActions": [
+      "finesse",
+      "prowl",
+      "skirmish"
+     ]
+    }
+   },
+   {
+    "name": "Veteran",
+    "text": "Choose a special ability from another crew.",
+    "circles": 2
+   }
+  ],
+  "xpTriggers": [
+   "Execute a successful smuggling or acquire new clients or contraband sources.",
+   "Contend with challenges above your current station.",
+   "Bolster your crew's reputation or develop a new one.",
+   "Express the goals, drives, inner conflict, or essential nature of the crew."
+  ],
+  "contacts": [
+   "Elynn, a dock worker",
+   "Rolan, a drug dealer",
+   "Sera, an arms dealer",
+   "Nyelle, a spirit trafficker",
+   "Decker, an anarchist",
+   "Esme, a tavern owner"
+  ],
+  "upgrades": [
+   {
+    "name": "Smuggler's rigging",
+    "note": "2 items carried are perfectly concealed",
+    "boxes": 1
+   },
+   {
+    "name": "Camouflage",
+    "note": "vehicles are perfectly concealed at rest",
+    "boxes": 1
+   },
+   {
+    "name": "Elite Rovers",
+    "note": "",
+    "boxes": 1
+   },
+   {
+    "name": "Barge",
+    "note": "+mobility for lair",
+    "boxes": 1
+   },
+   {
+    "name": "Steady",
+    "note": "+1 stress box",
+    "boxes": 3,
+    "effects": {
+     "pcStressBoxes": 1
+    }
+   }
+  ],
+  "hunting": "cargo types: arcane/weird—arms—contraband—passengers",
+  "claims": [
+   [
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Side Business",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    },
+    {
+     "name": "Luxury Fence",
+     "benefit": "+2 coin for high-class targets"
+    },
+    {
+     "name": "Vice Den",
+     "benefit": "(Tier roll) - Heat = coin in downtime"
+    },
+    {
+     "name": "Tavern",
+     "benefit": "+1d to Consort and Sway on site"
+    }
+   ],
+   [
+    {
+     "name": "Ancient Gate",
+     "benefit": "Safe passage in the Deathlands"
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Lair",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    },
+    {
+     "name": "Turf",
+     "benefit": ""
+    }
+   ],
+   [
+    {
+     "name": "Secret Routes",
+     "benefit": "+1d engagement for transport plans"
+    },
+    {
+     "name": "Informants",
+     "benefit": "+1d gather info for scores"
+    },
+    {
+     "name": "Fleet",
+     "benefit": "Your cohorts have their own vehicles"
+    },
+    {
+     "name": "Cover Operation",
+     "benefit": "-2 heat per score"
+    },
+    {
+     "name": "Warehouse",
+     "benefit": "Stockpiles give you +1d to acquire assets"
+    }
+   ]
+  ],
+  "connections": {
+   "h": [
+    [
+     true,
+     false,
+     false,
+     true
+    ],
+    [
+     false,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     false,
+     false,
+     true
+    ]
+   ],
+   "v": [
+    [
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    [
+     true,
+     true,
+     true,
+     true,
+     true
+    ]
+   ]
+  },
+  "huntingLabel": "cargo types",
+  "huntingOptions": [
+   "arcane/weird",
+   "arms",
+   "contraband",
+   "passengers"
+  ],
+  "lair": [
+   {
+    "id": "vehicle-1",
+    "name": "Vehicle",
+    "boxes": 2
+   },
+   {
+    "id": "vehicle-2",
+    "name": "Vehicle",
+    "boxes": 2
+   },
+   {
+    "id": "hidden",
+    "name": "Hidden",
+    "boxes": 1
+   },
+   {
+    "id": "quarters",
+    "name": "Quarters",
+    "boxes": 1
+   },
+   {
+    "id": "secure",
+    "name": "Secure",
+    "boxes": 2
+   },
+   {
+    "id": "vault",
+    "name": "Vault",
+    "boxes": 2,
+    "effects": {
+     "coinCap": [
+      8,
+      16
+     ]
+    }
+   },
+   {
+    "id": "workshop",
+    "name": "Workshop",
+    "boxes": 1
+   }
+  ],
+  "preset": {
+   "training": [
+    "Prowess"
+   ],
+   "lair": {
+    "vehicle-1": 1
+   }
+  },
+  "vehicle": {
+   "edges": [
+    [
+     "Nimble",
+     "The vehicle handles easily. Consider this an assist for tricky maneuvers."
+    ],
+    [
+     "Simple",
+     "The vehicle is easy to repair. Remove all of its harm during downtime."
+    ],
+    [
+     "Sturdy",
+     "The vehicle keeps operating even when broken."
+    ]
+   ],
+   "flaws": [
+    [
+     "Costly",
+     "The vehicle costs 1 coin per downtime to keep in operation."
+    ],
+    [
+     "Distinct",
+     "The vehicle has memorable features. Take +1 heat when you use it on a score."
+    ],
+    [
+     "Finicky",
+     "The vehicle has quirks that only one person understands. When operated without them, the vehicle has -1 quality."
+    ]
+   ]
+  }
+ }
+}

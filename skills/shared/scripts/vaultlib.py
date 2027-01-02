@@ -4162,14 +4162,24 @@ def is_out_of_play(fm: dict[str, Any], words: frozenset[str]) -> bool:
     return str(status).strip().lower() in words
 
 
+def is_crew(fm: dict[str, Any]) -> bool:
+    """Is this a Blades crew sheet (`type: pc` with `sheet_kind: crew`)? A
+    crew has a sheet but is no one at the table, so no PC list counts it.
+    The same rule as the publish tool's `lib/crew.js` `isCrew`."""
+    kind = fm.get("sheet_kind")
+    return isinstance(kind, str) and kind.strip().casefold() == "crew"
+
+
 def is_active_pc(rel: str, fm: dict[str, Any], gone: frozenset[str]) -> bool:
-    """Is the note at `rel` a playable PC sheet? `type: pc`, not a
-    `*_Story.md` companion (same type, but narrative history rather than a
-    sheet), not under an unchecked folder (an archived copy plays nobody),
-    not a `_Template_*` file, and status not on the out-of-play list `gone`.
-    The one rule every active-PC list uses (`pc-body` checks sheets of any
-    status, so it spells the file rules out and leaves status alone)."""
+    """Is the note at `rel` a playable PC sheet? `type: pc`, not a crew
+    sheet (`is_crew`), not a `*_Story.md` companion (same type, but
+    narrative history rather than a sheet), not under an unchecked folder
+    (an archived copy plays nobody), not a `_Template_*` file, and status
+    not on the out-of-play list `gone`. The one rule every active-PC list
+    uses (`pc-body` checks sheets of any status, so it spells the file
+    rules out and leaves status alone)."""
     return (fm.get("type") == "pc"
+            and not is_crew(fm)
             and not rel.endswith("_Story.md")
             and not is_unchecked_source(rel)
             and not Path(rel).name.startswith("_Template_")

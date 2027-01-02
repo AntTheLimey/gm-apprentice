@@ -244,6 +244,15 @@ describe('run sheet handouts, party and people', () => {
     assert.match(r.warnings[1].text, /in the party but not in the vault/);
   });
 
+  it('crew is not a PC: a Blades crew in the party is left out as no PC note', () => {
+    const { dir } = setup();
+    fs.mkdirSync(path.join(dir, 'Characters', 'Crew'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Characters', 'Crew', 'The Silk Lanterns.md'), require('node:fs').readFileSync(require('node:path').join(__dirname, 'fixtures', 'fitd-vault', 'Characters', 'Crew', 'The Silk Lanterns.md'), 'utf8'));
+    const r = readPcs('', buildIndex(dir), [ADA, 'Characters/Crew/The Silk Lanterns.md']);
+    assert.deepStrictEqual(r.pcs.map((p) => p.name), ['Ada Moss']);
+    assert.deepStrictEqual(r.warnings.map((w) => w.kind), ['not-a-pc']);
+  });
+
   it('people read four columns', () => {
     const { index, body } = setup();
     const r = readPeople(body, index);

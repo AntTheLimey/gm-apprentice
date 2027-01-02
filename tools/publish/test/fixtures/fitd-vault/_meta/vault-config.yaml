@@ -1,0 +1,26 @@
+version: 1
+vault:
+  campaign: Silkshore Debts
+  system: fitd
+  attachments: _attachments
+player_site:
+  publish: true
+  title: Silkshore Debts
+  folder: ""
+  folder_map:
+    Characters/PCs: characters/pcs
+    Characters/Crew: characters/crew
+    Characters/NPCs: characters/npcs
+    Factions & Organizations: factions
+  hide:
+    folders:
+      - _meta
+      - _Templates
+    sections:
+      - GM Notes
+    fields:
+      - secrets
+      - voice
+    callouts: true
+  features:
+    live_stats: true

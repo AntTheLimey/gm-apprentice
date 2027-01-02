@@ -940,7 +940,14 @@ describe('Typed rolls, fix round (step 6b Task 37), by real input', { skip: brow
       await tap(page, `[data-fpdef="${b2}|dodge"]`);
       p = await settled(page);
       await page.waitFor(`document.querySelector(${q(rowBox)}).value === "" && document.querySelector(${q(panelBox)}).value === ""`, 3000);
-      assert.match((await logOf(run)).slice(-1)[0], new RegExp(`^Bouncer 2: ${dodge.replace(/[()]/g, '.')}, rolled 6 \\(typed\\)`));
+      // the dodge's log line lands after the page settles: wait for it (a slow runner read the parry's line before it)
+      const dodged = new RegExp(`^Bouncer 2: ${dodge.replace(/[()]/g, '.')}, rolled 6 \\(typed\\)`);
+      let last = '';
+      for (const end = Date.now() + 5000; Date.now() < end; await new Promise((r) => setTimeout(r, 50))) {
+        last = (await logOf(run)).slice(-1)[0];
+        if (dodged.test(last)) break;
+      }
+      assert.match(last, dodged);
       assert.deepStrictEqual(p.errors, []);
     });
   });

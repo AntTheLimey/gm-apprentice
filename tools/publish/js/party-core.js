@@ -66,7 +66,13 @@
       clear();
       if (!isHidden()) run();
     }
-    return { start: run, stop: clear, interact: interact, isActive: active };
+    // Activity the PC states do not show (a Blades crew record that changed): the board stays awake, and an idle
+    // one starts polling again at its own pace.
+    function touch() {
+      lastActivity = now();
+      if (timer === null && !isHidden()) schedule();
+    }
+    return { start: run, stop: clear, interact: interact, touch: touch, isActive: active };
   }
 
   // Generic browser bootstrap. opts.setup(manifest) -> paint(statesByKey).
@@ -78,7 +84,9 @@
       var manifest;
       try { manifest = JSON.parse(el.textContent); } catch (e) { return; }
       if (!manifest || !manifest.pcs || !manifest.pcs.length) return;
-      var paint = opts.setup(manifest);
+      var poller = null;
+      // a board's own sign of activity (opts.setup's second argument): keeps the poll going while it changes
+      var paint = opts.setup(manifest, function () { if (poller) poller.touch(); });
       if (!paint) return;
       var inFlight = false;
       function poll() {
@@ -98,7 +106,7 @@
           .catch(function () { return undefined; })
           .then(function (states) { clearTimeout(timeoutId); inFlight = false; return states; });
       }
-      var poller = createPoller({
+      poller = createPoller({
         now: function () { return Date.now(); },
         setTimer: function (fn, ms) { return setTimeout(fn, ms); },
         clearTimer: function (id) { clearTimeout(id); },

@@ -2,11 +2,10 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 const cr = require('../js/change-request.js');
 
-test('shouldPromptForCode: null or expired prompts, fresh does not', () => {
-  assert.equal(cr.shouldPromptForCode(null, 1000), true);
-  assert.equal(cr.shouldPromptForCode({ code: 'WOLF', at: 0 }, cr.CODE_TTL_MS), true);       // exactly at TTL
-  assert.equal(cr.shouldPromptForCode({ code: 'WOLF', at: 0 }, cr.CODE_TTL_MS - 1), false);   // within window
-  assert.equal(cr.shouldPromptForCode({ nope: true }, 1000), true);                           // malformed
+test('shouldPromptForCode: asks only when no code word is kept, however old the kept one is', () => {
+  assert.equal(cr.shouldPromptForCode(null), true);
+  assert.equal(cr.shouldPromptForCode({ code: 'WOLF', at: 0 }), false);       // kept since long ago: still good
+  assert.equal(cr.shouldPromptForCode({ nope: true }), true);                  // malformed
 });
 
 test('resolvedResults returns only ids whose response arrived', () => {
