@@ -124,12 +124,14 @@ gm-apprentice-publish inbox <open|code|pull|watch|handled|flag|reply> [args]
 Drives the at-table change-request queue (Cloudflare KV, via wrangler). Used
 by the publish-site skill's checking loop; run it by hand to inspect the queue.
 
-  inbox open <CODE> [--hours N]              Publish CODE as the session code players enter,
+  inbox open [CODE] [--hours N]              Publish CODE as the code word players enter
+                                             (left out: the one already set is kept),
                                              forget the ids the last watch printed, and
                                              start the session clock in
                                              .watcher-session.json: the watcher runs N
                                              hours from now (default 5, 1-12)
-  inbox code                                 Print the current session code
+  inbox code [CODE]                          Print the code word, or set it to CODE
+                                             (no session, no watcher)
   inbox pull                                 Print pending requests as JSON
   inbox watch [--every N] [--remind-after N] [--exit-on-batch]
                                              Poll every N seconds (default 30, 1-300),

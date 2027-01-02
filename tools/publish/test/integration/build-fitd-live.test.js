@@ -149,7 +149,7 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
       await page.sleep(400);
       assert.equal(api.puts().length, 0);
       assert.ok(await page.evaluate('document.querySelector(".codebar").classList.contains("nudge")'));
-      assert.match(await page.evaluate('document.querySelector(".codebar").textContent'), /Read-only\. Enter tonight's session code to change the crew sheet\./);
+      assert.match(await page.evaluate('document.querySelector(".codebar").textContent'), /Read-only\. Enter the code word to change the crew sheet\./);
       assert.equal(await page.evaluate('document.activeElement.id'), 'bs-code');
       assert.equal(await page.evaluate('document.querySelector(".vitals b").textContent'), '3/9');
     });
@@ -197,7 +197,7 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
       assert.equal(state.claims[reach], true);
       assert.deepEqual(state.veteran, [{ from: 'bravos', name: pick.name }]);
 
-      // a reload shows the server's state and keeps the sheet unlocked (72 h)
+      // a reload shows the server's state and keeps the sheet unlocked
       await page.reload();
       await page.waitFor(`document.querySelector(".vitals b").textContent === "${tapOf(3, 5)}/9"`, 8000);
       assert.match(await page.evaluate('document.querySelector(".codebar").textContent'), /Unlocked on this phone/);
@@ -222,7 +222,7 @@ describe('the Blades crew sheet, live in a browser', { skip: browserSkip() }, ()
   });
 
   it('a refused code locks the bar again and says why: at once when the seed is due, or on the first tap', async () => {
-    const MSG = '/That code didn\'t work, or no session is open tonight\./.test(document.querySelector(".codebar").textContent)';
+    const MSG = '/That code word didn\'t work: ask your GM for it\./.test(document.querySelector(".codebar").textContent)';
     // no record yet: Unlock sends the seed straight away, and its 403 locks the bar
     await reset();
     await withPage({ width: 1300, height: 900 }, async (page) => {

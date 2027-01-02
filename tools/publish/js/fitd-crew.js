@@ -10,7 +10,8 @@
      server confirmed (its stamp and value) and, when a later answer shows that field older or reverted,
      sends it once more. A newer stamp is another phone's later write, and wins;
    - a crew nobody has seeded, or one whose note was edited by hand (`stale`), gets the page's seed first.
-   Edits need tonight's session code (localStorage `cr:code`, shared with the change-request widget, 72 h).
+   Edits need the campaign's code word (localStorage `cr:code`, shared with the change-request widget), kept until the
+   server turns it down.
    With no live backend the sheet is saved in this browser only, with no code bar.
    The island `#fitd-crew-data` holds { key, note, seed, name, type, live }. Pure parts are exported for
    Node tests; the page part runs only in a browser. What the scoundrel sheet shares with it (cleaning, toast,
@@ -162,7 +163,7 @@
     return out;
   }
 
-  // The sync with /api/crew. o: fetch, key, note, seed, code() (tonight's code or null), getLocal(),
+  // The sync with /api/crew. o: fetch, key, note, seed, code() (the code word kept, or null), getLocal(),
   // onState(state, changed), onLocked(), onDropped(status) (a 400 or 413: a change the server would not take, never
   // resent), onRefused(paths) (fields the server ignored as not their kind, from a 200's `dropped`),
   // gen (the build's time, sent with the seed), lists (cleanState's); for tests: now, doc, setInterval, clearInterval.
@@ -317,7 +318,7 @@
   // ------------------------------------------------------------------ the page
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
 
-  const CODE_KEY = 'cr:code', CODE_TTL = 72 * 3600e3;
+  const CODE_KEY = 'cr:code';
   const { store, tap, toast, keyActivate, nudge, scrollToTabs, pinOnSheetPage } = Cl;
 
   function mount() {
@@ -341,7 +342,7 @@
     // refused: the server turned the code down; the locked bar says so until the next unlock
     let changed = {}, refused = false;
 
-    const codeNow = () => { const c = store.get(CODE_KEY, null); return c && c.code && typeof c.at === 'number' && Date.now() - c.at < CODE_TTL ? c.code : null; };
+    const codeNow = () => { const c = store.get(CODE_KEY, null); return c && typeof c.code === 'string' && c.code ? c.code : null; };
     const codeOk = () => !live || !!codeNow();
     const { claimMap } = R;
 

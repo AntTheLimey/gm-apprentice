@@ -49,7 +49,7 @@
   // The most rep a crew can hold: 12 less each Turf claim held.
   const repMax = (T, s) => 12 - claimMap(T, s).turfHeld();
 
-  // renderCrew(s, B, ctx) -> HTML. ctx: { type (crew type id), open (unlocked by tonight's code), refused (the server
+  // renderCrew(s, B, ctx) -> HTML. ctx: { type (crew type id), open (unlocked by the code word), refused (the server
   // turned the code down: the locked bar says so),
   // preview (a blank crew type: no code bar), changed ({ field: true } flashes what another phone changed) }
   function renderCrew(s, B, ctx) {
@@ -61,8 +61,8 @@
     const ctabs = [['claims', 'Claims'], ['upgrades', 'Upgrades'], ['cohorts', 'Cohorts'], ['contacts', 'Contacts']];
     return `<div class="bs v3${open ? '' : ' locked'}">
         ${preview ? '' : `<div class="codebar${open ? ' open' : ''}">${open
-          ? `<span><strong>Unlocked on this phone</strong> for 72 hours. Changes save as you tap; everyone sees them.</span><button type="button" class="btn ghost" data-act="lock">Lock</button>`
-          : `<span><strong>Read-only.</strong> ${ctx.refused ? 'That code didn\'t work, or no session is open tonight.' : 'Enter tonight\'s session code to change the crew sheet.'}</span><input id="bs-code" placeholder="Code" aria-label="Session code" autocomplete="off"><button type="button" class="btn" data-act="unlock">Unlock</button>`}</div>`}
+          ? `<span><strong>Unlocked on this phone</strong>. Changes save as you tap; everyone sees them.</span><button type="button" class="btn ghost" data-act="lock">Lock</button>`
+          : `<span><strong>Read-only.</strong> ${ctx.refused ? 'That code word didn\'t work: ask your GM for it.' : 'Enter the code word to change the crew sheet.'}</span><input id="bs-code" placeholder="Code word" aria-label="Code word" autocomplete="off"><button type="button" class="btn" data-act="unlock">Unlock</button>`}</div>`}
         <div class="vitals" role="region" aria-label="Crew vitals">
           <div class="${fl('heat')}"><span class="vl">Heat <b>${esc(s.heat)}/9</b></span>${boxes(9, s.heat, 'heat', { name: 'Heat', cls: 'bx vs' })}</div>
           <div><span class="vl">Wanted <b>${esc(s.wanted)}/4</b></span>${boxes(4, s.wanted, 'wanted', { name: 'Wanted level', cls: 'bx vs' })}</div>

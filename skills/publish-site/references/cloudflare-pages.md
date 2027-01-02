@@ -290,9 +290,10 @@ running from elsewhere. Both are:
 `setup-inbox` requires and ensures the same KV namespace as the status bar
 (**inbox ⇒ KV** — you never create it separately) and is **infra-only**: it
 turns `player_site.features.inbox` on but does not open a session or set a
-`config:code`. Opening a live session is still the `inbox open <CODE>` loop
-(Part 3 / `references/change-request-loop.md`) — run that once the switch is
-live.
+`config:code`. Set the campaign's code word with `inbox code <CODE>` (it
+stays set, with no session or watcher), and open a live session with the
+`inbox open` loop (Part 3 / `references/change-request-loop.md`) once the
+switch is live.
 
 The switches are the only thing that turns these features on. The build does
 not detect a deployed backend: with `player_site.features.live_stats` / `player_site.features.inbox`

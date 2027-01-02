@@ -289,7 +289,7 @@ test('inbox open --hours with no number, or an unknown flag, is a usage error an
     const kv = fakeKV(); const dir = siteDir();
     const r = await open(kv, dir, args);
     assert.equal(r.rc, 1, args.join(' '));
-    assert.match(r.lines.join('\n'), /Usage: inbox open <CODE> \[--hours N\]/, args.join(' '));
+    assert.match(r.lines.join('\n'), /Usage: inbox open \[CODE\] \[--hours N\]/, args.join(' '));
     assert.equal(r.session, null, args.join(' '));
     assert.equal(await inbox.getCode(kv), null, args.join(' '));
   }

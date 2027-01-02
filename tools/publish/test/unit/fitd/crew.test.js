@@ -174,7 +174,7 @@ describe('the crew sheet, The Silk Lanterns', () => {
 
   it('is the prototype\'s locked crew sheet in the page\'s sheet wrapper, Claims the open tab', () => {
     assert.ok(html.startsWith('<div class="fitd-sheet"><div class="bs v3 locked">'));
-    assert.ok(html.includes('<span><strong>Read-only.</strong> Enter tonight\'s session code to change the crew sheet.</span><input id="bs-code" placeholder="Code" aria-label="Session code" autocomplete="off"><button type="button" class="btn" data-act="unlock">Unlock</button>'));
+    assert.ok(html.includes('<span><strong>Read-only.</strong> Enter the code word to change the crew sheet.</span><input id="bs-code" placeholder="Code word" aria-label="Code word" autocomplete="off"><button type="button" class="btn" data-act="unlock">Unlock</button>'));
     assert.ok(html.includes('<nav class="ptabs" aria-label="Crew sheet sections">'));
     assert.ok(html.includes('<button type="button" class="on" data-act="ctab" data-v="claims" aria-pressed="true">Claims</button>'));
     assert.ok(html.includes('<div class="pcgrid crewv3">'));
@@ -303,7 +303,7 @@ describe('the crew sheet, The Silk Lanterns', () => {
   });
 
   it('unlocked, the code bar says so', () => {
-    assert.ok(draw({}, 'shadows', { open: true }).includes('<strong>Unlocked on this phone</strong> for 72 hours.'));
+    assert.ok(draw({}, 'shadows', { open: true }).includes('<strong>Unlocked on this phone</strong>. Changes'));
   });
 });
 

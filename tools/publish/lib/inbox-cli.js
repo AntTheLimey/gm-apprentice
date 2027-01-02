@@ -64,7 +64,8 @@ const STOPPED = 'WATCHER: stopped';
 // the system has given to another program since the watcher died.
 const LIVE_MS = 15 * 60_000;
 const WATCH_FILES = [HEARTBEAT_FILE, SEEN_FILE, SESSION_FILE, LOCK_FILE, STOP_FILE];
-const OPEN_USAGE = `Usage: inbox open <CODE> [--hours N]
+const OPEN_USAGE = `Usage: inbox open [CODE] [--hours N]
+  CODE       the campaign's code word; left out, the one already set is kept
   --hours N  hours the watcher runs from now (default ${DEFAULT_HOURS}, kept between ${MIN_HOURS} and ${MAX_HOURS})`;
 const DEFAULT_EVERY = 30;
 const DEFAULT_REMIND = 300;
@@ -276,7 +277,6 @@ function parseOpenArgs(args) {
     if (a.startsWith('--') || opts.code) return { error: `Unknown argument: ${a}` };
     opts.code = a;
   }
-  if (!opts.code) return { error: 'inbox open needs a session code' };
   return opts;
 }
 
@@ -449,7 +449,10 @@ async function runInbox(argv, deps = {}) {
       const opts = parseOpenArgs(rest);
       if (opts.error) { out(opts.error); out(OPEN_USAGE); return 1; }
       opts.notes.forEach((n) => out(n));
-      const code = await inbox.setCode(kv, opts.code);
+      // The code word is the campaign's: left out, the one already set stays (players keep it on their phones).
+      const kept = opts.code ? null : await inbox.getCode(kv);
+      if (!opts.code && !kept) { out('No code word is set yet: give one, as in `inbox open WOLF`.'); out(OPEN_USAGE); return 1; }
+      const code = opts.code ? await inbox.setCode(kv, opts.code) : kept;
       const dir = deps.cwd || process.cwd();
       // A new code is a new session: forget the ids the last watcher printed,
       // and start the session clock.
@@ -458,10 +461,13 @@ async function runInbox(argv, deps = {}) {
       fs.writeFileSync(path.join(dir, SESSION_FILE), JSON.stringify({ start, hours: opts.hours }) + '\n');
       // Sites made before the scaffold named these files get them too.
       ensureIgnored(dir, WATCH_FILES, 'the watcher files');
-      out(`Session code set: ${code} (the watcher stops after ${opts.hours} hours)`);
+      out(`${kept ? 'Code word kept' : 'Session code set'}: ${code} (the watcher stops after ${opts.hours} hours)`);
       return 0;
     }
     case 'code': {
+      // `inbox code` shows the code word; `inbox code WOLF` sets it, with no session and no watcher.
+      if (rest.length > 1 || (rest[0] && rest[0].startsWith('-'))) { out('Usage: inbox code [CODE]'); return 1; }
+      if (rest[0]) { out(`Code word set: ${await inbox.setCode(kv, rest[0])}`); return 0; }
       out((await inbox.getCode(kv)) || '(none)');
       return 0;
     }

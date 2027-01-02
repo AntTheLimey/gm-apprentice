@@ -28,6 +28,31 @@ test('open sets the session code', async () => {
   assert.match(c.lines.join('\n'), /Session code set: WOLF/);
 });
 
+test('open with no code keeps the campaign\'s code word, and refuses when none is set', async () => {
+  const kv = fakeKV();
+  const os = require('os'); const fs = require('fs'); const path = require('path');
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'gm-inbox-keep-'));
+  let c = capture();
+  assert.equal(await runInbox(['open'], { adapter: kv, out: c.out, cwd }), 1);
+  assert.match(c.lines.join('\n'), /No code word is set yet/);
+  assert.equal(fs.existsSync(path.join(cwd, '.watcher-session.json')), false);
+  await inbox.setCode(kv, 'LAMP');
+  c = capture();
+  assert.equal(await runInbox(['open', '--hours', '3'], { adapter: kv, out: c.out, cwd }), 0);
+  assert.equal(await inbox.getCode(kv), 'LAMP');
+  assert.match(c.lines.join('\n'), /Code word kept: LAMP \(the watcher stops after 3 hours\)/);
+});
+
+test('code WORD sets the code word with no session; a stray flag is refused', async () => {
+  const kv = fakeKV(); let c = capture();
+  assert.equal(await runInbox(['code', 'lamp'], { adapter: kv, out: c.out }), 0);
+  assert.equal(await inbox.getCode(kv), 'LAMP');
+  assert.match(c.lines.join('\n'), /Code word set: LAMP/);
+  c = capture();
+  assert.equal(await runInbox(['code', '--hours'], { adapter: kv, out: c.out }), 1);
+  assert.equal(await inbox.getCode(kv), 'LAMP');
+});
+
 test('code prints current or (none)', async () => {
   const kv = fakeKV(); let c = capture();
   await runInbox(['code'], { adapter: kv, out: c.out });
