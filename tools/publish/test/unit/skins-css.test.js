@@ -67,6 +67,9 @@ describe('skins: css', () => {
       assert.match(layer, new RegExp('[.]' + c + '\\b'), c);
     }
   });
+  it('what the Blades sheet could not place has a tile of its own: its holder is none, and the tile inks need one', () => {
+    assert.match(read('_layer.css'), /[.]fitd-sheet > [.]fitd-left \{[^}]*background:[^;}]*var\(--bg-card\)/);
+  });
   it('the layer ends with one light block and scopes every Pathfinder and FitD rule under its sheet', () => {
     const layer = read('_layer.css').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.strictEqual((layer.match(/@media \(prefers-color-scheme: light\)/g) || []).length, 1);
