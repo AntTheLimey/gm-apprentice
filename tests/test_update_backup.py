@@ -150,7 +150,7 @@ class BackupTests(unittest.TestCase):
         stray.write_text("x")
         for i in range(10):
             with mock.patch.object(update_backup, "_stamp",
-                                   return_value=f"20270101-0000{i:02d}"):
+                                   return_value=f"29990101-0000{i:02d}"):
                 update_backup.backup(self.vault, home=self.home)
         # Pruning counts finished archives only, and leaves the stray alone.
         self.assertTrue(stray.exists())
@@ -233,7 +233,7 @@ class BackupTests(unittest.TestCase):
         (first.parent / "notes.txt").write_text("x")
         for i in range(7):
             with mock.patch.object(update_backup, "_stamp",
-                                   return_value=f"20270101-00000{i}"):
+                                   return_value=f"29990101-00000{i}"):
                 update_backup.backup(self.vault, home=self.home)
         self.assertTrue((first.parent / "mine.tar.gz").exists())
         self.assertTrue((first.parent / "notes.txt").exists())
