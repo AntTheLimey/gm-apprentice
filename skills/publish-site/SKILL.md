@@ -222,7 +222,9 @@ Cloudflare Pages only. From the site directory run
 preflight-gated, idempotent, handle KV themselves and turn on
 `player_site.features.live_stats` / `player_site.features.inbox` — see
 `references/cloudflare-pages.md` § The fast way. `setup-inbox` is
-infra only; the at-table session is capability 7.
+infra only; the at-table session is capability 7. A Blades campaign
+takes the status bar and a code word, not the inbox (setup-wizard
+Phase G).
 
 ## References
 

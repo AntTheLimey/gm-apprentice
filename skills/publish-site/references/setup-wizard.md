@@ -618,6 +618,18 @@ and each can be set up later:
   questions from their phones during a session; you review and apply
   them.
 
+**A Blades in the Dark campaign** (`vault.system: fitd`) is offered the
+live status bar alone: it makes every scoundrel's sheet and the crew
+sheet live, and players tap their own changes, advances included. Its
+inbox is off by default, since a tap covers nearly every edit; set it
+up only when the GM asks for it. After `setup-status-bar`, set the
+campaign's code word, which unlocks the crew sheet and stays set:
+pick a memorable 4-letter word (or take the GM's), run `gma publish
+inbox code <WORD>` from the site directory, and tell the GM to give it
+to the table once.
+
+For every other system:
+
 > "Your site works great as-is. Two optional add-ons you can turn on now
 > or any time later — they're independent, so you can take one, both, or
 > neither:

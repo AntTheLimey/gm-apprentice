@@ -13,16 +13,22 @@ Releases before 1.11.0 are in [docs/history/changelog-archive.md](docs/history/c
 
 ### Added
 
-- The Blades crew sheet is live: players tap it at the table with tonight's session code and every phone sees the change within 20 seconds; with live stats off it is saved in each player's browser.
+- The Blades crew sheet is live: players tap it with the campaign's code word and every phone sees the change within 20 seconds; with live stats off it is saved in each player's browser.
 - The Blades party page shows the crew strip (tier, heat, wanted, coin, rep, crew XP) and a card for each scoundrel (stress, trauma, harm, healing, armour, load, coin and stash), and follows the sheets live.
 - The Blades scoundrel sheet is live: each player taps their own sheet at the table, advances included, and it is kept for them; the crew's Mastery and stress or trauma upgrades, and Mule, Survivor and Vigorous, change the sheet as the book says.
 - Campaign QA checks Blades sheets (`gma fitd-check`): action ratings and Mastery, starting dots, stress and trauma limits, load, coin and stash, crew coin, rep, heat and wanted, abilities that don't belong to the playbook, and claims not on the crew's map.
-- The checking loop runs for Blades: it opens the session code that unlocks the scoundrel and crew sheets, answers sheet requests a tap already covers with where to tap, and flushes on stop.
+- Players start their own Blades long-term projects on the sheet (a name and a 4, 6, 8 or 12 clock); wrap-up adds the row to their note.
+- Blades sites leave the change-request inbox off by default (a tap covers nearly every edit); setup sets the campaign's code word instead. A GM who turns the inbox on gets a checking loop that answers sheet requests a tap already covers with where to tap, and flushes on stop.
 - Wrap-up's `flush` writes the Blades sheets back into the notes: what each player tapped on their scoundrel and what the table changed on the crew, each field in its own line or cell, only where it changed; never the load or `## GM Notes`.
 
 ### Changed
 
+- A campaign keeps one code word: players' phones remember it until the GM changes it (no more 72-hour expiry), `inbox open` keeps the one already set, and `inbox code WOLF` sets it with no session running.
 - Blades notes take the shapes the live sheets read: a scoundrel gains a healing clock and attribute XP, a crew is marked `sheet_kind: crew` (never counted as a PC) with one Crew Upgrades list, Claims and Faction Status (and, for a Cult, optional Deity and Features lines). The update converts older notes (`fitd-sheets`), keeping anything it cannot read as written and listing it.
+
+### Fixed
+
+- A sheet skin's boxes keep readable headings on every site palette (the Blades sheets' bars went pale on pale under the ledger skin), and the change-request box no longer shows GURPS examples on every system's sheets.
 
 ## [1.14.3] - 2026-12-17
 
